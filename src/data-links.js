@@ -889,6 +889,8 @@ const DATA_KEY_REGISTRY = [
   { key: "onboarded", kind: "c", sync: true, backup: true },   // 本机控制状态
   { key: "lang", kind: "m", sync: true, backup: true },   // 本机元数据
   { key: "theme", kind: "m", sync: true, backup: true },   // 本机元数据
+  { key: "accent", kind: "m", sync: true, backup: true },   // 本机元数据（Prism 视觉批①：accent 四变体偏好 amber/sky/celadon/rose；""=随主题不设 data-accent）
+  { key: "motion", kind: "c", sync: true, backup: true },   // 本机控制状态（Prism 视觉批①：动效开关；false=body.reduce-motion 三层纪律）
   { key: "uimode", kind: "c", sync: true, backup: true },   // 本机控制状态（Work/Code 模式偏好，2026-10-26 Code 模式批次）
   { key: "agent_dock", kind: "c", sync: true, backup: true },   // 本机控制状态（agentDock 各段显隐，同批）
   { key: "subagents", kind: "m", sync: false, backup: true },   // 本机元数据（Multi-Agent P1：子代理注册表/最近 20 条；运行台账不上云，与 sync_changelog 同口径）

@@ -161,6 +161,10 @@
      ⚠️ 不用 --topbar-h 推导：那个令牌记的是 54px，实测 65px（v1.15 之后没人回改），
      拿它算出来的定位一律偏 11px —— 见 #toasts 压住工具行那次。 */
   --chrome-h:110px;
+  /* [令牌组] 玻璃材质（Prism 视觉·批①材质主题层，2026-11-28）：本批只定义不施用，
+     施用面（menubar/topbar、.side、.task-rail 节卡、.set-card、.chat-input-area、.chat-panel）列后续批次。 */
+  --glass-bg:rgba(255,255,255,.062); --glass-bg-2:rgba(255,255,255,.095);
+  --glass-border:rgba(255,255,255,.10); --glass-blur:18px;
 }
 /* 极光主题（aurora）：原亮色画布完整视觉——极光渐变 + 蓝调浅底 + 近黑主色 */
 :root[data-theme="aurora"]{
@@ -4555,6 +4559,18 @@ button.is-loading::after{content:"";position:absolute;top:50%;left:50%;width:14p
   --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --radius-xl:22px; --radius-full:999px;
 }
 
+/* ===== accent 四变体（Prism 视觉·批①材质主题层，2026-11-28） =====
+   必须层叠在全部主题令牌块之后：与 :root[data-theme] 同特异性 (0,2,0)，源序后者胜，
+   故选中变体时 --accent 三件套盖住主题原色；未选变体（默认态）不设 data-accent，主题原色不变。
+   配对纪律同 aurora（theme-token-pairing）：覆盖 --accent 必同给 --on-accent（+ --accent-soft）。 */
+:root[data-accent="amber"]{--accent:#eaa63e;--on-accent:#3a2e0a;--accent-soft:rgba(234,166,62,.14)}
+:root[data-accent="sky"]{--accent:#3e9eff;--on-accent:#0b2438;--accent-soft:rgba(62,159,255,.14)}
+:root[data-accent="celadon"]{--accent:#5ec9a8;--on-accent:#0a2e22;--accent-soft:rgba(94,201,168,.14)}
+:root[data-accent="rose"]{--accent:#ef8fa8;--on-accent:#3d0f1e;--accent-soft:rgba(239,143,168,.14)}
+
+/* 动效三层纪律·层1：手动关闭时全局停掉过渡/动画；body 类与 OS 级媒体查询各管各的。 */
+body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{transition:none!important;animation:none!important}
+
 /* ===== v1.5-C 主题系统：自定义主题编辑器 UI ===== */
 .theme-editor-section{margin-top:var(--space-2);padding:var(--space-2);border:1px solid color-mix(in srgb,var(--line) 45%,transparent);border-radius:var(--radius-md);background:color-mix(in srgb,var(--panel) 40%,transparent)}
 .theme-token-row{display:flex;align-items:center;gap:var(--space-2);margin:var(--space-1) 0;font-size:var(--fs-sm)}
@@ -6750,6 +6766,29 @@ input.img-pick-input{position:absolute;width:1px;height:1px;opacity:0;pointer-ev
           <option value="zh" data-i18n="look.lang.zh">中文</option>
           <option value="en" data-i18n="look.lang.en">English</option>
         </select>
+      </div>
+    </div>
+    <!-- 2026-11-28 Prism 视觉批①：accent 四变体（琥珀/天蓝/青瓷/玫瑰）层叠在主题令牌上，
+         默认（随主题）不设 data-accent；选中持久化走 PREFIX+"accent" 专用登记键 -->
+    <div class="set-field">
+      <label for="cfgAccent" data-i18n="look.accent.label">主题色</label>
+      <div class="ctl">
+        <select id="cfgAccent">
+          <option value="" data-i18n="look.accent.default">默认（随主题）</option>
+          <option value="amber" data-i18n="look.accent.amber">琥珀</option>
+          <option value="sky" data-i18n="look.accent.sky">天蓝</option>
+          <option value="celadon" data-i18n="look.accent.celadon">青瓷</option>
+          <option value="rose" data-i18n="look.accent.rose">玫瑰</option>
+        </select>
+      </div>
+    </div>
+    <!-- 动效手动开关：持久化走 PREFIX+"motion" 专用登记键；关＝body.reduce-motion 三层纪律
+         （CSS 全局覆盖 + body 类 + OS prefers-reduced-motion 媒体查询保留不动） -->
+    <div class="row switch set-switch" id="motionRow">
+      <input type="checkbox" id="cfgMotion" aria-label="动效开关" data-i18n-aria="look.motion.aria">
+      <div>
+        <div class="sw-label" data-i18n="look.motion.label">启用动效</div>
+        <div class="sw-sub" data-i18n="look.motion.sub">关闭后保留全部信息，仅去掉过渡与动画</div>
       </div>
     </div>
     <!-- v1.5-C 主题编辑器：自定义主题 + 场景配色 + 导入导出 -->

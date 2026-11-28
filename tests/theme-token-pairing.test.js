@@ -37,7 +37,18 @@ function themeTokens() {
   return out;
 }
 
+/** 取每个 [data-accent] 变体块内的令牌集合（单行规则；配对纪律与主题块同源） */
+function accentTokens() {
+  const out = {};
+  for (const line of CSS.split('\n')) {
+    const m = line.match(/^:root\[data-accent="(\w+)"\]\{/);
+    if (m) out[m[1]] = new Set(line.match(/--[\w-]+(?=\s*:)/g) || []);
+  }
+  return out;
+}
+
 const TOK = themeTokens();
+const ACC = accentTokens();
 const THEMES = Object.keys(TOK);
 const PAIRS = [
   ['--accent', ['--on-accent', '--accent-soft']],
@@ -67,6 +78,38 @@ describe("主题颜色令牌：覆盖了就要配对给全", () => {
 
   it("aurora 必须显式声明 --on-accent（它覆盖了 --accent，靠继承是侥幸）", () => {
     expect(TOK['aurora'].has('--on-accent')).toBe(true);
+  });
+
+  it("accent 四变体齐备（amber/sky/celadon/rose），覆盖了 --accent 必同给 --on-accent/--accent-soft", () => {
+    expect(Object.keys(ACC).sort(), '应有且仅有四条 :root[data-accent] 规则').toEqual(["amber", "celadon", "rose", "sky"]);
+    for (const v of Object.keys(ACC)) {
+      const s = ACC[v];
+      const bad = [];
+      for (const [a, needs] of PAIRS) {
+        if (!s.has(a)) continue;                       // 没覆盖 a → 走继承，不算问题
+        const miss = needs.filter(n => !s.has(n));
+        if (miss.length) bad.push(a + ' 已覆盖但缺 ' + miss.join('/'));
+      }
+      expect(bad, '[data-accent="' + v + '"] 的配对缺口').toEqual([]);
+    }
+  });
+
+  it("每个 accent 变体必须显式声明 --on-accent（aurora 规则同源：覆盖 --accent 靠继承是侥幸）", () => {
+    for (const v of ["amber", "sky", "celadon", "rose"]) {
+      expect(ACC[v] && ACC[v].has('--on-accent'), v + ' 变体缺 --on-accent').toBe(true);
+    }
+  });
+
+  it("accent 四变体规则排在全部主题令牌块之后（同特异性 (0,2,0) 源序后者胜，插回 :root 区会在所有主题下失效）", () => {
+    /* 行锚定（与 themeTokens/accentTokens 同源）：注入态下 src/*.js 内联进 HTML，
+       纯字符串 indexOf/lastIndexOf 会命中 JS 里的选择器字面量而误判，故按行匹配真实规则头。 */
+    let lastTheme = -1, firstAccent = -1;
+    CSS.split('\n').forEach((ln, i) => {
+      if (/^:root\[data-theme="\w+"\]\{/.test(ln)) lastTheme = i;
+      if (firstAccent < 0 && /^:root\[data-accent="/.test(ln)) firstAccent = i;
+    });
+    expect(firstAccent, '应有 :root[data-accent] 规则').toBeGreaterThan(-1);
+    expect(firstAccent, '[data-accent] 必须在最后一个 :root[data-theme] 块之后').toBeGreaterThan(lastTheme);
   });
 });
 
