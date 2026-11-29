@@ -11,6 +11,18 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 - **回归守护**：`theme-matrix` 同步实测基线并保留 `danger/panel >= 4.5` 硬断言；新增 12 类组件的计算色/真实对比度、附件关闭悬停色与按压滤镜断言。新增守护先在旧实现上精确判红（fallbackClear、data-sc danger、data-sc danger-muted 的按压压暗），修复后定向 **6/6** 通过。
 - **验证（最终基线 `cb37336e`）**：低并发全量 Vitest **256 文件 / 2758 用例通过**，断言失败 0、未处理错误 0（839.61s）；完整 Playwright **271 passed / 5 skipped**（6.2m）；`lint` 0 error（12 条既有 warning）、`lint:layers` 无新增、`build:check` 版本一致、`pet:check` 9 张一致、认领门定向 **4/4**；`check:source-state` 通过，40/40 块回证。此前 src/模块/XSS/令牌/断点/PWA/空 catch/图标/SSRF/IDOR/语法与 diff whitespace 门禁亦通过。
 - **边界**：低对比度非阻断清单现在只保留 `accent/panel` 设计参考；本批已推送至 `fix/theme-danger-contrast` 并创建 PR #27，未合并、未发版。
+### 2026-11-28 · **Prism 视觉批①：玻璃令牌、四主色变体与真动效开关**
+
+- **范围边界**：本批只落材质/主题基础层；`--glass-bg` / `--glass-bg-2` / `--glass-border` / `--glass-blur` 四枚玻璃令牌**只定义、不施用**，五效果、导航与真实面板接线列后续批。Prism 改名、产品图标、PWA/exe 图标零参与。
+- **accent 四变体**：设置 → 外观新增「主题色」（默认随主题 / 琥珀 / 天蓝 / 青瓷 / 玫瑰）；选中后由 `:root[data-accent]` 同时覆盖 `--accent` / `--on-accent` / `--accent-soft`。规则放在全部主题令牌块之后，避免同特异性下被主题源序盖回；默认与非法值均移除属性，保持主题原色。
+- **动效不是假开关**：设置 → 外观新增「启用动效」。关闭时专用 `motion` 键落 `false`、`body.reduce-motion` 同步，并由新增的层 1 全局 CSS 停掉 transition/animation；开启反向恢复。既有 OS `prefers-reduced-motion` 媒体查询保留，手动级与系统级各管各的。
+- **持久化与文案**：新增 `accent`（kind m）与 `motion`（kind c）两枚 DATA_KEY_REGISTRY 专用键，均 sync+backup，不塞 cfg blob；新增 12 个中英双语文案键，toast 均在 save 落盘之后发出。
+- **钉子**：`theme-token-pairing` 新增四变体配对与层叠顺序 3 例；新 `look-controls` 4 例覆盖层 1 规则、启动按存储复现、accent 真落盘+根属性+非法值回退、motion 双向真落盘+body 类同步。定向六套 **103/103**；完整 lint 链 **rc=0**（0 error，12 条继承 warning）。
+- **过程记录**：初版层叠测试用整份 HTML 字符串定位，注入态会误中内联 JS 的选择器字面量，已改为行锚定正则，判据零放宽。子代理多次撞 API 限流后由主会话接管补层 1、行为钉与门禁；本机主仓无依赖，测试/lint 复用 `_probe/prism-b1` 净副本依赖（仓外 Vitest 配置只映射 jsdom），未改 package/lock、未在共享树 npm ci。
+- **独立审查修复（2026-11-29）**：① **启动恢复**——特殊主题（aurora/ink/自定义等）启动走 `setTheme()` 不经过 `applyTheme()`，原实现漏恢复 accent/motion；`bindLookControls()` 现于绑定时先执行 `applyAccent()/applyMotion()`，特殊主题刷新后同样恢复。② **inline 级联**——自定义主题把 `--accent`/`--on-accent`/`--accent-soft` 写到 `<html>` inline style，普通样式表规则压不过；四变体三件套全部加 `!important`，选中变体稳定覆盖自定义主题，移除 `data-accent` 后恢复 inline 值。③ **失败回执**——`save()` 返回 false 时不再弹成功 toast，也不应用未落盘值，控件回滚到已落盘状态（`save()` 自身保留 error 回执）。④ **判据补齐**——新增特殊主题启动、save 失败回滚、注册键 sync+backup 正向单测，及真实 Chromium inline vs `!important` 级联 e2e。
+- **复验补强（同日第二轮）**：⑤ `bindLookControls()` 加一次性守卫（面板重建不叠加 listener），并补「面板缺失时 apply 不抛」「save 成功仍弹一次 ok / 重复 bind 不叠加」正向钉；⑥ e2e 不再手工模拟 inline，改为播种 `custom_themes` 后调用真实 `setTheme(id)`，断言 inline 优先级必须为空、自定义主题三件套 `rgb(18,52,86)/rgb(17,17,17)/rgba(1,2,3,.5)` → amber 变体 `rgb(234,166,62)/rgb(58,46,10)/rgba(234,166,62,.14)` → 移除变体完整恢复，并清理存储/内联改动；⑦ 明确行为：accent 是用户级全局覆盖，切自定义主题不清 `data-accent`，只有选「默认」才恢复自定义 accent（注释与用例同步）。
+- **验证（修复后，父 `dd3742e` 上本地工作树）**：定向六套 **109/109**；真实 Chromium 按**真实自定义主题入口**实测三件套全值通过（inline priority `""`，恢复值逐项相等）；完整 lint 链 **rc=0**（0 error、12 条继承 warning）、`check:source-state` ✓。e2e 新增用例随 CI 腿执行。
+
 ### 2026-11-27 · **推送订阅轮换：页面端接上 SW 广播（提醒推送不再静默中断）**
 
 - **缺口实证**：`service-worker.js` 在 `pushsubscriptionchange` 时已广播 `{type:"PUSH_SUBSCRIPTION_CHANGE"}`，但**页面端零消费者**——浏览器轮换订阅后推送静默中断，定时提醒收不到且用户不知情。

@@ -50,6 +50,9 @@ function applyTheme(){
       }
     }catch(e){ /* matchMedia 异常：保持当前主题 */ }
   }
+  /* accent 四变体 / 动效开关：与主题同批应用（幂等，多次 applyTheme 不重复注册监听、不抖动） */
+  applyAccent();
+  applyMotion();
 }
 /* 2026-10-20 P1-3：默认只暴露 亮/暗/跟随系统；8 套实验主题用 option[hidden] 收起。
    当前选中的若是实验主题（老用户/导入恢复），自动勾上"显示实验主题"并让该 option 可见，
@@ -74,6 +77,62 @@ async function toggleTheme(){
   try{ syncThemeLabOption(); }catch(e){ /* 下拉不存在时忽略 */ }
   toast(next==="dark"?t("theme.switch.dark", "已切换为暗色主题"):t("theme.switch.light", "已切换为亮色主题"), "ok");
 }
+/* ---------- accent 四变体 / 动效开关（Prism 视觉·批①材质主题层，2026-11-28） ----------
+   持久化走专用登记键 PREFIX+"accent" / PREFIX+"motion"（DATA_KEY_REGISTRY 纪律，禁裸 localStorage、
+   禁塞 cfg blob）；回执（toast）一律在 save() 落盘之后才弹。
+   applyAccent：documentElement 打 [data-accent]（层叠在十主题令牌之后，同特异性源序后者胜）；
+   applyMotion：移植原型三层纪律 —— CSS 全局覆盖（body.reduce-motion *）+ body 类 + OS 媒体查询保留不动。 */
+var ACCENT_VARIANTS = ["amber","sky","celadon","rose"];
+function applyAccent(){
+  var el = (typeof document !== "undefined" && document) ? document.documentElement : null;
+  if(!el) return;
+  var v = load(PREFIX + "accent", "");
+  if(ACCENT_VARIANTS.indexOf(v) >= 0) el.setAttribute("data-accent", v);
+  else el.removeAttribute("data-accent");
+  const sel = $("#cfgAccent");
+  if(sel) sel.value = ACCENT_VARIANTS.indexOf(v) >= 0 ? v : "";
+}
+function applyMotion(){
+  const on = load(PREFIX + "motion", true);
+  const reduce = on === false;
+  if(typeof document !== "undefined" && document.body) document.body.classList.toggle("reduce-motion", reduce);
+  const chk = $("#cfgMotion");
+  if(chk) chk.checked = !reduce;
+}
+var _lookControlsBound = false;
+function bindLookControls(){
+  if(_lookControlsBound) return; // 面板重渲染/重复调用不叠加 listener
+  _lookControlsBound = true;
+  /* 启动即应用：special theme（aurora/ink/自定义等）走 setTheme() 分支，不经过 applyTheme();
+     若只挂在 applyTheme 里，刷新后 data-accent 与 body.reduce-motion 都不会恢复。
+     本函数在源码块末尾 eager 调用一次（见下方 bindLookControls()），早于 startup() 的主题路由。 */
+  applyAccent();
+  applyMotion();
+  const sel = $("#cfgAccent");
+  if(sel){
+    sel.addEventListener("change", function(){
+      const v = ACCENT_VARIANTS.indexOf(sel.value) >= 0 ? sel.value : "";
+      if(!save(PREFIX + "accent", v)){
+        applyAccent(); // save() 已弹错误回执；这里只把控件与已落盘值同步，避免假成功
+        return;
+      }
+      applyAccent();
+      toast(t("look.accentSwitched", "主题色已切换（玻璃与光效跟随主色）"), "ok");
+    });
+  }
+  const chk = $("#cfgMotion");
+  if(chk){
+    chk.addEventListener("change", function(){
+      if(!save(PREFIX + "motion", !!chk.checked)){
+        applyMotion(); // save() 已弹错误回执；这里只把控件与已落盘值同步
+        return;
+      }
+      applyMotion();
+      toast(t(chk.checked ? "look.motionOn" : "look.motionOff", chk.checked ? "动效已开" : "动效已关（保留信息）"), "ok");
+    });
+  }
+}
+bindLookControls();
 /**
  * 显示 toast 通知（自动消失）；error/danger 用 assertive alert 供读屏立即播报
  * @param {string} msg - 通知文案
