@@ -100,11 +100,18 @@ function applyMotion(){
   if(chk) chk.checked = !reduce;
 }
 function bindLookControls(){
+  /* 启动即应用：special theme（aurora/ink/自定义等）走 setTheme() 分支，不经过 applyTheme();
+     若只挂在 applyTheme 里，刷新后 data-accent 与 body.reduce-motion 都不会恢复。 */
+  applyAccent();
+  applyMotion();
   const sel = $("#cfgAccent");
   if(sel){
     sel.addEventListener("change", function(){
       const v = ACCENT_VARIANTS.indexOf(sel.value) >= 0 ? sel.value : "";
-      save(PREFIX + "accent", v);
+      if(!save(PREFIX + "accent", v)){
+        applyAccent(); // save() 已弹错误回执；这里只把控件与已落盘值同步，避免假成功
+        return;
+      }
       applyAccent();
       toast(t("look.accentSwitched", "主题色已切换（玻璃与光效跟随主色）"), "ok");
     });
@@ -112,7 +119,10 @@ function bindLookControls(){
   const chk = $("#cfgMotion");
   if(chk){
     chk.addEventListener("change", function(){
-      save(PREFIX + "motion", !!chk.checked);
+      if(!save(PREFIX + "motion", !!chk.checked)){
+        applyMotion(); // save() 已弹错误回执；这里只把控件与已落盘值同步
+        return;
+      }
       applyMotion();
       toast(t(chk.checked ? "look.motionOn" : "look.motionOff", chk.checked ? "动效已开" : "动效已关（保留信息）"), "ok");
     });

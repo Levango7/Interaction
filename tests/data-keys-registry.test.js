@@ -91,4 +91,14 @@ describe("存储键注册表", () => {
     expect(T.DataKeyRegistry.some((e) => e.sync === true)).toBe(true);
     expect(T.DataKeyRegistry.some((e) => e.sync === false)).toBe(true);
   });
+
+  it("⑥ accent/motion 两条 UI 偏好必须保留 sync+backup（防新键被悄悄降级）", () => {
+    const by = Object.fromEntries(T.DataKeyRegistry.map((e) => [e.key, e]));
+    for (const [key, kind] of [["accent", "m"], ["motion", "c"]]) {
+      expect(by[key], key + " 必须登记").toBeTruthy();
+      expect(by[key].kind, key + " 的 kind").toBe(kind);
+      expect(by[key].sync, key + " 必须上云（跨设备跟随）").toBe(true);
+      expect(by[key].backup, key + " 必须进备份").toBe(true);
+    }
+  });
 });

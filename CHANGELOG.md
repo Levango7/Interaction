@@ -19,6 +19,8 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 - **持久化与文案**：新增 `accent`（kind m）与 `motion`（kind c）两枚 DATA_KEY_REGISTRY 专用键，均 sync+backup，不塞 cfg blob；新增 12 个中英双语文案键，toast 均在 save 落盘之后发出。
 - **钉子**：`theme-token-pairing` 新增四变体配对与层叠顺序 3 例；新 `look-controls` 4 例覆盖层 1 规则、启动按存储复现、accent 真落盘+根属性+非法值回退、motion 双向真落盘+body 类同步。定向六套 **103/103**；完整 lint 链 **rc=0**（0 error，12 条继承 warning）。
 - **过程记录**：初版层叠测试用整份 HTML 字符串定位，注入态会误中内联 JS 的选择器字面量，已改为行锚定正则，判据零放宽。子代理多次撞 API 限流后由主会话接管补层 1、行为钉与门禁；本机主仓无依赖，测试/lint 复用 `_probe/prism-b1` 净副本依赖（仓外 Vitest 配置只映射 jsdom），未改 package/lock、未在共享树 npm ci。
+- **独立审查修复（2026-11-29）**：① **启动恢复**——特殊主题（aurora/ink/自定义等）启动走 `setTheme()` 不经过 `applyTheme()`，原实现漏恢复 accent/motion；`bindLookControls()` 现于绑定时先执行 `applyAccent()/applyMotion()`，特殊主题刷新后同样恢复。② **inline 级联**——自定义主题把 `--accent`/`--on-accent`/`--accent-soft` 写到 `<html>` inline style，普通样式表规则压不过；四变体三件套全部加 `!important`，选中变体稳定覆盖自定义主题，移除 `data-accent` 后恢复 inline 值。③ **失败回执**——`save()` 返回 false 时不再弹成功 toast，也不应用未落盘值，控件回滚到已落盘状态（`save()` 自身保留 error 回执）。④ **判据补齐**——新增特殊主题启动、save 失败回滚、注册键 sync+backup 正向单测，及真实 Chromium inline vs `!important` 级联 e2e。
+- **验证（修复后，基线 `aecfedc` + 本地工作树）**：定向六套 **107/107**；真实 Chromium 实测 inline `#123456` → 选中 amber 后 `rgb(234,166,62)`、`--accent-soft` 同步覆盖 → 移除变体恢复 `rgb(18,52,86)`；完整 lint 链 **rc=0**（0 error、12 条继承 warning）、`check:source-state` ✓。e2e 新增用例随 CI 腿执行。
 
 ### 2026-11-27 · **推送订阅轮换：页面端接上 SW 广播（提醒推送不再静默中断）**
 

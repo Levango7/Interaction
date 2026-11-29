@@ -291,4 +291,26 @@ test.describe("10 套主题渲染层不变量", () => {
       expect(menubar.height, "主题 " + th + "：顶栏 menubar 高度异常 " + menubar.height + "px").toBeLessThan(96);
     }
   });
+
+  /* accent 变体必须压过自定义主题写到 <html> 的 inline 令牌。
+     静态用例只能看到 !important 文本，这条在真实 Chromium 里量最终颜色：
+     inline 写 --accent:#123456，选中 amber 后 color:var(--accent) 必须解析成 amber，
+     移除 data-accent 后回到 inline 值。 */
+  test("accent 变体压过自定义主题 inline 令牌（真实级联）", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const el = document.documentElement;
+      el.style.setProperty("--accent", "#123456");
+      el.style.setProperty("--on-accent", "#111111");
+      el.style.setProperty("--accent-soft", "rgba(1,2,3,.5)");
+      el.style.color = "var(--accent)";
+      el.setAttribute("data-accent", "amber");
+      const variant = getComputedStyle(el).color;
+      el.removeAttribute("data-accent");
+      const inline = getComputedStyle(el).color;
+      el.style.removeProperty("color");
+      return { variant, inline };
+    });
+    expect(r.variant, "amber 变体应压过 inline --accent").toBe("rgb(234, 166, 62)");
+    expect(r.inline, "移除变体后应恢复自定义主题 inline --accent").toBe("rgb(18, 52, 86)");
+  });
 });

@@ -74,4 +74,59 @@ describe("Prism 外观控制：accent 与 motion", () => {
     expect(win.localStorage.getItem(PREFIX + "motion")).toBe("true");
     expect(win.document.body.classList.contains("reduce-motion")).toBe(false);
   });
+
+  it("特殊主题启动时也恢复 accent/motion（setTheme 路径不依赖 applyTheme）", async () => {
+    const win = await startApp({
+      [PREFIX + "theme"]: "aurora",
+      [PREFIX + "cfg"]: JSON.stringify({ theme: "aurora" }),
+      [PREFIX + "accent"]: JSON.stringify("sky"),
+      [PREFIX + "motion"]: "false",
+    });
+    expect(win.document.documentElement.getAttribute("data-theme")).toBe("aurora");
+    expect(win.document.documentElement.getAttribute("data-accent")).toBe("sky");
+    expect(win.document.body.classList.contains("reduce-motion")).toBe(true);
+    expect(win.document.getElementById("cfgAccent").value).toBe("sky");
+    expect(win.document.getElementById("cfgMotion").checked).toBe(false);
+  });
+
+  it("accent 四变体全部用 !important 压过自定义主题 inline 令牌（真实级联由 e2e 复核）", () => {
+    const rules = CSS.split("\n").filter((ln) => /^:root\[data-accent="(?:amber|sky|celadon|rose)"\]\{/.test(ln));
+    expect(rules.length, "应有四条 accent 变体规则").toBe(4);
+    for (const rule of rules) {
+      for (const tk of ["--accent", "--on-accent", "--accent-soft"]) {
+        const re = new RegExp(tk + ":[^;}]+!important");
+        expect(rule, rule + " 缺 " + tk + "!important；inline 自定义主题会压过变体").toMatch(re);
+      }
+    }
+  });
+
+  it("save() 失败时不弹成功回执，并把控件回滚到已落盘值", async () => {
+    const win = await startApp();
+    const sel = win.document.getElementById("cfgAccent");
+    const chk = win.document.getElementById("cfgMotion");
+    win.toast = vi.fn();
+    const orig = win.Storage.prototype.setItem;
+    win.Storage.prototype.setItem = function (k, v) {
+      if (k === PREFIX + "accent" || k === PREFIX + "motion") throw new Error("quota");
+      return orig.call(this, k, v);
+    };
+    try {
+      sel.value = "rose";
+      sel.dispatchEvent(new win.Event("change"));
+      expect(win.toast).toHaveBeenCalledWith(expect.stringContaining("本地存储写入失败"), "error");
+      expect(win.toast).not.toHaveBeenCalledWith(expect.stringContaining("主题色已切换"), "ok");
+      expect(win.document.documentElement.hasAttribute("data-accent")).toBe(false);
+      expect(sel.value).toBe("");
+
+      win.toast.mockClear();
+      chk.checked = false;
+      chk.dispatchEvent(new win.Event("change"));
+      expect(win.toast).toHaveBeenCalledWith(expect.stringContaining("本地存储写入失败"), "error");
+      expect(win.toast).not.toHaveBeenCalledWith(expect.stringContaining("动效已关"), "ok");
+      expect(win.document.body.classList.contains("reduce-motion")).toBe(false);
+      expect(chk.checked).toBe(true);
+    } finally {
+      win.Storage.prototype.setItem = orig;
+    }
+  });
 });

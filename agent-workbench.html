@@ -4563,10 +4563,10 @@ button.is-loading::after{content:"";position:absolute;top:50%;left:50%;width:14p
    必须层叠在全部主题令牌块之后：与 :root[data-theme] 同特异性 (0,2,0)，源序后者胜，
    故选中变体时 --accent 三件套盖住主题原色；未选变体（默认态）不设 data-accent，主题原色不变。
    配对纪律同 aurora（theme-token-pairing）：覆盖 --accent 必同给 --on-accent（+ --accent-soft）。 */
-:root[data-accent="amber"]{--accent:#eaa63e;--on-accent:#3a2e0a;--accent-soft:rgba(234,166,62,.14)}
-:root[data-accent="sky"]{--accent:#3e9eff;--on-accent:#0b2438;--accent-soft:rgba(62,159,255,.14)}
-:root[data-accent="celadon"]{--accent:#5ec9a8;--on-accent:#0a2e22;--accent-soft:rgba(94,201,168,.14)}
-:root[data-accent="rose"]{--accent:#ef8fa8;--on-accent:#3d0f1e;--accent-soft:rgba(239,143,168,.14)}
+:root[data-accent="amber"]{--accent:#eaa63e!important;--on-accent:#3a2e0a!important;--accent-soft:rgba(234,166,62,.14)!important}
+:root[data-accent="sky"]{--accent:#3e9eff!important;--on-accent:#0b2438!important;--accent-soft:rgba(62,159,255,.14)!important}
+:root[data-accent="celadon"]{--accent:#5ec9a8!important;--on-accent:#0a2e22!important;--accent-soft:rgba(94,201,168,.14)!important}
+:root[data-accent="rose"]{--accent:#ef8fa8!important;--on-accent:#3d0f1e!important;--accent-soft:rgba(239,143,168,.14)!important}
 
 /* 动效三层纪律·层1：手动关闭时全局停掉过渡/动画；body 类与 OS 级媒体查询各管各的。 */
 body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{transition:none!important;animation:none!important}
