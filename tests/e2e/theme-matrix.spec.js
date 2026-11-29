@@ -292,25 +292,55 @@ test.describe("10 套主题渲染层不变量", () => {
     }
   });
 
-  /* accent 变体必须压过自定义主题写到 <html> 的 inline 令牌。
-     静态用例只能看到 !important 文本，这条在真实 Chromium 里量最终颜色：
-     inline 写 --accent:#123456，选中 amber 后 color:var(--accent) 必须解析成 amber，
-     移除 data-accent 后回到 inline 值。 */
-  test("accent 变体压过自定义主题 inline 令牌（真实级联）", async ({ page }) => {
+  /* accent 变体必须压过**真实自定义主题入口**写到 <html> 的 inline 令牌。
+     不手工模拟 inline：先播种 custom_themes，再调 setTheme(id) 走 _applyTokenOverride；
+     静态用例只能看到 !important 文本，这条在真实 Chromium 里量三件套的最终颜色与
+     inline 优先级（必须 normal，不能自身带 !important，否则同一 importance 带里 inline 反压）。 */
+  test("accent 变体压过真实自定义主题 inline 令牌（三件套）", async ({ page }) => {
     const r = await page.evaluate(() => {
       const el = document.documentElement;
-      el.style.setProperty("--accent", "#123456");
-      el.style.setProperty("--on-accent", "#111111");
-      el.style.setProperty("--accent-soft", "rgba(1,2,3,.5)");
+      const THEMES_KEY = "wb_agent_custom_themes";
+      const THEME_KEY = "wb_agent_theme";
+      const oldThemes = localStorage.getItem(THEMES_KEY);
+      const oldTheme = localStorage.getItem(THEME_KEY);
+      const themes = JSON.parse(oldThemes || "{}");
+      themes.__prism_review = { tokens: {
+        "--accent": "#123456", "--on-accent": "#111111", "--accent-soft": "rgba(1,2,3,.5)"
+      } };
+      localStorage.setItem(THEMES_KEY, JSON.stringify(themes));
+      setTheme("__prism_review");
+      el.style.transition = "none";
       el.style.color = "var(--accent)";
+      el.style.backgroundColor = "var(--on-accent)";
+      el.style.border = "1px solid var(--accent-soft)";
+      const read = () => ({
+        accent: getComputedStyle(el).color,
+        on: getComputedStyle(el).backgroundColor,
+        soft: getComputedStyle(el).borderTopColor,
+      });
+      const inlinePriority = el.style.getPropertyPriority("--accent");
+      const custom = read();
       el.setAttribute("data-accent", "amber");
-      const variant = getComputedStyle(el).color;
+      const variant = read();
       el.removeAttribute("data-accent");
-      const inline = getComputedStyle(el).color;
-      el.style.removeProperty("color");
-      return { variant, inline };
+      const restored = read();
+      const customAttr = el.getAttribute("data-theme-custom");
+      /* 还原本用例改动的存储与 html 内联值；页面本用例独占，仍按卫生纪律清理 */
+      if (oldThemes === null) localStorage.removeItem(THEMES_KEY); else localStorage.setItem(THEMES_KEY, oldThemes);
+      if (oldTheme === null) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, oldTheme);
+      el.removeAttribute("data-theme-custom");
+      ["--accent", "--on-accent", "--accent-soft"].forEach((p) => el.style.removeProperty(p));
+      ["color", "background-color", "border", "transition"].forEach((p) => el.style.removeProperty(p));
+      return { inlinePriority, customAttr, custom, variant, restored };
     });
-    expect(r.variant, "amber 变体应压过 inline --accent").toBe("rgb(234, 166, 62)");
-    expect(r.inline, "移除变体后应恢复自定义主题 inline --accent").toBe("rgb(18, 52, 86)");
+    expect(r.customAttr, "必须真的走 setTheme 的自定义主题分支").toBe("__prism_review");
+    expect(r.inlinePriority, "真实自定义主题写入应为 inline normal，不能带 !important").toBe("");
+    expect(r.custom, "自定义主题三件套基线").toEqual({
+      accent: "rgb(18, 52, 86)", on: "rgb(17, 17, 17)", soft: "rgba(1, 2, 3, 0.5)"
+    });
+    expect(r.variant, "amber 变体应同时压过 inline 三件套").toEqual({
+      accent: "rgb(234, 166, 62)", on: "rgb(58, 46, 10)", soft: "rgba(234, 166, 62, 0.14)"
+    });
+    expect(r.restored, "移除变体后应恢复自定义主题三件套").toEqual(r.custom);
   });
 });

@@ -4559,9 +4559,13 @@ button.is-loading::after{content:"";position:absolute;top:50%;left:50%;width:14p
   --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --radius-xl:22px; --radius-full:999px;
 }
 
-/* ===== accent 四变体（Prism 视觉·批①材质主题层，2026-11-28） =====
-   必须层叠在全部主题令牌块之后：与 :root[data-theme] 同特异性 (0,2,0)，源序后者胜，
-   故选中变体时 --accent 三件套盖住主题原色；未选变体（默认态）不设 data-accent，主题原色不变。
+/* ===== accent 四变体（Prism 视觉·批①材质主题层，2026-11-28；2026-11-29 审查修复） =====
+   选中变体时 --accent 三件套必须压过两处：主题块（同特异性 (0,2,0) 源序）与自定义主题写到
+   <html> 的 inline 令牌（author !important 才能压过 inline normal）。故三件套均带 !important；
+   未选变体（默认态）不设 data-accent，主题/自定义 inline 原值自然恢复。
+   注意：if(!save(...)){applyAccent();return;} 的两处「回读即回滚」依赖 save() 的成功契约是严格
+   return true（见 agent-workbench.html 的 save()），失败前不会主值写成功。
+   变体是用户级全局覆盖：切自定义主题不清 data-accent；选「默认」清空才恢复自定义 accent。
    配对纪律同 aurora（theme-token-pairing）：覆盖 --accent 必同给 --on-accent（+ --accent-soft）。 */
 :root[data-accent="amber"]{--accent:#eaa63e!important;--on-accent:#3a2e0a!important;--accent-soft:rgba(234,166,62,.14)!important}
 :root[data-accent="sky"]{--accent:#3e9eff!important;--on-accent:#0b2438!important;--accent-soft:rgba(62,159,255,.14)!important}

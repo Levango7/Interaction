@@ -129,4 +129,25 @@ describe("Prism 外观控制：accent 与 motion", () => {
       win.Storage.prototype.setItem = orig;
     }
   });
+
+  it("save() 成功仍弹一次成功回执；重复 bind 不叠加监听", async () => {
+    const win = await startApp();
+    win.toast = vi.fn();
+    win.bindLookControls();
+    win.bindLookControls();
+    const sel = win.document.getElementById("cfgAccent");
+    sel.value = "rose";
+    sel.dispatchEvent(new win.Event("change"));
+    expect(win.localStorage.getItem(PREFIX + "accent")).toBe(JSON.stringify("rose"));
+    expect(win.document.documentElement.getAttribute("data-accent")).toBe("rose");
+    expect(win.toast).toHaveBeenCalledTimes(1);
+    expect(win.toast).toHaveBeenCalledWith(expect.stringContaining("主题色已切换"), "ok");
+  });
+
+  it("外观面板不在 DOM 时 applyAccent/applyMotion 不抛", async () => {
+    const win = await startApp();
+    win.document.getElementById("cfgAccent").remove();
+    win.document.getElementById("cfgMotion").remove();
+    expect(() => { win.applyAccent(); win.applyMotion(); }).not.toThrow();
+  });
 });

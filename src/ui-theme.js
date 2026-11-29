@@ -99,9 +99,13 @@ function applyMotion(){
   const chk = $("#cfgMotion");
   if(chk) chk.checked = !reduce;
 }
+var _lookControlsBound = false;
 function bindLookControls(){
+  if(_lookControlsBound) return; // 面板重渲染/重复调用不叠加 listener
+  _lookControlsBound = true;
   /* 启动即应用：special theme（aurora/ink/自定义等）走 setTheme() 分支，不经过 applyTheme();
-     若只挂在 applyTheme 里，刷新后 data-accent 与 body.reduce-motion 都不会恢复。 */
+     若只挂在 applyTheme 里，刷新后 data-accent 与 body.reduce-motion 都不会恢复。
+     本函数在源码块末尾 eager 调用一次（见下方 bindLookControls()），早于 startup() 的主题路由。 */
   applyAccent();
   applyMotion();
   const sel = $("#cfgAccent");
