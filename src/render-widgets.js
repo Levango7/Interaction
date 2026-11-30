@@ -440,7 +440,7 @@ function _prismMarkCards(){
   try{
     $$(".rr-sec, .set-card, #agentDock").forEach(_prismMarkCard);
   }catch(e){
-    try{ if(typeof pushDiag === "function") pushDiag("warn", "prism card mark failed: "+((e&&e.message)||e), {where:"_prismMarkCards"}); }catch(_e){ /* 诊断失败不影响右栏渲染（下轮 render 会再试） */ }
+    try{ if(typeof pushDiag === "function") pushDiag("warn", "prism card mark failed: "+((e&&e.message)||e), {where:"_prismMarkCards"}); }catch(_e2){ /* 诊断失败不影响右栏渲染（下轮 render 会再试） */ }
   }
 }
 
