@@ -5659,7 +5659,7 @@ input.img-pick-input{position:absolute;width:1px;height:1px;opacity:0;pointer-ev
   transform:perspective(800px) rotateX(var(--prism-rx)) rotateY(var(--prism-ry));
   transform-style:preserve-3d;transition:transform 260ms cubic-bezier(.2,.7,.2,1)}
 .prism-cardfx::before{content:"";position:absolute;inset:0;border-radius:inherit;
-  padding:1.5px;pointer-events:none;z-index:0;
+  padding:1.5px;pointer-events:none;
   background:conic-gradient(from var(--prism-beam-angle),transparent 0deg,transparent 250deg,
     color-mix(in srgb,var(--accent) 85%,transparent) 310deg,
     color-mix(in srgb,var(--ok) 50%,transparent) 340deg,transparent 360deg);
@@ -5667,7 +5667,7 @@ input.img-pick-input{position:absolute;width:1px;height:1px;opacity:0;pointer-ev
   mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;
   animation:prism-beam-spin var(--prism-beam-speed) linear infinite}
 @keyframes prism-beam-spin{to{--prism-beam-angle:360deg}}
-.prism-fx{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;overflow:hidden}
+.prism-fx{position:absolute;inset:0;border-radius:inherit;pointer-events:none;overflow:hidden}
 .prism-fx-spot{position:absolute;inset:0;border-radius:inherit;opacity:0;
   transition:opacity 260ms cubic-bezier(.2,.7,.2,1);
   background:radial-gradient(240px circle at var(--prism-mx) var(--prism-my),
