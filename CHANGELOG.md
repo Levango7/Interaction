@@ -3,6 +3,18 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-11-30 · **Prism 视觉批②：cardFx / Border Beam / expandFlip / brandPop / 伸缩箭头 / Composer 真接线**
+
+- **① cardFx + Border Beam**：`.rr-sec`（右栏五节卡）、`.set-card`（设置卡）、`#agentDock`（能力停靠）由 `src/render-widgets.js` 的 `_prismMarkCards()` 幂等挂 `.prism-cardfx` 与 `.prism-fx`（光斑 / 边缘层）；`mousemove` 写 `--prism-mx/my` 并按光标位置给 `rotateX/rotateY`，夹在 ±4°。边框流光用 `@property --prism-beam-angle` + `prism-beam-spin` 遮罩环，不新增包装 DOM。`#agentDock` 每轮 2.5s 重渲染后补回光斑层，类/监听不叠加。
+- **② expandFlip**：`ui-global-events.js` 新增 `_prismOpenDetail()`，从右栏触发行 `getBoundingClientRect()` 起量，在既有 `#overlay` 内放大为 `.prism-detail`、关闭沿原 rect 收回（Esc / 遮罩 / 关闭键；reduce-motion 直接落位）。内容只读真实源：任务 `getActiveTasks`、会话 `getSessions`、MCP `mcpServers`，零原型 ICONS/MODDESC/演示卡片。既有主点击语义不动：任务行仍 `openTaskEdit`、会话行仍 `switchSession`，行内新增「详情」按钮（MCP 行整行为入口）。
+- **③ brandPop**：`@keyframes brandPop` 挂 `.logo .mark`，DOM 挂载即播放；`.mark` 内部图标资产零改动。
+- **④ 伸缩箭头**：`#taskRailCollapse` 字符 `›` 换为全站唯一 SVG path `M15 18l-6-6 6-6`，方向由 CSS `rotate(180deg)` 表达；与 `#chatPanelCollapse` / `#chatPanelRail` / `#sideToggle` 形状同源，无第二套字形。
+- **⑤ Composer**：`.chat-text-input` 基线 44px、`scrollHeight` 驱动到 200px 封顶（展开态；折叠工作坞清空内联高度，不碰既有显隐通则）；code/chatHome 的 `.chat-input-area` 去掉 `calc(100% - 48px)` 改为满宽（保留 760px 上限）；`.chat-panel .chat > .msg.user/assistant/tool` 按角色左右对齐。
+- **门控**：cardFx 的 JS 倾斜与 CSS 光斑/流光同时受 `body.reduce-motion`（批①手动开关）与 OS `prefers-reduced-motion` 约束；FLIP 过渡与 brandPop 同样有媒体查询/全局类兜底。
+- **边界**：只改 `agent-workbench.html`、`src/render-widgets.js`、`src/ui-global-events.js`、`src/ai-retry.js`（移除旧 36/120 autogrow、提交清空后派发 input 复位）、`tests/rail-sections.test.js`、`tests/ui-mode.test.js`、`CHANGELOG.md`、`docs/agent-board.md`；`src/render-entry.js` 未改——品牌动画由 CSS 挂载播放，无需 JS 入场。零新 i18n 键（详情复用 `p5.evDesc` 等既有键）、零演示数据、零图标/Prism 改名、零凭据/短信；workflow / package-lock / server / electron / `_probe` / `_srcbackup` / `server/config.json` 零改动。
+- **主会话/两轮独立审查补强**：① 修 `--transition-base` 误用时序（该令牌是 `0.25s ease`，与 `260ms/380ms` 叠用会变成延迟 250ms；聚光/FLIP 改 `cubic-bezier(.2,.7,.2,1)`）；② 详情 Esc 改**捕获阶段**，关闭动画期加 `_prismClosing/_prismCloseSeq`，动画中重开详情取消旧序列并继承 overlay owner，避免 380ms 窗口或重开序列把底层设置页/未保存值一起关掉；③ Composer 旧 36/120 autogrow 移除，只留 44/200 一套，提交清空后派发 input 复位；④ 详情改用 `&apos;` 安全转义、`data-rail-detail-id` 编码（`encodeURIComponent + %27`）并在读取时 decode，`Bob's MCP` 这类名称可显示且可点开；⑤ `.prism-detail-in` 加 `tabindex=0 role=region aria-label`，长备注可键盘滚动；⑥ MCP URL 脱敏扩到 userinfo/query/fragment，详情委托限定 `#taskRail/#agentDock` + `task|session|mcp` 白名单，打开失败不吞原点击；⑦ 详情按钮 24px 触控、启动三调用逐项 try/catch、bind 守卫移到监听完成后、移除双 perspective、Composer OS reduced-motion 兜底。
+- **验证**：主会话复跑 7 套 **59/59**（rail 13 / ui-mode 21 / 其余 25）；`npm run lint` **rc=0**（0 error、12 条既有 warning）；`check:source-state` ✓（HTML 726KB、40/40 块）。真实 Chromium（18768 新端口、无旧 SW 缓存）：24 张 `.rr-sec/.set-card/#agentDock` 全挂 cardFx；hover 光斑/边缘 opacity=1、倾斜 ≈3°、Border Beam 9s；`reduce-motion` 下 transform=none、beam 停；设置页未保存值 + 详情 Esc ⇒ 设置页仍开、值保留；关闭动画中重开再关 ⇒ overlay 不残留；MCP `Bob's MCP` + `user:pass` + `?apiKey=…` ⇒ 名称/详情可开、secret 不显示；Composer 8 行=184px；1440/390 横向溢出均 0。环境披露：本 worktree 的 `node_modules` 原为空，按既有 lockfile 执行 `npm ci --ignore-scripts --offline` 后才跑门禁，`package-lock.json` 未改。未提交、未推送、未开 PR。
+
 ### 2026-11-27 · **主题警示色：四套 --danger 越过 4.5:1，并补齐背景与按压态闭环**
 
 - **缺口实证**：Chromium 实测 forest / mist / ocean / elegant 的 `--danger` 对 `--panel` 为 2.19 / 2.11 / 3.93 / 4.15，全部低于 WCAG 正文 4.5:1；警示色还广泛用作背景，单纯调令牌会让白字或深色前景继续失衡。

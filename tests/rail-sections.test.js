@@ -139,6 +139,171 @@ describe("右栏分节", () => {
     expect(win.getActiveSession()).toBe(ws.id);
   });
 
+  /* Prism 视觉批②：cardFx + expandFlip。不取样例原型数据，全部走真实 store。 */
+  it("cardFx：右栏节卡挂光斑/边缘层；mousemove 驱动 ≤4° 倾斜，双门控归零", () => {
+    const win = boot();
+    const s = sec(win, "today");
+    expect(s.classList.contains("prism-cardfx")).toBe(true);
+    expect(s.querySelector(":scope > .prism-fx .prism-fx-spot")).not.toBeNull();
+    expect(s.querySelector(":scope > .prism-fx .prism-fx-edge")).not.toBeNull();
+    s.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100 });
+    s.dispatchEvent(new win.MouseEvent("mousemove", { bubbles: true, clientX: 200, clientY: 0 }));
+    expect(s.style.getPropertyValue("--prism-mx")).toBe("200.0px");
+    expect(parseFloat(s.style.getPropertyValue("--prism-ry"))).toBe(4);
+    expect(parseFloat(s.style.getPropertyValue("--prism-rx"))).toBe(4);
+    /* 门控一：批①手动动效开关 = body.reduce-motion → 倾斜归零 */
+    win.document.body.classList.add("reduce-motion");
+    s.dispatchEvent(new win.MouseEvent("mousemove", { bubbles: true, clientX: 0, clientY: 0 }));
+    expect(parseFloat(s.style.getPropertyValue("--prism-ry"))).toBe(0);
+    expect(parseFloat(s.style.getPropertyValue("--prism-rx"))).toBe(0);
+    expect(win._prismMotionOff()).toBe(true);
+    win.document.body.classList.remove("reduce-motion");
+    /* 门控二：OS prefers-reduced-motion */
+    const orig = win.matchMedia;
+    win.matchMedia = () => ({ matches: true });
+    expect(win._prismMotionOff()).toBe(true);
+    win.matchMedia = orig;
+  });
+
+  it("expandFlip：任务/会话/MCP 详情只取真实记录，关闭后 #overlay 复位，既有主点击不受影响", () => {
+    const win = boot();
+    win.setTasks([{ id: "prism-t1", sc: "office", title: "棱镜真实任务", status: "todo", priority: "P1",
+      due: "", note: "来自任务的真实备注", tags: ["真实标签"], created: Date.now() }]);
+    win.renderTaskRail();
+    const taskBtn = win.document.querySelector('#taskRailList [data-rail-detail-kind="task"]');
+    expect(taskBtn, "任务行应有详情入口").not.toBeNull();
+    taskBtn.click();
+    const d1 = win.document.querySelector("#overlay .prism-detail");
+    expect(d1, "任务详情应挂进 #overlay").not.toBeNull();
+    const region = d1.querySelector(".prism-detail-in");
+    expect(region.getAttribute("tabindex"), "长内容容器必须可键盘聚焦滚动").toBe("0");
+    expect(region.getAttribute("role")).toBe("region");
+    expect(region.getAttribute("aria-label"), "滚动区域应有可访问名").toBeTruthy();
+    expect(win.document.getElementById("taskEditModal"), "详情点击不得同时触发任务编辑").toBeNull();
+    expect(win.document.getElementById("overlay").classList.contains("show")).toBe(true);
+    expect(d1.textContent).toContain("棱镜真实任务");
+    expect(d1.textContent).toContain("来自任务的真实备注");
+    expect(d1.textContent).toContain("真实标签");
+    expect(d1.textContent).not.toContain("演示");
+    win.document.getElementById("prismDetailClose").click();
+    expect(win.document.querySelector("#overlay .prism-detail")).toBeNull();
+    expect(win.document.getElementById("overlay").classList.contains("show")).toBe(false);
+    /* 既有语义保留：点任务行本身仍是编辑弹窗，不是被详情入口劫持
+       （焦点归还可能触发一次右栏重渲染，故重新取节点，不持有旧引用）。 */
+    win.document.querySelector("#taskRailList .task-rail-item").click();
+    expect(win.document.getElementById("taskEditModal")).not.toBeNull();
+    win.closeTaskEditModal();
+
+    const s1 = win.createSession("office", "棱镜会话");
+    win.appendSessionMsg(s1.id, { role: "user", content: "真实会话消息" });
+    win.renderTaskRail();
+    win.document.querySelector('#railSessionPane [data-rail-detail-kind="session"]').click();
+    const d2 = win.document.querySelector("#overlay .prism-detail");
+    expect(d2.textContent).toContain("棱镜会话");
+    expect(d2.textContent).toContain("1 条");
+    /* Esc 关闭当前最上层详情 */
+    win.document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(win.document.querySelector("#overlay .prism-detail")).toBeNull();
+
+    win.__test.saveAiConfig("mcp", { servers: [{ name: "Bob's MCP",
+      url: "https://user:pass@mcp.example.test/mcp?apiKey=SUPERSECRET&x=1",
+      enabled: true, allow: ["wipe", "peek"], authType: "none" }] });
+    win.renderTaskRail();
+    win.document.querySelector('#railAgentPane [data-rail-detail-kind="mcp"]').click();
+    const d3 = win.document.querySelector("#overlay .prism-detail");
+    expect(d3.textContent).toContain("Bob's MCP");
+    expect(win.document.querySelector('#railAgentPane [data-rail-detail-kind="mcp"]').textContent, "栏内可见名也必须保住撇号").toContain("Bob's MCP");
+    expect(d3.textContent).toContain("mcp.example.test/mcp");
+    expect(d3.textContent).toContain("apiKey=***");
+    expect(d3.textContent).not.toContain("SUPERSECRET");
+    expect(d3.textContent).toContain("wipe");
+    expect(d3.textContent).toContain("peek");
+    win.document.getElementById("prismDetailClose").click();
+    expect(win.document.querySelector("#overlay .prism-detail")).toBeNull();
+
+    /* 安全边界：右栏之外的任意 data-* 元素不接管点击，也不吞原 handler。 */
+    const foreign = win.document.createElement("button");
+    foreign.setAttribute("data-rail-detail-kind", "task");
+    foreign.setAttribute("data-rail-detail-id", "prism-t1");
+    let foreignClicks = 0;
+    foreign.addEventListener("click", () => { foreignClicks++; });
+    win.document.body.appendChild(foreign);
+    foreign.click();
+    expect(foreignClicks, "非右栏元素的原点击必须保留").toBe(1);
+    expect(win.document.querySelector("#overlay .prism-detail"), "非右栏元素不得打开详情").toBeNull();
+    foreign.remove();
+  });
+
+  it("详情 Esc 只关详情：底层设置页与未保存值不被穿透", () => {
+    const win = boot();
+    /* 先落任务并 flush 渲染，避免 taskStore 50ms debounce 的 render() 在 Esc 后关掉抽屉，
+       把异步渲染误判成 Esc 穿透。 */
+    win.setTasks([{ id: "prism-esc", sc: "office", title: "Esc 任务", status: "todo", due: "", priority: "", tags: [], created: Date.now() }]);
+    win.renderTaskRail();
+    win.__test.openDrawer();
+    const drawer = win.document.getElementById("drawer");
+    expect(drawer.classList.contains("open"), "设置页应已打开").toBe(true);
+    const input = win.document.getElementById("cfgName");
+    input.value = "未保存的名称";
+    win.document.querySelector('#taskRailList [data-rail-detail-kind="task"]').click();
+    expect(win.document.querySelector("#overlay .prism-detail")).not.toBeNull();
+    win.document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(win.document.querySelector("#overlay .prism-detail"), "Esc 应关详情").toBeNull();
+    expect(drawer.classList.contains("open"), "Esc 不得关掉底层设置页").toBe(true);
+    expect(input.value, "未保存值必须保留").toBe("未保存的名称");
+  });
+
+  it("关闭动画 380ms 内点遮罩不得穿透关掉底层设置页", () => {
+    const win = boot();
+    win.setTasks([{ id: "prism-close", sc: "office", title: "关闭窗口任务", status: "todo", due: "", priority: "", tags: [], created: Date.now() }]);
+    win.renderTaskRail();
+    win.__test.openDrawer();
+    const drawer = win.document.getElementById("drawer");
+    expect(drawer.classList.contains("open")).toBe(true);
+    const row = win.document.querySelector("#taskRailList .task-rail-item");
+    row.getBoundingClientRect = () => ({ left: 10, top: 10, width: 100, height: 40, right: 110, bottom: 50, x: 10, y: 10, toJSON(){ return this; } });
+    win.document.querySelector('#taskRailList [data-rail-detail-kind="task"]').click();
+    const ov = win.document.getElementById("overlay");
+    expect(win.document.querySelector("#overlay .prism-detail")).not.toBeNull();
+    const origTimer = win.setTimeout;
+    let pending = null;
+    win.setTimeout = (fn) => { pending = fn; return 0; };
+    try {
+      win.document.getElementById("prismDetailClose").click(); // 进入 380ms 收回
+      expect(ov.classList.contains("show"), "关闭动画期间遮罩仍在").toBe(true);
+      ov.click(); // 关闭窗口内点遮罩
+      expect(drawer.classList.contains("open"), "遮罩点击不得穿透关掉设置页").toBe(true);
+      expect(ov.classList.contains("show"), "关闭窗口内遮罩不得被 closeDrawer 摘掉").toBe(true);
+      expect(typeof pending, "应存在延迟 done 回调").toBe("function");
+      pending();
+      expect(win.document.querySelector("#overlay .prism-detail")).toBeNull();
+      expect(drawer.classList.contains("open")).toBe(true);
+    } finally {
+      win.setTimeout = origTimer;
+    }
+  });
+
+  it("关闭动画中重开详情：取消旧序列，最终 overlay 不残留", async () => {
+    const win = boot();
+    win.setTasks([{ id: "prism-reopen", sc: "office", title: "重开任务", status: "todo", due: "", priority: "", tags: [], created: Date.now() }]);
+    win.renderTaskRail();
+    const row = win.document.querySelector("#taskRailList .task-rail-item");
+    row.getBoundingClientRect = () => ({ left: 10, top: 10, width: 100, height: 40, right: 110, bottom: 50, x: 10, y: 10, toJSON(){ return this; } });
+    const ov = win.document.getElementById("overlay");
+    win.document.querySelector('#taskRailList [data-rail-detail-kind="task"]').click();
+    expect(win.document.querySelectorAll("#overlay .prism-detail")).toHaveLength(1);
+    win.document.getElementById("prismDetailClose").click(); // 进入收回动画
+    expect(win.document.querySelectorAll("#overlay .prism-detail"), "收回动画期间旧详情仍在").toHaveLength(1);
+    win.document.querySelector('#taskRailList [data-rail-detail-kind="task"]').click(); // 动画中重开
+    expect(win.document.querySelectorAll("#overlay .prism-detail"), "重开必须只留一个新详情").toHaveLength(1);
+    await new Promise((r) => win.setTimeout(r, 450));
+    win.document.getElementById("prismDetailClose").click();
+    await new Promise((r) => win.setTimeout(r, 450));
+    expect(win.document.querySelector("#overlay .prism-detail"), "最终详情应关闭").toBeNull();
+    expect(ov.classList.contains("show"), "无底层遮罩时不得残留全屏暗层").toBe(false);
+    expect(ov.classList.contains("prism-flip-open")).toBe(false);
+  });
+
   it("启动 active 只收敛空值：非空页面键（tasks）不得被当脏值重置（全量 e2e ics 真回归）", () => {
     /* 变异自证：把启动判据改回 `!SCENARIOS[active]` ⇒ 第一条断言立刻红；
        全量 e2e `ics-import-render` 预置 wb_agent_active="tasks" 后会被重置回 office，
