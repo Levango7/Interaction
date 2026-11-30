@@ -439,7 +439,9 @@ function _prismMarkCard(el){
 function _prismMarkCards(){
   try{
     $$(".rr-sec, .set-card, #agentDock").forEach(_prismMarkCard);
-  }catch(_e){ /* 标记失败不影响右栏渲染（下轮 render 会再试） */ }
+  }catch(e){
+    try{ if(typeof pushDiag === "function") pushDiag("warn", "prism card mark failed: "+((e&&e.message)||e), {where:"_prismMarkCards"}); }catch(_e){ /* 诊断失败不影响右栏渲染（下轮 render 会再试） */ }
+  }
 }
 
 /* ---------- 右栏分节（形态 A B4，2026-11-13）：今日 / Agent / 文件 / 会话 四节堆叠 ----------
