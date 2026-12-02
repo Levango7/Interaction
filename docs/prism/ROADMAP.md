@@ -207,7 +207,10 @@
 >
 > **12-02 已部分交付**：探针 `agent/scripts/xinchuang-probe.mjs`（零依赖、只读、10 项检测、
 > 人读+机读双输出）已就绪并在本机跑通，基线行已取；**通过判据与 E1–E7 矩阵模板**见
-> [`XINCHUANG-MATRIX.md`](XINCHUANG-MATRIX.md)；台账 `DL-O29`。
+> [`XINCHUANG-MATRIX.md`](XINCHUANG-MATRIX.md)；**可直接转发给客户方 / 整机厂商的申请清单**见
+> [`XINCHUANG-ENV-REQUEST.md`](XINCHUANG-ENV-REQUEST.md)（含 A4 一页操作卡
+> [`XINCHUANG-ENV-CARD.html`](XINCHUANG-ENV-CARD.html)）；汇总工具 `agent/scripts/xinchuang-merge.mjs`。
+> 台账 `DL-O29`。
 > **矩阵数据仍待采集**——需目标环境（客户方 / 信创整机厂商），本机无法自行获得。
 
 ### 4.4 里程碑视图

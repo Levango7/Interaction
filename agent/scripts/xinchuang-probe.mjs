@@ -3,9 +3,16 @@
  * 信创探针 —— 在目标环境上跑一次，产出一行可填进矩阵的实测数据。
  *
  * 用法：
- *   node agent/scripts/xinchuang-probe.mjs            # 人读格式
- *   node agent/scripts/xinchuang-probe.mjs --json     # 机读 JSON（矩阵汇总用）
- *   node agent/scripts/xinchuang-probe.mjs --json > row.json
+ *   node xinchuang-probe.mjs            # 人读格式
+ *   node xinchuang-probe.mjs --json     # 机读 JSON（矩阵汇总用）
+ *   node xinchuang-probe.mjs --json > row.json
+ *   PRISM_PROBE_URL=https://内网可达地址 node xinchuang-probe.mjs --json
+ *
+ * 环境变量：
+ *   PRISM_PROBE_URL —— HTTPS 连通性探测的目标地址（默认公网 npm registry）。
+ *                      内网环境请指向一个内网可达的 HTTPS 地址，否则第 ⑧ 项会假阴性。
+ *                      若确实无法访问任何 HTTPS，用 --no-network 跳过 ⑦⑧ 两项
+ *                      （**这两项会记为 skipped，不记为通过**）。
  *
  * 设计约束：
  * ① **零依赖** —— 目标环境可能没有 npm registry 可达，探针本身不能依赖任何包。
@@ -73,6 +80,7 @@ function readOsRelease() {
 }
 
 function readCpuModel() {
+  // ① Linux：/proc/cpuinfo 的 model name
   try {
     if (fs.existsSync("/proc/cpuinfo")) {
       const raw = fs.readFileSync("/proc/cpuinfo", "utf8");
@@ -80,13 +88,36 @@ function readCpuModel() {
       if (match) return match[1].trim();
     }
   } catch {
-    /* 读不到就当 unknown */
+    /* 读不到就退到下一档 */
   }
+  // ② 跨平台兜底：os.cpus() 在 Windows/macOS 上带 model
+  const first = os.cpus()[0];
+  if (first && first.model) return first.model.trim();
   return null;
 }
 
 async function probeNodeSqlite() {
-  const mod = await import("node:sqlite");
+  let mod;
+  try {
+    mod = await import("node:sqlite");
+  } catch (error) {
+    // 「模块不存在」与「测不出来」是两回事，必须分开报：
+    // 前者是结论（这台机器的 Node 不带 node:sqlite），后者是待办。
+    const message = error instanceof Error ? error.message : String(error);
+    const notFound =
+      error?.code === "ERR_UNKNOWN_BUILTIN_MODULE" ||
+      /Cannot find module|Cannot find built-in module/i.test(message);
+    if (notFound) {
+      return {
+        available: false,
+        reason:
+          "node:sqlite 模块不存在（当前 Node " +
+          process.version +
+          " < 22.5）—— 这是一条结论，不是探测失败",
+      };
+    }
+    throw error;
+  }
   const DatabaseSync = mod.DatabaseSync;
   if (!DatabaseSync) throw new Error("node:sqlite 未导出 DatabaseSync");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "prism-xc-"));
@@ -176,17 +207,20 @@ function probeNpmRegistry() {
 }
 
 async function probeTls() {
-  // 只做一次不带自签证书的 HTTPS 握手，验证默认信任链可用
+  // 探测目标可用环境变量覆盖：内网环境通常访问不了公网 registry，
+  // 但仍需要一次真实 HTTPS 握手来验证信任链 —— 让对方给一个内网可达的 HTTPS 地址即可。
+  const target = process.env.PRISM_PROBE_URL || "https://registry.npmjs.org/-/ping";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch("https://registry.npmjs.org/-/ping", {
+    const response = await fetch(target, {
       signal: controller.signal,
     });
-    return { httpsOk: true, status: response.status };
+    return { httpsOk: true, status: response.status, target };
   } catch (error) {
     return {
       httpsOk: false,
+      target,
       reason: error instanceof Error ? error.message : String(error),
     };
   } finally {
@@ -342,6 +376,7 @@ async function main() {
     const reg = report.network.npmRegistry;
     push("npm registry", reg.status === "ok" ? reg.value.registry : `未知 — ${reg.reason}`);
     const tls = report.network.tls;
+    push("HTTPS 探测目标", tls.status === "ok" ? String(tls.value.target) : "—");
     push("HTTPS 信任链", tls.status === "ok" ? (tls.value.httpsOk ? `可用 (${tls.value.status})` : `失败 — ${tls.value.reason}`) : `未知 — ${tls.reason}`);
   }
   lines.push("");
