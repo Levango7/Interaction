@@ -1,0 +1,436 @@
+/**
+ * Prism Agent 桌面端 —— 主进程。
+ *
+ * 这个应用是 **Agent 内核的一个宿主**（内核架构 A2「宿主可替换」）：
+ * 主进程不跑 agent 循环，它只做四件事——
+ *   ① 拉起内核子进程（`utilityProcess`，用 Electron 自带 Node，不用打包 node.exe）
+ *   ② 给窗口一个指向内核的 URL（UI 与 API 同源 → 渲染进程不需要处理 CORS）
+ *   ③ 管住凭据与系统能力（API Key 走 safeStorage；自启、托盘、外链都收在主进程）
+ *   ④ 在内核需要换配置时重启它
+ *
+ * 可复用的旧产品资产（`electron/main.js`）：托盘图标算法、托盘常驻语义、
+ * 开机自启、导航守卫 + 外链白名单、单实例锁、safeStorage 存凭据的纪律。
+ * 不可复用的：旧壳把 agent 循环放在页面里、用 `agent-workbench.html` 当界面——
+ * 这两点正是本次要换掉的。
+ *
+ * 安全基线（沿用旧壳）：`contextIsolation: true` / `nodeIntegration: false` /
+ * `sandbox: true`；IPC 只接受本应用窗口的 sender；外链只允许 http/https 且交系统浏览器。
+ */
+const path = require("path");
+const fs = require("fs");
+const {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  ipcMain,
+  shell,
+} = require("electron");
+
+const { makeTrayIcon } = require("./lib/tray-icon.js");
+const { KernelHost, resolveKernelEntry, resolveWebDist } = require("./lib/kernel-host.js");
+const {
+  loadModelConfig,
+  saveModelConfig,
+} = require("./lib/model-config.js");
+
+const APP_NAME = "Prism Agent";
+
+let win = null;
+let tray = null;
+let kernel = null;
+let kernelInfo = null; // { port, token }
+let willQuit = false;
+let lastError = null;
+
+/* ---------- 单实例锁 ---------- */
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+}
+
+app.setAppUserModelId("com.prism.agent");
+
+/* ---------- 路径 ---------- */
+function userDataDir() {
+  return app.getPath("userData");
+}
+function workspaceRoot() {
+  return path.join(userDataDir(), "workspace");
+}
+function dbPath() {
+  return path.join(userDataDir(), "data", "agent.db");
+}
+
+/* ---------- 窗口 ---------- */
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280,
+    height: 840,
+    minWidth: 900,
+    minHeight: 640,
+    title: APP_NAME,
+    backgroundColor: "#0f1319",
+    icon: makeTrayIcon(),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  // 关闭 → 隐藏到托盘（托盘常驻），与旧壳同一语义
+  win.on("close", (event) => {
+    if (!willQuit) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+
+  win.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => {
+    lastError = "界面加载失败：" + errorCode + " " + errorDescription;
+    console.error("[prism-desktop] did-fail-load", errorCode, errorDescription);
+  });
+
+  if (kernelInfo) {
+    win.loadURL(kernelInfo.base + "/");
+  } else {
+    win.loadURL(
+      "data:text/html;charset=utf-8," +
+        encodeURIComponent(
+          "<meta charset='utf-8'><body style='font:14px system-ui;padding:24px;color:#222'>" +
+            "<h3>内核尚未就绪</h3><p>正在启动 Agent 内核…</p></body>",
+        ),
+    );
+  }
+}
+
+/* ---------- 托盘 ---------- */
+function createTray() {
+  tray = new Tray(makeTrayIcon());
+  tray.setToolTip(APP_NAME);
+  refreshTrayMenu();
+  tray.on("click", () => {
+    if (!win) return;
+    if (win.isVisible()) win.hide();
+    else {
+      win.show();
+      win.focus();
+    }
+  });
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      {
+        label: "显示 Prism Agent",
+        click: () => {
+          if (win) {
+            win.show();
+            win.focus();
+          }
+        },
+      },
+      {
+        label: "模型接入…",
+        click: () => {
+          openModelSetupWindow();
+        },
+      },
+      { type: "separator" },
+      {
+        label: "退出",
+        click: () => {
+          willQuit = true;
+          app.quit();
+        },
+      },
+    ]),
+  );
+}
+
+/* ---------- 内核 ---------- */
+async function startKernel() {
+  const entry = resolveKernelEntry(__dirname);
+  if (!fs.existsSync(entry)) {
+    throw new Error(
+      "找不到内核入口：" + entry + "（先跑 `npm run prebuild` 构建内核与界面）",
+    );
+  }
+  const model = loadModelConfig();
+  kernel = new KernelHost({
+    entry,
+    workspaceRoot: workspaceRoot(),
+    dbPath: dbPath(),
+    model,
+    webDir: resolveWebDist(__dirname),
+    onLog: (line) => console.log("[kernel] " + line),
+  });
+  const info = await kernel.start();
+  kernelInfo = { port: info.port, token: info.token, base: kernel.apiBase };
+  console.log("[prism-desktop] kernel ready on " + kernelInfo.base);
+  return kernelInfo;
+}
+
+async function restartKernel() {
+  if (!kernel) return null;
+  console.log("[prism-desktop] restarting kernel…");
+  const info = await kernel.restart();
+  kernelInfo = { port: info.port, token: info.token, base: kernel.apiBase };
+  return kernelInfo;
+}
+
+/* ---------- 外链与导航守卫 ---------- */
+function isInternalUrl(url) {
+  if (!kernelInfo) return false;
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.hostname === "127.0.0.1" &&
+      parsed.port === String(kernelInfo.port)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function openExternalSafe(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  void shell.openExternal(parsed.toString());
+  return true;
+}
+
+app.on("web-contents-created", (_event, contents) => {
+  contents.setWindowOpenHandler(({ url }) => {
+    openExternalSafe(url);
+    return { action: "deny" };
+  });
+  contents.on("will-navigate", (event, url) => {
+    if (isInternalUrl(url)) return;
+    event.preventDefault();
+    openExternalSafe(url);
+  });
+});
+
+/* ---------- IPC ---------- */
+function assertTrustedSender(event) {
+  const sender = event.sender;
+  if (!sender) throw new Error("invalid sender");
+  const url = sender.getURL();
+  if (isInternalUrl(url)) return;
+  // 「模型接入」窗口是应用自带的本地页（file://），它也要能调 IPC 存配置。
+  // 只放行**应用目录内**的那个文件，别的一律拒。
+  if (url.startsWith("file://")) {
+    let filePath = "";
+    try {
+      filePath = decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
+    } catch {
+      filePath = "";
+    }
+    if (filePath && path.resolve(filePath) === path.resolve(onboardingPath())) {
+      return;
+    }
+  }
+  throw new Error("untrusted sender: " + url);
+}
+
+ipcMain.handle("prism:bootstrap", async (event) => {
+  assertTrustedSender(event);
+  const model = loadModelConfig();
+  return {
+    apiBase: kernelInfo ? kernelInfo.base : null,
+    token: kernelInfo ? kernelInfo.token : null,
+    hasKey: model.hasKey,
+    base: model.base,
+    model: model.model,
+    temperature: model.temperature,
+    workspace: workspaceRoot(),
+    version: app.getVersion(),
+    platform: process.platform,
+    isDesktop: true,
+    lastError,
+  };
+});
+
+ipcMain.handle("prism:get-model-config", async (event) => {
+  assertTrustedSender(event);
+  const model = loadModelConfig();
+  return {
+    base: model.base,
+    model: model.model,
+    temperature: model.temperature,
+    hasKey: model.hasKey,
+  };
+});
+
+ipcMain.handle("prism:set-model-config", async (event, payload) => {
+  assertTrustedSender(event);
+  const input = payload && typeof payload === "object" ? payload : {};
+  try {
+    const saved = saveModelConfig(input);
+    await restartKernel();
+    // 内核换端口了 ⇒ 主窗口要重新加载到新地址，渲染进程才能拿到新的 token。
+    if (win && kernelInfo) {
+      win.loadURL(kernelInfo.base + "/");
+    }
+    if (setupWindow && !setupWindow.isDestroyed()) {
+      setupWindow.close();
+      setupWindow = null;
+    }
+    return { ok: true, hasKey: saved.hasKey };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+      code: error && error.code ? error.code : "save_failed",
+    };
+  }
+});
+
+ipcMain.handle("prism:open-external", async (event, url) => {
+  assertTrustedSender(event);
+  return { ok: openExternalSafe(String(url || "")) };
+});
+
+/* ---------- 模型接入窗口（模型配置的**唯一**入口） ---------- */
+function onboardingPath() {
+  const candidates = [
+    path.join(__dirname, "resources", "onboarding.html"),
+    path.resolve(__dirname, "..", "desktop", "resources", "onboarding.html"),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {
+      /* 忽略 */
+    }
+  }
+  return candidates[0];
+}
+
+let setupWindow = null;
+
+function openModelSetupWindow() {
+  if (setupWindow && !setupWindow.isDestroyed()) {
+    setupWindow.show();
+    setupWindow.focus();
+    return setupWindow;
+  }
+  setupWindow = new BrowserWindow({
+    width: 560,
+    height: 620,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    title: "模型接入 · Prism Agent",
+    backgroundColor: "#12161d",
+    parent: win && !win.isDestroyed() ? win : undefined,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  setupWindow.loadFile(onboardingPath());
+  setupWindow.on("closed", () => {
+    setupWindow = null;
+  });
+  return setupWindow;
+}
+
+ipcMain.handle("prism:open-model-setup", async (event) => {
+  assertTrustedSender(event);
+  openModelSetupWindow();
+  return { ok: true };
+});
+
+ipcMain.handle("prism:get-autolaunch", async (event) => {
+  assertTrustedSender(event);
+  const settings = app.getLoginItemSettings();
+  return { openAtLogin: Boolean(settings.openAtLogin) };
+});
+
+ipcMain.handle("prism:set-autolaunch", async (event, on) => {
+  assertTrustedSender(event);
+  app.setLoginItemSettings({ openAtLogin: Boolean(on), args: ["--hidden"] });
+  return { openAtLogin: Boolean(on) };
+});
+
+/* ---------- 生命周期 ---------- */
+app.whenReady().then(async () => {
+  try {
+    fs.mkdirSync(workspaceRoot(), { recursive: true });
+    fs.mkdirSync(path.dirname(dbPath()), { recursive: true });
+  } catch {
+    /* 目录建不出来时内核会自己报错，这里不阻断启动 */
+  }
+
+  createWindow();
+  createTray();
+
+  try {
+    await startKernel();
+    if (win) win.loadURL(kernelInfo.base + "/");
+    // 首次启动且还没配 Key ⇒ 直接把「模型接入」窗口摆出来。
+    // 这是 toC 最关键的一步：**装完 → 填 Key → 就能用**，中间不许有「然后呢」。
+    const model = loadModelConfig();
+    if (!model.hasKey) {
+      openModelSetupWindow();
+    }
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    console.error("[prism-desktop] kernel start failed:", lastError);
+    if (win) {
+      win.loadURL(
+        "data:text/html;charset=utf-8," +
+          encodeURIComponent(
+            "<meta charset='utf-8'><body style='font:14px system-ui;padding:24px;color:#222'>" +
+              "<h3>Agent 内核启动失败</h3><p>" +
+              String(lastError).replace(/[<>&]/g, "") +
+              "</p></body>",
+          ),
+      );
+    }
+  }
+});
+
+app.on("window-all-closed", () => {
+  /* 托盘常驻，不退出 */
+});
+
+app.on("activate", () => {
+  if (win) {
+    win.show();
+    win.focus();
+  }
+});
+
+app.on("before-quit", () => {
+  willQuit = true;
+  if (kernel) kernel.stop();
+});
+
+// 隐藏启动（开机自启用）：不弹窗，只留托盘
+if (process.argv.includes("--hidden") && win) {
+  win.hide();
+}
+

@@ -63,7 +63,12 @@ const kernel = new AgentKernel({
   maxToolResultChars: config.maxToolResultChars,
 });
 
-const webDist = path.resolve(fileURLToPath(new URL("../../web/dist", import.meta.url)));
+// Web 界面目录：默认按「内核 dist 与 web 平级」的相对布局找（仓库内与 npm 包通用），
+// 但**允许用 AGENT_WEB_DIR 覆盖**——桌面端把内核与界面打进不同目录（resources/kernel
+// 与 web/dist），靠相对路径推断会错位，改用显式环境变量更可靠。
+const webDist = process.env.AGENT_WEB_DIR
+  ? path.resolve(process.env.AGENT_WEB_DIR)
+  : path.resolve(fileURLToPath(new URL("../../web/dist", import.meta.url)));
 const startedAt = Date.now();
 
 function sendJson(
@@ -819,7 +824,15 @@ const server = http.createServer((request, response) => {
 });
 
 server.listen(config.port, config.host, () => {
-  console.log("[prism-agent] listening on http://" + config.host + ":" + String(config.port));
+  // 端口可能被系统改成别的（config.port = 0 时由 OS 选一个空闲端口）。
+  // **必须回报实际端口**：桌面宿主靠这一行才知道该连哪个端口 —— 这比让宿主
+  // 自己「先占一个端口再释放」去猜端口可靠得多（后者有竞态，多开必撞）。
+  const address = server.address();
+  const actualPort =
+    address && typeof address === "object" ? address.port : config.port;
+  console.log(
+    "[prism-agent] listening on http://" + config.host + ":" + String(actualPort),
+  );
   console.log("[prism-agent] workspace: " + config.workspaceRoot);
   console.log("[prism-agent] model: " + defaultModel.name + (defaultModel.isDemo ? " (demo)" : ""));
   console.log("[prism-agent] db: " + config.dbPath);

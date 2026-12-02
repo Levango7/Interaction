@@ -102,6 +102,8 @@ never written to SQLite.
 | `AGENT_CONTEXT_TOKEN_BUDGET` | `12000` | Token budget for the assembled context; older history is trimmed **by block** (an assistant message with `tool_calls` and its tool replies are kept or dropped together) |
 | `AGENT_MAX_TOOL_RESULT_CHARS` | `40000` | Char cap for a tool result **as sent to the model**. The stored message is not modified — only the copy the model sees is truncated, and the truncation is marked |
 | `AGENT_ALLOW_EXTERNAL_WORKSPACE` | unset | `1` allows a project/workspace root outside `AGENT_WORKSPACE` in every bind mode |
+| `AGENT_WEB_DIR` | *(relative to the kernel build)* | Absolute path to the built web UI. Defaults to `../../web/dist` relative to the kernel entry. **Set this explicitly** when the kernel and the UI live in different directories (the desktop app does) |
+| `AGENT_PORT` | `18787` | `0` lets the OS pick a free port; the kernel then **prints the actual port** on stdout (`[prism-agent] listening on http://127.0.0.1:<port>`). Hosts should read that line rather than guessing a port |
 | `AGENT_DEMO_MODEL=1` | unset | Force the demo model |
 
 ## UI shell
@@ -273,3 +275,10 @@ CI: `.github/workflows/prism.yml` runs `typecheck` (server / server tests / web)
 server test suite and a full build on every push and pull request. **Known gaps, stated
 plainly**: `agent/` has no ESLint configuration yet, so the leg does not lint, and `web/`
 still has no frontend tests.
+
+## Desktop host
+
+`desktop/` is an Electron host for this kernel: it starts the kernel as a child process,
+serves the UI from it, and keeps the API key in the OS keychain. The kernel is reached over
+the same HTTP/SSE contract as any other host. See `desktop/README.md` — including a
+`smoke-kernel.mjs` script that verifies the host-side mechanism **without needing Electron**.

@@ -14,12 +14,14 @@ import {
   listSessions,
   resolveApproval,
   sendMessage,
+  setAuthToken,
   streamEvents,
   cancelRun,
   renameSession,
   updateTask,
   type SendOptions,
 } from "./api.js";
+import { desktopApi, type DesktopBootstrap } from "./desktop.js";
 import type {
   AgentEvent,
   Approval,
@@ -72,6 +74,7 @@ export function useAgent() {
   const [activity, setActivity] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [booting, setBooting] = useState(true);
+  const [desktopInfo, setDesktopInfo] = useState<DesktopBootstrap | null>(null);
   const lastSeqRef = useRef(0);
   const activeIdRef = useRef<string | null>(null);
   const creatingRef = useRef(false);
@@ -290,6 +293,15 @@ export function useAgent() {
     let cancelled = false;
     (async () => {
       try {
+        // 桌面端先握手：拿到 API 基址与一次性令牌，**之后**才能发任何 /api 请求
+        // （除 /api/health 外都要带 Bearer）。浏览器态这段直接跳过。
+        const desktop = desktopApi();
+        if (desktop) {
+          const boot = await desktop.bootstrap();
+          if (cancelled) return;
+          setAuthToken(boot.token);
+          setDesktopInfo(boot);
+        }
         const [healthData, sessionData, projectData, toolData] =
           await Promise.all([
             getHealth(),
@@ -621,6 +633,7 @@ export function useAgent() {
 
   return {
     health,
+    desktopInfo,
     projects,
     currentProject,
     currentWorkspace,

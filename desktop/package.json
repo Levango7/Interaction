@@ -1,0 +1,51 @@
+{
+  "name": "prism-agent-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prism Agent 桌面版 —— Agent 内核的 Electron 宿主（toC 个人应用）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "prebuild": "node scripts/prebuild.mjs",
+    "dist": "npm run prebuild && electron-builder --win --x64 --publish=never",
+    "dist:dir": "npm run prebuild && electron-builder --win --x64 --dir --publish=never"
+  },
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^44.9.3",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.prism.agent",
+    "productName": "Prism Agent",
+    "artifactName": "PrismAgent-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "resources/**",
+      "web/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "../icon-512.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Prism Agent",
+      "deleteAppDataOnUninstall": true
+    }
+  }
+}

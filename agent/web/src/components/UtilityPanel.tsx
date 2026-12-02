@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   Approval,
   Health,
   Session,
 } from "../lib/types.js";
+import { desktopApi } from "../lib/desktop.js";
 import { compactPath, statusLabel } from "../lib/format.js";
 import { BrandMark } from "./BrandMark.js";
 import { Icon } from "./Icon.js";
@@ -34,6 +35,27 @@ export function UtilityPanel({
   onRefreshSession,
 }: UtilityPanelProps) {
   const [copied, setCopied] = useState(false);
+  const [desktopModel, setDesktopModel] = useState<{
+    base: string;
+    model: string;
+    hasKey: boolean;
+  } | null>(null);
+  const desktop = desktopApi();
+
+  // 桌面端才有「模型接入」入口；浏览器态用环境变量配置，界面上不假装能改。
+  useEffect(() => {
+    if (!kind || kind !== "settings" || !desktop) {
+      setDesktopModel(null);
+      return;
+    }
+    let cancelled = false;
+    void desktop.getModelConfig().then((config) => {
+      if (!cancelled) setDesktopModel(config);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, desktop]);
   if (!kind) return null;
 
   const pending = approvals.filter((approval) => approval.status === "pending");
@@ -216,8 +238,36 @@ export function UtilityPanel({
               </button>
             </div>
             <p className="utility-note">
-              设置里的模型/工作区来自环境变量；远程部署需 TLS 反代与访问令牌。
+              内核与工作区来自启动配置；远程部署需 TLS 反代与访问令牌。
             </p>
+            {desktop && (
+              <div className="utility-actions-stack">
+                <dl className="utility-list">
+                  <div>
+                    <dt>模型</dt>
+                    <dd>{desktopModel?.model || "（未填模型名）"}</dd>
+                  </div>
+                  <div>
+                    <dt>API Key</dt>
+                    <dd>
+                      {desktopModel?.hasKey
+                        ? "已配置（加密保存于系统密钥库）"
+                        : "未配置"}
+                    </dd>
+                  </div>
+                </dl>
+                <button
+                  className="button utility-wide"
+                  onClick={() => void desktop.openModelSetup()}
+                >
+                  <Icon name="sparkles" size={15} />
+                  模型接入…
+                </button>
+                <p className="utility-note">
+                  模型配置由桌面端保管并写入系统密钥库；保存后内核自动重启。
+                </p>
+              </div>
+            )}
           </div>
         )}
       </section>

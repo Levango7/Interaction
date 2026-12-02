@@ -59,6 +59,24 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 - **③** `docs/prism/ROADMAP.md` 顶部加**定位修正块**并指向定位备忘；`docs/README.md` 索引登记（中英两份 + 定位备忘）。
 - **边界**：本批**纯新增文档**，**未改 `agent/server/**` 与 `agent/web/**` 任何一行**；**D1/D2/D3 仍待拍板**（定位备忘只给修正建议，未替用户拍板）；不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
 
+### 2026-12-02 · **Prism 桌面版：旧 Electron 壳接新内核（服务端那半实测 6/6 通过）**
+
+- **背景**：`docs/prism/POSITIONING-toC.md` 确认产品是 **toC**，于是「桌面壳接新内核」被列为 **P0**（toC 用户 90% 在桌面，不会读终端、**第一次体验差就卸载**）。本笔做「装完 → 填一次 API Key → 就能用」。
+- **① 新目录 `desktop/`**（旧 `electron/` **零改动**，已发布的 v3.7.156 桌面版不受影响）：
+  - `main.js` —— 内核子进程 / 窗口 / 托盘 / 单实例锁 / 导航守卫 + 外链 http·https 白名单 / 开机自启。**复用旧壳资产**（托盘图标算法、托盘常驻语义、导航守卫、safeStorage 凭据纪律、单实例锁），**换掉旧壳载荷**（旧壳把 agent 循环放在页面里、用 `agent-workbench.html` 当界面）。
+  - `preload.js` —— contextBridge 最小 API，**API Key 不进渲染进程**（渲染进程只拿得到「有没有配 Key」的布尔值）。
+  - `lib/kernel-host.js` —— **用 `utilityProcess` 起子进程**（Electron 自带 Node，**不用打包 node.exe**；内核崩溃不带走应用）。
+  - `lib/model-config.js` —— safeStorage 存配置；**拿不到系统加密能力就不存**（fail-closed，不写明文文件）；Base URL 只允许 http/https。
+  - `lib/tray-icon.js` —— 内联生成托盘图标（零外部文件依赖，源自旧壳）。
+  - `resources/onboarding.html` —— **模型接入窗口，模型配置的唯一表单**。
+  - `scripts/prebuild.mjs` / `scripts/smoke-kernel.mjs`。
+- **② 内核侧两处改动**：`AGENT_PORT=0` 时内核**从 stdout 回报实际端口**（宿主若自己「先占端口再释放」去猜有竞态，多开必撞）；新增 `AGENT_WEB_DIR`（打包后内核与界面不同目录，靠相对路径推断会错位）。
+- **③ 实测通过 6/6**（`node desktop/scripts/smoke-kernel.mjs`，**不需要 Electron**）：内核自选端口并回报（实测 port=9073 / 10629，**不是**固定 18787）→ `/api/health` 免鉴权 **200** → 缺令牌 `/api/tools` **401** → 带 Bearer **200（4 个工具）** → 界面由内核**同源托管** **200**。
+- **④ 冒烟脚本抓到两个真问题并已修**：**(a)** 拷贝 `server/dist` 进产物后**没有 node_modules**，跑起来 `ERR_MODULE_NOT_FOUND: Cannot find package 'zod'` ⇒ 改为 **esbuild 把内核打成单文件**（836 KB，依赖内联，自包含，也不用给 electron-builder 配 asarUnpack）；**(b)** Windows 上内核子进程仍持有 SQLite 文件句柄 ⇒ `rmSync` 报 EPERM ⇒ 改为**等子进程退出再清理**，且清理失败不影响结论。
+- **⑤ 一处刻意的设计**：模型配置表单**只做一份**（桌面壳内），React 侧只放一个「模型接入…」按钮 ⇒ 避免两个真相源。为此**没有改 `agent/web/src/App.tsx`**（该文件正被并行的界面线修改，改它等于提交他人 WIP）——`UtilityPanel` 自行探测桌面宿主。
+- **⑥ 未验证项（如实登记）**：Electron 主进程 / preload / 托盘 / 窗口 **本机未运行过**（本机 `electron/node_modules` 不存在，且无网络下载 electron 二进制；代码经 `node --check` 语法校验）；`npm run dist`（NSIS 安装包 + 便携版）**未验证**；`onboarding.html` **未在 Electron 里打开过**。**服务端那一半是真跑通的；Electron 那一半是「照着旧壳写完并做了语法校验」，但没有在本机跑起来** —— 在有网络的机器上跑 `npm install && npm run dist` 即可把这两项从 ⚠️ 变 ✅。
+- **边界**：**模型成本谁付（BYOK vs 代付）尚未拍板** —— 它决定「零配置上手」怎么设计；旧工坊的场景数据模型**尚未**接入本桌面版（当前桌面版是纯 Agent 控制台）；不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
+
 ### 2026-11-27 · **主题警示色：四套 --danger 越过 4.5:1，并补齐背景与按压态闭环**
 
 - **缺口实证**：Chromium 实测 forest / mist / ocean / elegant 的 `--danger` 对 `--panel` 为 2.19 / 2.11 / 3.93 / 4.15，全部低于 WCAG 正文 4.5:1；警示色还广泛用作背景，单纯调令牌会让白字或深色前景继续失衡。

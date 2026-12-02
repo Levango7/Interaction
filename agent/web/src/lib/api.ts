@@ -22,11 +22,34 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 访问令牌（仅桌面端有）。
+ *
+ * 桌面宿主给内核配了随机 token，所有 `/api/*`（`/api/health` 除外）都要带
+ * `Authorization: Bearer`。浏览器态没有令牌 ⇒ 不带这个头。
+ *
+ * **令牌只放内存**：不写 localStorage、不进 URL、不进日志。
+ */
+let authToken: string | null = null;
+
+export function setAuthToken(token: string | null): void {
+  authToken = token && token.length > 0 ? token : null;
+}
+
+export function currentAuthToken(): string | null {
+  return authToken;
+}
+
+function authHeaders(): Record<string, string> {
+  return authToken ? { authorization: "Bearer " + authToken } : {};
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     headers: {
       "content-type": "application/json",
+      ...authHeaders(),
       ...(init?.headers ?? {}),
     },
     credentials: "same-origin",
@@ -252,7 +275,11 @@ export async function streamEvents(
       encodeURIComponent(sessionId) +
       "/events?after=" +
       encodeURIComponent(String(after)),
-    { signal, credentials: "same-origin" },
+    {
+      signal,
+      credentials: "same-origin",
+      headers: authHeaders(),
+    },
   );
   if (!response.ok) {
     throw new ApiError(response.status, "stream_failed", "event stream failed");
