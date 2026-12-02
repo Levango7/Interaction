@@ -80,10 +80,14 @@ npm run dist     # 产出 NSIS 安装包 + 便携版
 | 令牌鉴权（缺令牌 401、带令牌 200） | ✅ **实测通过** |
 | 界面由内核同源托管（`AGENT_WEB_DIR`） | ✅ **实测通过** |
 | 内核打成单文件（esbuild 内联 zod） | ✅ **实测通过**（836 KB，无外部依赖） |
-| `npm run prebuild` 全流程 | ✅ **实测通过** |
+| **宿主场景工具通道**（内核拉目录 + 回调执行） | ✅ **实测通过**（冒烟 8/8：工具表含宿主工具 `workbench_list_tasks`，内核日志打印「external tools: …」） |
+| **旧产品分块体系自检**（新块接入） | ✅ **实测通过**（`src:check` / `src:verify` 字节级往返 / `lint:layers` 逆层 0 新增 / `module-graph` 41 块） |
+| `npm run prebuild` 全流程 | ✅ **实测通过**（内核 + 界面 + 工坊页面注入态拷贝；**失败必自动还原源码态**） |
 | Electron 主进程 / preload / 托盘 / 窗口 | ⚠️ **本机未运行过** —— 本机没有 Electron 二进制（`electron/node_modules` 不存在）且无网络下载。代码经 `node --check` 语法校验，但**未在真机启动过** |
 | `npm run dist` 打包（NSIS 安装包 + 便携版） | ⚠️ **未验证** —— 同上，需要联网装 electron-builder |
-| 模型接入窗口（`onboarding.html`） | ⚠️ **未在 Electron 里打开过**（纯静态页 + preload 桥，逻辑与主窗口一致） |
+| **工坊窗口打开**（桌面版加载工坊页面） | ⚠️ **未接完** —— 工坊页面已进 `desktop/build/`（注入态），但桌面版**还没打开它**（主窗口仍是内核 React 控制台） |
+| **旧 preload 契约复刻**（`electronAPI.chat` 等） | ⚠️ **未做** —— 工坊页面一旦打开，其自带 AI 面板会缺功能（需搬旧 `electron/main.js` 的模型代理） |
+| **内核调用真实工坊场景工具** | ⚠️ **未在 Electron 里跑过** —— 本机只用**假宿主**验证了协议面 |
 
 > **一句话**：**服务端那一半是真跑通的；Electron 那一半是「照着旧壳写完并做了语法校验」，但没有在本机跑起来。**
 > 第 ③ 步在有网络的机器上跑一遍就能把这两项从 ⚠️ 变成 ✅。
@@ -106,6 +110,43 @@ npm run dist     # 产出 NSIS 安装包 + 便携版
 - **卸载不留残留**：配置与工作区都在 `app.getPath("userData")` 下，NSIS 配了
   `deleteAppDataOnUninstall: true`，卸载一并清除。
 - **「先用演示内核」也是一条正经出路**：不填 Key 也能把会话、工具、审批全链路跑通。
+
+---
+
+## 5. 场景桥：工坊的数据不用迁移
+
+> **这是「让已有用户在自己的工坊里就能用上 agent」的关键机制。**
+
+工坊的场景能力（任务 CRUD、资料库、记录、搜索、报表…）**实现在页面里**，操作的是页面自己的
+`localStorage`。要让内核用上它们，两条路：
+
+| | 做法 | 代价 |
+|---|---|---|
+| ① 迁移 | 把工坊数据搬进内核，工具重写 | 用户数据搬迁 + 旧工具重写，**风险最高** |
+| ② **桥** ✅ | **让内核调用页面里的工具** | 数据原地不动，工具不重写 |
+
+选了 ②。三段：
+
+```
+工坊页面（src/prism-scene-bridge.js）
+   │  ① 把 16 个场景域工具的描述登记给宿主
+   │     （复用 ai-tools.js 已有的 TOOLS schema，不手写第二份）
+   ▼
+桌面主进程（desktop/lib/scene-bridge.js）
+   │  ② loopback 工具服务：/list 列目录、/invoke 执行
+   │     每次启动换新令牌 + 只允许已注册工具的白名单
+   ▼
+Agent 内核（external-tools.ts）
+      ③ 启动时拉目录（宿主不可达不阻断启动）+ 每 10s 刷新
+         调用时回调宿主执行，失败结构化回传给模型
+```
+
+**已有用户的数据原地可见**：桌面版 `app.setPath("userData", 旧工坊的 userData)`
+（可用 `PRISM_LEGACY_USER_DATA` 覆盖）—— 工坊数据在 Electron localStorage 里，
+**不共用 userData 就只有一个空工坊**。
+
+破坏性工具（`create_task` / `delete_task` / `add_record` / `export_data` 等）标
+`requiresApproval`，由**内核的审批闸门**把关（绑定参数哈希）—— 页面侧不再做第二道确认。
 
 ---
 
