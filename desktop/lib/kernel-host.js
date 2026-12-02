@@ -34,6 +34,8 @@ class KernelHost {
     this.dbPath = options.dbPath;
     this.model = options.model || {};
     this.webDir = options.webDir || null;
+    this.externalToolUrl = options.externalToolUrl || null;
+    this.externalToolToken = options.externalToolToken || null;
     this.onLog = options.onLog || (() => {});
     this.child = null;
     this.port = null;
@@ -51,6 +53,11 @@ class KernelHost {
     });
     // 界面目录显式给：桌面端把内核与界面放在不同目录，靠相对路径推断会错位。
     if (this.webDir) env.AGENT_WEB_DIR = this.webDir;
+    // 宿主工具服务（场景桥）：内核据此拿到工坊的场景工具目录并回调执行。
+    if (this.externalToolUrl) {
+      env.AGENT_EXTERNAL_TOOL_URL = this.externalToolUrl;
+      env.AGENT_EXTERNAL_TOOL_TOKEN = this.externalToolToken || "";
+    }
     if (this.model && this.model.key) {
       env.AGENT_MODEL_PROVIDER = "openai";
       env.AGENT_MODEL_API_KEY = this.model.key;

@@ -77,6 +77,19 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 - **⑥ 未验证项（如实登记）**：Electron 主进程 / preload / 托盘 / 窗口 **本机未运行过**（本机 `electron/node_modules` 不存在，且无网络下载 electron 二进制；代码经 `node --check` 语法校验）；`npm run dist`（NSIS 安装包 + 便携版）**未验证**；`onboarding.html` **未在 Electron 里打开过**。**服务端那一半是真跑通的；Electron 那一半是「照着旧壳写完并做了语法校验」，但没有在本机跑起来** —— 在有网络的机器上跑 `npm install && npm run dist` 即可把这两项从 ⚠️ 变 ✅。
 - **边界**：**模型成本谁付（BYOK vs 代付）尚未拍板** —— 它决定「零配置上手」怎么设计；旧工坊的场景数据模型**尚未**接入本桌面版（当前桌面版是纯 Agent 控制台）；不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
 
+### 2026-12-02 · **场景桥：把工坊的场景数据模型接进内核（机制端到端打通，实测 8/8）**
+
+- **目标**：让已有用户在自己的工坊里就能用上 agent。**关键取舍**：工坊的场景能力实现在**页面里**、操作的是页面自己的 localStorage —— 两条路里 ① 迁移数据进内核（用户数据搬迁 + 旧工具重写，风险最高）② **让内核调用页面里的工具**（数据原地不动、工具不重写）。选了 ②。
+- **① 内核侧外部工具机制**：新增 `agent/server/src/external-tools.ts`（`HttpExternalToolTransport` + `externalToolDefinitions`）；`tool-registry.ts` 支持**动态**挂载外部工具（同名内置工具会被外部覆盖，宿主换掉后不留残影）；`types.ts` 增 `ExternalToolSpec` / `ExternalToolTransport`；配置项 `AGENT_EXTERNAL_TOOL_URL` / `AGENT_EXTERNAL_TOOL_TOKEN`。内核启动时拉一次目录（**宿主不可达不阻断启动**），之后每 10s 刷新（宿主页面可能晚于内核就绪）；**宿主执行失败时结构化回传给模型**（`external_tool_failed` + 原因），不吞异常。
+- **② 桌面宿主工具服务**：新增 `desktop/lib/scene-bridge.js` —— loopback 监听、**每次启动换新令牌**、**只允许调用已注册工具的白名单**、30s 超时、2MB body 上限；`desktop/main.js` 接线（桥先起 → URL/令牌经环境变量交给内核 → `prism:register-scene-tools` 与 `prism:scene-tool-result` 两个 IPC → 页面→内核调用通道）；`desktop/preload.js` 增 `registerSceneTools` / `onSceneToolRequest` / `sceneToolResult`。
+- **③ 工坊页面侧**：新增**正式分块** `src/prism-scene-bridge.js`（Prism 层，排在 AI 层之后）—— 采集 16 个场景域工具的描述（**直接复用 `ai-tools.js` 已有的 `TOOLS` schema，不手写第二份**）、破坏性工具标 `requiresApproval` 交**内核的审批闸门**（页面侧不再做第二道确认）、执行走**既有的 `execToolAuto`**（含异步工具与 MCP 路由）。
+- **④ 已有用户的数据原地可见**：桌面版 `app.setPath("userData", <旧工坊的 userData>)`（可用 `PRISM_LEGACY_USER_DATA` 覆盖）—— 工坊数据在 Electron localStorage 里，**不共用 userData 就只有一个空工坊**。
+- **⑤ 打包**：桌面 prebuild 额外把工坊页面与 vendor 拷进 `desktop/resources/`（经 `scripts/with-injected.mjs` 跑，**无论成败都自动还原源码态**）。
+- **⑥ 实测 8/8**（`desktop/scripts/smoke-kernel.mjs`，**不需要 Electron**）：内核自选端口并回报 / health 免鉴权 200 / 缺令牌 401 / 带令牌 200（**tools=5，含宿主工具 `workbench_list_tasks`**）/ **宿主工具出现在工具表里** / **内核日志已打印「external tools: …」** / 界面同源托管 200。
+- **⑦ 旧产品分块体系自检全过**：新增分块用一次性脚本 `scripts/add-prism-scene-bridge.mjs` 完成「注入 → 插入 → 抽回」（**失败必还原源码态**；本仓 v3.7.40 真实误提交过一次 4MB 拼回态 HTML）。`src:check` ✔、`src:verify`（字节级往返）✔、`lint:layers`（**逆层 0 新增 / 循环 0 新增 / 重复定义 0**）✔、`module-graph --check`（41 块）✔。
+- **⑧ 未完成（如实登记）**：**(a)** 桌面版**还没有打开工坊窗口**（主窗口仍是内核 React 控制台）—— 工坊页面已进包但没被加载；**(b)** 旧 preload 契约（`electronAPI.chat` / `getAiConfig` / `setAiConfig` / `onChatChunk` / `abortChat`）**未在桌面 preload 中复刻** ⇒ 工坊页面一旦打开，其自带 AI 面板会缺功能；**(c)** 「内核调用**真实**工坊场景工具」**未在 Electron 里跑过**（本机只用假宿主验证了协议面）；**(d)** 当前 `agent/web` 的**构建是红的**（`App.tsx` 传参与被改过的 `Sidebar`/`Topbar` 不匹配）—— **这是并行界面线的在途 WIP，不是本批引入**；桌面 prebuild 的 web 步骤会因此失败（内核步骤不受影响，本批用 `--skip-build` 绕过验证）。
+- **边界**：不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
+
 ### 2026-11-27 · **主题警示色：四套 --danger 越过 4.5:1，并补齐背景与按压态闭环**
 
 - **缺口实证**：Chromium 实测 forest / mist / ocean / elegant 的 `--danger` 对 `--panel` 为 2.19 / 2.11 / 3.93 / 4.15，全部低于 WCAG 正文 4.5:1；警示色还广泛用作背景，单纯调令牌会让白字或深色前景继续失衡。

@@ -105,6 +105,19 @@ const webTarget = path.join(desktopRoot, "web", "dist");
 copyDir(webDist, webTarget);
 log("web → web/dist (" + fs.readdirSync(webTarget).length + " entries)");
 
+/* ---------- ⑤ 工坊页面（已有用户的工坊界面与数据） ---------- *
+ * 必须经 with-injected.mjs：它在「注入态」下跑我们的拷贝脚本，并且**无论成败
+ * 都把工作树还原回源码态**（否则 4MB 的拼回态 HTML 会留在工作区等着被误提交）。 */
+log("copying workbench page (injected state, auto-restored) …");
+run(
+  "node",
+  [
+    path.join(repoRoot, "scripts", "with-injected.mjs"),
+    "node",
+    path.join(desktopRoot, "scripts", "copy-workbench.mjs"),
+  ],
+  repoRoot,
+);
 log("done.");
 
 function pathToFileUrl(filePath) {

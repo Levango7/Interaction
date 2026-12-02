@@ -201,8 +201,36 @@ export interface ToolDefinition {
   description: string;
   parameters: Record<string, unknown>;
   requiresApproval: boolean;
+  readOnly?: boolean;
+  parallelSafe?: boolean;
+  maxResultBytes?: number;
+  source?: "builtin" | "external" | "scene-pack" | "mcp" | "plugin";
   parse(args: unknown): Record<string, unknown>;
   invoke(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
+}
+
+/**
+ * 外部工具的描述 —— 由**宿主**提供。
+ *
+ * 用途：宿主（例如桌面端里的工坊页面）自己实现了某项能力（工坊的 29 个场景工具
+ * 就在页面里，操作的是页面自己的 localStorage），把它登记给内核，
+ * 内核就能像调用内置工具一样调用它 —— **用户的数据不必迁移，工具也不必重写**。
+ */
+export interface ExternalToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  requiresApproval?: boolean;
+  readOnly?: boolean;
+}
+
+/** 外部工具的传输通道：列目录 + 执行。 */
+export interface ExternalToolTransport {
+  listSpecs(): Promise<ExternalToolSpec[]>;
+  invoke(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<{ content: string; isError?: boolean }>;
 }
 
 export interface SessionDetail {

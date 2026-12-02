@@ -29,6 +29,7 @@ const {
 
 const { makeTrayIcon } = require("./lib/tray-icon.js");
 const { KernelHost, resolveKernelEntry, resolveWebDist } = require("./lib/kernel-host.js");
+const { SceneToolBridge } = require("./lib/scene-bridge.js");
 const {
   loadModelConfig,
   saveModelConfig,
@@ -40,8 +41,38 @@ let win = null;
 let tray = null;
 let kernel = null;
 let kernelInfo = null; // { port, token }
+let bridge = null; // 场景桥：内核 ↔ 工坊页面
 let willQuit = false;
 let lastError = null;
+
+/* ---------- 场景桥 ---------- *
+ * 工坊的场景能力实现在**页面里**（操作页面自己的 localStorage）。
+ * 桥让内核能调用它们 —— **用户数据不迁移，旧工具不重写**。 */
+const pendingSceneCalls = new Map();
+let sceneCallSeq = 0;
+
+function sceneBridgeExecute(request) {
+  const target = win && !win.isDestroyed() ? win : null;
+  if (!target) {
+    return Promise.reject(new Error("工坊窗口未打开，无法执行场景工具"));
+  }
+  const id = "scene-" + String(++sceneCallSeq);
+  return new Promise((resolve, reject) => {
+    pendingSceneCalls.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      if (pendingSceneCalls.has(id)) {
+        pendingSceneCalls.delete(id);
+        reject(new Error("场景工具执行超时"));
+      }
+    }, 30_000);
+    timer.unref?.();
+    target.webContents.send("prism:scene-tool-request", {
+      id,
+      name: request.name,
+      args: request.args,
+    });
+  });
+}
 
 /* ---------- 单实例锁 ---------- */
 if (!app.requestSingleInstanceLock()) {
@@ -57,6 +88,22 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.setAppUserModelId("com.prism.agent");
+
+/* ---------- 与旧工坊共用 userData ---------- *
+ * 已有用户的工坊数据（任务、记录、资料库、插件设置）**存在 Electron 的 localStorage 里**，
+ * 而 localStorage 的落盘位置由 userData 决定 ⇒ 想让「已有用户在自己的工坊里用上 agent」，
+ * 桌面版必须**读同一个 userData 目录**，否则工坊是空的。
+ *
+ * 旧工坊的 userData = <appData>/agent-workbench（Electron 默认取 package.json 的 name）。
+ * 可以用 PRISM_LEGACY_USER_DATA 覆盖（比如整机迁移过、或用了自定义目录）。
+ */
+const legacyUserData = process.env.PRISM_LEGACY_USER_DATA
+  ? path.resolve(process.env.PRISM_LEGACY_USER_DATA)
+  : null;
+if (legacyUserData && fs.existsSync(legacyUserData)) {
+  app.setPath("userData", legacyUserData);
+  console.log("[prism-desktop] userData → " + legacyUserData);
+}
 
 /* ---------- 路径 ---------- */
 function userDataDir() {
@@ -168,6 +215,12 @@ async function startKernel() {
       "找不到内核入口：" + entry + "（先跑 `npm run prebuild` 构建内核与界面）",
     );
   }
+  // 场景桥先起：内核启动时就要拿到宿主工具服务地址。
+  if (!bridge) {
+    bridge = new SceneToolBridge({ execute: sceneBridgeExecute });
+    await bridge.start();
+    console.log("[prism-desktop] scene bridge on " + bridge.baseUrl);
+  }
   const model = loadModelConfig();
   kernel = new KernelHost({
     entry,
@@ -175,6 +228,8 @@ async function startKernel() {
     dbPath: dbPath(),
     model,
     webDir: resolveWebDist(__dirname),
+    externalToolUrl: bridge.baseUrl,
+    externalToolToken: bridge.token,
     onLog: (line) => console.log("[kernel] " + line),
   });
   const info = await kernel.start();
@@ -363,6 +418,32 @@ ipcMain.handle("prism:open-model-setup", async (event) => {
   return { ok: true };
 });
 
+/* ---------- 场景桥的 IPC ---------- */
+ipcMain.handle("prism:register-scene-tools", async (event, specs) => {
+  assertTrustedSender(event);
+  if (!bridge) return { ok: false, message: "场景桥未启动" };
+  const list = Array.isArray(specs) ? specs : [];
+  bridge.setTools(list);
+  console.log(
+    "[prism-desktop] scene tools registered: " +
+      (list.length ? list.map((tool) => tool.name).join(", ") : "(none)"),
+  );
+  return { ok: true, count: list.length };
+});
+
+ipcMain.handle("prism:scene-tool-result", async (event, payload) => {
+  assertTrustedSender(event);
+  const id = payload && payload.id;
+  const pending = pendingSceneCalls.get(id);
+  if (!pending) return { ok: false };
+  pendingSceneCalls.delete(id);
+  pending.resolve({
+    content: typeof payload.content === "string" ? payload.content : "",
+    ...(payload.isError ? { isError: true } : {}),
+  });
+  return { ok: true };
+});
+
 ipcMain.handle("prism:get-autolaunch", async (event) => {
   assertTrustedSender(event);
   const settings = app.getLoginItemSettings();
@@ -427,6 +508,7 @@ app.on("activate", () => {
 app.on("before-quit", () => {
   willQuit = true;
   if (kernel) kernel.stop();
+  if (bridge) bridge.stop();
 });
 
 // 隐藏启动（开机自启用）：不弹窗，只留托盘

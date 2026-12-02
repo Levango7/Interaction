@@ -45,6 +45,9 @@ export interface AppConfig {
   maxContextMessages: number;
   contextTokenBudget: number;
   maxToolResultChars: number;
+  /** 宿主提供的外部工具服务地址（宿主自己有场景工具时用）。 */
+  externalToolUrl?: string;
+  externalToolToken?: string;
   bodyLimitBytes: number;
   version: string;
 }
@@ -112,6 +115,12 @@ export function loadConfig(): AppConfig {
     maxContextMessages: envNumber("AGENT_MAX_CONTEXT_MESSAGES", 80),
     contextTokenBudget: envNumber("AGENT_CONTEXT_TOKEN_BUDGET", 12_000),
     maxToolResultChars: envNumber("AGENT_MAX_TOOL_RESULT_CHARS", 40_000),
+    ...(envString("AGENT_EXTERNAL_TOOL_URL")
+      ? {
+          externalToolUrl: envString("AGENT_EXTERNAL_TOOL_URL") as string,
+          externalToolToken: envString("AGENT_EXTERNAL_TOOL_TOKEN") ?? "",
+        }
+      : {}),
     bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
     version: "0.1.0",
   };

@@ -70,6 +70,10 @@ const BLOCKS = [
   { name: 'ai-loop', layer: 'AI', title: 'AI 层·对话循环' },
   { name: 'ai-retry', layer: 'AI', title: 'AI 层·取消/重试控制器' },
   { name: 'ai-subagent', layer: 'AI', title: 'AI 层·子代理运行时' },
+  { name: 'prism-scene-bridge', layer: 'Prism', title: 'Prism 层·场景桥' },
+  /* Prism Bridge（场景桥）：把工坊的场景能力登记给宿主内核。
+     放在 AI 层之后 —— 本块要读 ai-tools.js 的 TOOLS schema 并调用 execToolAuto，
+     两者都在 AI 层；放在其后可避免逆层边。Prism 层排在全序最后，对 AI 是向下依赖。 */
   /* 画图能力 Phase B：Draw Layer（画布编辑器，docs/design-mode-phase-b.md） */
   { name: 'draw-canvas', layer: 'Draw', title: '画布层·Design 模式画布编辑器' },
   /* 任务 4 第五步：Render Layer 五块（合计约 1,422KB：入口 / 场景细分 / 场景主区 / 概览 / 小工具） */

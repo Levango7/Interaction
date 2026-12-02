@@ -11,6 +11,7 @@ import { FakeModel, OpenAIModel } from "./model.js";
 import { buildSystemPrompt } from "./prompts.js";
 import { AgentStore } from "./store.js";
 import { ToolRegistry } from "./tool-registry.js";
+import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
 import { AUDIT_SESSION_ID } from "./types.js";
@@ -29,6 +30,35 @@ if (recovered.running || recovered.waiting) {
 }
 const bus = new EventBus();
 const tools = new ToolRegistry();
+
+/* ---------- 外部工具（宿主提供） ---------- *
+ * 场景：宿主（例如桌面端里的工坊页面）自己实现了某项能力 —— 工坊的 29 个场景工具
+ * 就在页面里、���作的是页面自己的 localStorage。把它们登记给内核，
+ * 内核就能直接调用，**用户的数据不必迁移，工具也不必重写**。
+ * 宿主不可达不是致命错误：先用内置工具跑起来，之后周期性重试。 */
+const externalTransport = config.externalToolUrl
+  ? new HttpExternalToolTransport({
+      baseUrl: config.externalToolUrl,
+      token: config.externalToolToken ?? "",
+    })
+  : null;
+
+async function refreshExternalTools(): Promise<void> {
+  if (!externalTransport) return;
+  try {
+    const specs = await externalTransport.listSpecs();
+    tools.setExternal(specs, externalTransport);
+    if (specs.length) {
+      console.log("[prism-agent] external tools: " + specs.map((s) => s.name).join(", "));
+    }
+  } catch (error) {
+    console.warn(
+      "[prism-agent] external tools unavailable: " +
+        (error instanceof Error ? error.message : String(error)),
+    );
+  }
+}
+
 const models: ModelClient[] = [];
 if (config.model.provider === "openai" && config.model.apiKey) {
   models.push(
@@ -823,7 +853,7 @@ const server = http.createServer((request, response) => {
   });
 });
 
-server.listen(config.port, config.host, () => {
+server.listen(config.port, config.host, async () => {
   // 端口可能被系统改成别的（config.port = 0 时由 OS 选一个空闲端口）。
   // **必须回报实际端口**：桌面宿主靠这一行才知道该连哪个端口 —— 这比让宿主
   // 自己「先占一个端口再释放」去猜端口可靠得多（后者有竞态，多开必撞）。
@@ -838,6 +868,13 @@ server.listen(config.port, config.host, () => {
   console.log("[prism-agent] db: " + config.dbPath);
   if (!fs.existsSync(webDist)) {
     console.log("[prism-agent] web/dist not found; run the Vite dev server on :5173");
+  }
+  // 外部工具：先拉一次（失败不阻断启动），之后每 10 秒刷新一次目录 ——
+  // 宿主页面可能晚于内核加载完成（工坊页面要等自己的脚本跑起来才有场景工具）。
+  if (externalTransport) {
+    await refreshExternalTools();
+    const timer = setInterval(() => void refreshExternalTools(), 10_000);
+    timer.unref?.();
   }
 });
 

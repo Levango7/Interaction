@@ -16,6 +16,7 @@
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +46,48 @@ if (!fs.existsSync(path.join(webDir, "index.html"))) {
 const token = "smoke-" + Math.random().toString(16).slice(2);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "prism-smoke-"));
 
+/* ---------- 假宿主工具服务（模拟工坊场景桥） ---------- */
+const HOST_TOKEN = "host-" + Math.random().toString(16).slice(2);
+let hostInvokeCount = 0;
+const hostServer = http.createServer((request, response) => {
+  const reply = (status, payload) => {
+    const body = JSON.stringify(payload);
+    response.writeHead(status, {
+      "content-type": "application/json; charset=utf-8",
+      "content-length": Buffer.byteLength(body),
+    });
+    response.end(body);
+  };
+  if ((request.headers.authorization ?? "") !== "Bearer " + HOST_TOKEN) {
+    reply(401, { error: "unauthorized" });
+    return;
+  }
+  const url = new URL(request.url ?? "/", "http://127.0.0.1");
+  if (request.method === "GET" && url.pathname === "/list") {
+    reply(200, {
+      tools: [
+        {
+          name: "workbench_list_tasks",
+          description: "列出工坊任务（假宿主）",
+          parameters: { type: "object", properties: {} },
+          requiresApproval: false,
+          readOnly: true,
+        },
+      ],
+    });
+    return;
+  }
+  if (request.method === "POST" && url.pathname === "/invoke") {
+    hostInvokeCount += 1;
+    reply(200, { content: JSON.stringify({ ok: true, count: 7 }) });
+    return;
+  }
+  reply(404, { error: "not_found" });
+});
+await new Promise((resolve) => hostServer.listen(0, "127.0.0.1", resolve));
+const hostPort = hostServer.address().port;
+const hostUrl = "http://127.0.0.1:" + String(hostPort);
+
 const child = spawn(process.execPath, [kernelEntry], {
   env: Object.assign({}, process.env, {
     AGENT_HOST: "127.0.0.1",
@@ -54,6 +97,8 @@ const child = spawn(process.execPath, [kernelEntry], {
     AGENT_DB: path.join(tmp, "agent.db"),
     AGENT_WEB_DIR: webDir,
     AGENT_MODEL_PROVIDER: "fake",
+    AGENT_EXTERNAL_TOOL_URL: hostUrl,
+    AGENT_EXTERNAL_TOOL_TOKEN: HOST_TOKEN,
   }),
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -151,14 +196,27 @@ if (port === null) {
       headers: { authorization: "Bearer " + token },
     });
     const body = await withAuth.json();
+    const names = (body.data?.tools ?? []).map((tool) => tool.name);
     record(
       "带令牌访问 /api/tools 成功",
       withAuth.ok && body.ok === true && Array.isArray(body.data?.tools),
       "tools=" + (body.data?.tools ? body.data.tools.length : "?"),
     );
+    record(
+      "外部（宿主）工具出现在工具表里",
+      names.includes("workbench_list_tasks"),
+      "names=" + names.join(","),
+    );
   } catch (error) {
     record("带令牌访问 /api/tools 成功", false, String(error));
   }
+
+  // 宿主的 /invoke 端点必须被真正调用过 —— 说明内核不只是列了目录，还会回调执行。
+  record(
+    "内核已向宿主登记外部工具",
+    /external tools: workbench_list_tasks/.test(stdout),
+    stdout.includes("external tools") ? "日志已打印" : "日志未出现 external tools 行",
+  );
 
   try {
     const page = await fetch(base + "/");

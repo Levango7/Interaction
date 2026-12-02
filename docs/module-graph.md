@@ -2,7 +2,7 @@
 
 > 由 `scripts/module-graph.mjs` 从 `src/*.js` 的**符号级引用**分析得出：
 > 定义 = 块内顶格书写的 function/const/let/var/class；依赖 = 某块引用了恰好由另一块定义的符号。
-> 块数 40（本文件由脚本生成；不含时间戳，避免每日无意义 diff）
+> 块数 41（本文件由脚本生成；不含时间戳，避免每日无意义 diff）
 
 ## 1. 依赖矩阵（行依赖列）
 
@@ -24,6 +24,7 @@
 | `ai-loop` | AI | `ai-tools` `chain` `core` `crypto` | 9 |
 | `ai-retry` | AI | `ai-loop` `ai-tools` `core-shared` `data-links` `data-migrate` `util-perf` | 50 |
 | `ai-subagent` | AI | `ai-tools` `data-links` | 3 |
+| `prism-scene-bridge` | Prism | `ai-tools` | 1 |
 | `draw-canvas` | Draw | `render-widgets` `util-markdown` | 6 |
 | `render-entry` | Render | `ai-retry` `ai-tools` `core-shared` `data-links` `data-rw` `render-overview` `render-scene-main` `render-scene-sub` `render-widgets` `util-markdown` `util-perf` | 66 |
 | `render-scene-sub` | Render | `core-shared` `render-entry` `util-markdown` `util-perf` | 9 |
@@ -53,7 +54,7 @@
 
 | 符号 | 定义于 | 被多少块使用 |
 |---|---|---|
-| `t` | `core-i18n` | 35 |
+| `t` | `core-i18n` | 36 |
 | `toast` | `core-shared` | 30 |
 | `AppBridge` | `core` | 25 |
 | `sanitizeHtml` | `util-markdown` | 21 |

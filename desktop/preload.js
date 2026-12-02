@@ -33,4 +33,42 @@ contextBridge.exposeInMainWorld("prismDesktop", {
 
   getAutoLaunch: () => ipcRenderer.invoke("prism:get-autolaunch"),
   setAutoLaunch: (on) => ipcRenderer.invoke("prism:set-autolaunch", Boolean(on)),
+
+  /**
+   * 场景桥 —— 把工坊页面自己的能力（29 个场景工具）登记给内核。
+   *
+   * 登记后，内核就能像调用内置工具一样调用它们，而**数据仍在页面的 localStorage 里**，
+   * 用户不必迁移任何东西。
+   *
+   * @param {Array<{name: string, description: string, parameters: object, requiresApproval?: boolean, readOnly?: boolean}>} specs
+   */
+  registerSceneTools: (specs) => ipcRenderer.invoke("prism:register-scene-tools", specs),
+  /** 注销（页面卸载/场景切换时）。 */
+  unregisterSceneTools: () => ipcRenderer.invoke("prism:register-scene-tools", []),
+
+  /**
+   * 接收宿主发来的场景工具调用请求（内核要调工坊的能力时）。
+   * cb({ id, name, args }) ⇒ 执行后必须调 sceneToolResult 回填，否则宿主会等到超时。
+   */
+  onSceneToolRequest: (cb) => {
+    const handler = (_event, request) => {
+      try {
+        cb(request);
+      } catch {
+        /* 回调异常不影响主进程 */
+      }
+    };
+    ipcRenderer.on("prism:scene-tool-request", handler);
+    return () => {
+      try {
+        ipcRenderer.removeListener("prism:scene-tool-request", handler);
+      } catch {
+        /* 已卸载 */
+      }
+    };
+  },
+
+  /** 回填场景工具的执行结果。 */
+  sceneToolResult: (id, content, isError) =>
+    ipcRenderer.invoke("prism:scene-tool-result", { id, content, isError: Boolean(isError) }),
 });
