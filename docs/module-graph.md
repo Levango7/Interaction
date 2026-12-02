@@ -19,28 +19,28 @@
 | `data-links` | Data | `core` `core-shared` `crypto` | 8 |
 | `data-migrate` | Data | `data-links` | 2 |
 | `data-rw` | Data | `core` `core-i18n` `core-shared` `crypto` `data-links` | 9 |
-| `chain` | Chain | `data-links` `util-markdown` | 2 |
+| `chain` | Chain | `util-markdown` | 1 |
 | `ai-tools` | AI | `ai-retry` `ai-subagent` `chain` `core` `core-i18n` `core-shared` `crypto` `data-idb` `data-links` `data-rw` `util-markdown` | 31 |
 | `ai-loop` | AI | `ai-tools` `chain` `core` `crypto` | 9 |
 | `ai-retry` | AI | `ai-loop` `ai-tools` `core-shared` `data-links` `data-migrate` `util-perf` | 50 |
 | `ai-subagent` | AI | `ai-tools` `data-links` | 3 |
 | `draw-canvas` | Draw | `render-widgets` `util-markdown` | 6 |
-| `render-entry` | Render | `ai-retry` `ai-tools` `core-shared` `data-links` `data-rw` `render-overview` `render-scene-main` `render-scene-sub` `render-widgets` `util-markdown` `util-perf` | 63 |
+| `render-entry` | Render | `ai-retry` `ai-tools` `core-shared` `data-links` `data-rw` `render-overview` `render-scene-main` `render-scene-sub` `render-widgets` `util-markdown` `util-perf` | 66 |
 | `render-scene-sub` | Render | `core-shared` `render-entry` `util-markdown` `util-perf` | 9 |
-| `render-scene-main` | Render | `ai-retry` `ai-tools` `core-shared` `data-idb` `data-links` `data-rw` `render-entry` `render-overview` `render-scene-sub` `util-markdown` `util-perf` | 28 |
-| `render-overview` | Render | `ai-retry` `ai-tools` `chain` `core-shared` `data-links` `data-rw` `render-entry` `render-scene-sub` `render-widgets` `util-markdown` | 50 |
-| `render-widgets` | Render | `ai-subagent` `ai-tools` `chain` `core` `core-shared` `crypto` `data-links` `data-migrate` `data-rw` `draw-canvas` `render-entry` `render-overview` `render-scene-main` `render-scene-sub` | 41 |
+| `render-scene-main` | Render | `ai-retry` `ai-tools` `core-shared` `data-idb` `data-links` `data-rw` `render-entry` `render-overview` `render-scene-sub` `util-markdown` `util-perf` | 27 |
+| `render-overview` | Render | `ai-retry` `ai-tools` `chain` `core-shared` `data-links` `data-rw` `render-entry` `render-scene-sub` `render-widgets` `util-markdown` | 51 |
+| `render-widgets` | Render | `ai-retry` `ai-subagent` `ai-tools` `chain` `core` `core-shared` `crypto` `data-links` `data-migrate` `data-rw` `draw-canvas` `render-entry` `render-overview` `render-scene-main` `render-scene-sub` | 45 |
 | `ui-theme` | UI | — | 0 |
 | `ui-onboarding` | UI | `chain` `ui-daily` | 2 |
-| `ui-guide` | UI | `crypto` `data-links` `render-entry` `render-scene-sub` `render-widgets` `util-perf` | 9 |
-| `ui-scene-bind` | UI | `chain` `core-shared` `data-idb` `data-links` `data-rw` `render-scene-main` `render-scene-sub` | 17 |
+| `ui-guide` | UI | `crypto` `data-links` `render-entry` `render-scene-sub` `render-widgets` `util-perf` | 8 |
+| `ui-scene-bind` | UI | `chain` `core-shared` `data-idb` `data-rw` `render-scene-main` `render-scene-sub` | 16 |
 | `ui-palette` | UI | `ai-retry` `ai-tools` `core-commands` `core-shared` `data-links` `render-entry` `render-widgets` `ui-backup-stats` `ui-global-events` | 16 |
 | `ui-daily` | UI | `chain` `core-shared` `data-rw` | 5 |
 | `ui-backup-stats` | UI | `ai-retry` `ai-tools` `chain` `core-shared` `crypto` `data-idb` `data-links` `data-rw` `render-entry` `render-widgets` | 34 |
-| `ui-drawer` | UI | `ai-retry` `crypto` `data-links` `data-migrate` `render-widgets` `ui-daily` `ui-ge-api` `ui-ge-theme` `ui-global-events` `ui-guide` `ui-theme` `util-markdown` | 48 |
+| `ui-drawer` | UI | `ai-retry` `crypto` `data-links` `data-migrate` `render-widgets` `ui-daily` `ui-ge-api` `ui-ge-theme` `ui-global-events` `ui-guide` `ui-theme` `util-markdown` | 47 |
 | `ui-hotkeys` | UI | `ai-retry` `core-commands` `core-shared` `data-rw` `render-widgets` `ui-drawer` `ui-palette` `ui-scene-bind` | 10 |
 | `ui-select` | UI | — | 0 |
-| `ui-global-events` | UI | `ai-retry` `ai-tools` `core` `core-shared` `crypto` `data-idb` `data-links` `data-migrate` `data-rw` `render-entry` `render-scene-main` `render-widgets` `ui-backup-stats` `ui-daily` `ui-drawer` `ui-ge-api` `ui-ge-calendar` `ui-ge-integrations` `ui-ge-pomodoro` `ui-ge-theme` `ui-guide` `ui-onboarding` `ui-palette` `ui-theme` `util-perf` | 145 |
+| `ui-global-events` | UI | `ai-retry` `ai-tools` `core` `core-shared` `crypto` `data-idb` `data-links` `data-migrate` `data-rw` `render-entry` `render-scene-main` `render-widgets` `ui-backup-stats` `ui-daily` `ui-drawer` `ui-ge-api` `ui-ge-calendar` `ui-ge-integrations` `ui-ge-pomodoro` `ui-ge-theme` `ui-guide` `ui-onboarding` `ui-palette` `ui-theme` `util-perf` | 149 |
 | `ui-ge-api` | UI | `core-i18n` `crypto` `render-overview` `ui-drawer` | 5 |
 | `ui-ge-plugins` | UI | `data-links` `util-markdown` | 2 |
 | `ui-ge-theme` | UI | `chain` | 1 |
@@ -58,19 +58,20 @@
 | `AppBridge` | `core` | 25 |
 | `sanitizeHtml` | `util-markdown` | 21 |
 | `SCENARIOS` | `core-shared` | 21 |
+| `render` | `render-entry` | 17 |
 | `ORDER` | `core-shared` | 17 |
 | `getCfg` | `data-links` | 17 |
-| `render` | `render-entry` | 16 |
 | `getActiveTasks` | `data-rw` | 15 |
 | `UI_ICONS` | `core` | 15 |
 | `getTasks` | `data-rw` | 15 |
 | `dangerConfirm` | `core-shared` | 12 |
 | `active` | `data-links` | 12 |
 | `getRec` | `data-rw` | 12 |
+| `setActive` | `data-links` | 11 |
 | `setTasks` | `data-rw` | 10 |
-| `setActive` | `data-links` | 10 |
-| `getLinks` | `data-links` | 9 |
+| `getLinks` | `data-links` | 10 |
 | `getActiveProfile` | `data-migrate` | 9 |
+| `scCss` | `data-links` | 8 |
 
 > 这些是事实上的"全局助手"。层间倒挂多由它们造成，若要继续解耦，优先从这里动手。
 
@@ -83,7 +84,7 @@
 - 跨块重复定义：**0** 项
 - 循环依赖：**35** 条（ai-loop → ai-tools → ai-retry → ai-loop；ai-retry → ai-tools → ai-retry；ai-subagent → ai-tools → ai-subagent；draw-canvas → render-widgets → draw-canvas；render-entry → render-overview → render-entry）
 - 逆层依赖（低层用高层符号）：**20** 条（按「块对」计）
-- 逆层依赖（按**符号**计，去重）：**106** 个符号
+- 逆层依赖（按**符号**计，去重）：**107** 个符号
 
 | 从（层） | 到（层） | 涉及符号 |
 |---|---|---|
