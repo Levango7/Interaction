@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Runtime Compatibility — Probe &amp; Hand-back Card · Prism Agent</title>
+<style>
+  @page { size: A4 portrait; margin: 8mm 8mm 7mm; }
+  :root{ --ink:#151a21; --ink2:#39424f; --mut:#6a7583; --line:#d6dce4; --line2:#eef1f5;
+         --bg:#f6f8fa; --accent:#1f5fbf; --ok:#1c6b4a; --warn:#a8501b; --warnbg:#fdf6ee; }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:"Segoe UI","Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;
+       color:var(--ink);font-size:8pt;line-height:1.36;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  h1,h2,h3{margin:0;font-weight:700}
+  p{margin:0 0 3pt}
+  table{border-collapse:collapse;width:100%;font-size:7.2pt;line-height:1.28}
+  th,td{border:1px solid var(--line);padding:2pt 3pt;text-align:left;vertical-align:top}
+  th{background:var(--bg);font-weight:700;color:var(--ink2)}
+  code{font-family:"Cascadia Mono",Consolas,monospace;font-size:6.9pt;background:#f0f3f7;padding:0 2pt;border-radius:2px}
+  pre{font-family:"Cascadia Mono",Consolas,monospace;font-size:6.9pt;background:#f4f6f9;
+      border-left:2.2pt solid var(--accent);padding:3.5pt 5pt;margin:0 0 3.5pt;white-space:pre-wrap;line-height:1.4}
+  .wrap{max-width:194mm;margin:0 auto}
+  header{border-bottom:1.8pt solid var(--ink);padding-bottom:3.5pt;margin-bottom:5pt;
+         display:flex;justify-content:space-between;align-items:flex-end;gap:10pt}
+  header h1{font-size:14pt;letter-spacing:.2pt}
+  header .sub{font-size:7pt;color:var(--mut);margin-top:1.6pt}
+  header .meta{text-align:right;font-size:6.8pt;color:var(--mut);white-space:nowrap;line-height:1.45}
+  section{border:1px solid var(--line);border-radius:3px;padding:4pt 5pt;margin-bottom:4pt;break-inside:avoid}
+  .sh{display:flex;align-items:baseline;gap:4pt;border-bottom:.8pt solid var(--line2);padding-bottom:2pt;margin-bottom:3pt}
+  .sh .idx{font-size:6.5pt;color:#fff;background:var(--ink);border-radius:2px;padding:.5pt 3.2pt;font-weight:700}
+  .sh h2{font-size:9pt}
+  .sh .note{font-size:6.5pt;color:var(--mut);margin-left:auto}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:4pt}
+  .promise{border:1.2pt solid var(--ok);border-radius:3px;background:#f4fbf7;padding:3.5pt 5pt;margin-bottom:4pt}
+  .promise h3{font-size:8.2pt;color:var(--ok);margin-bottom:2pt}
+  .promise ol{margin:0;padding-left:13pt;font-size:7.2pt}
+  .promise li{margin:0 0 1.4pt}
+  .warnbox{border:1.2pt solid var(--warn);border-radius:3px;background:var(--warnbg);padding:3.5pt 5pt;margin-bottom:4pt}
+  .warnbox h3{font-size:8.2pt;color:var(--warn);margin-bottom:1.6pt}
+  .warnbox p{font-size:7.2pt;margin:0}
+  .rec{width:100%;border-collapse:collapse;font-size:7.2pt}
+  .rec td{border:none;border-bottom:.6pt dotted var(--line);padding:3.6pt 2pt}
+  .rec .lbl{width:30%;color:var(--ink2);font-weight:700}
+  .faq td:first-child{width:36%;font-weight:700;color:var(--ink2)}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:0}
+  .steps li{counter-increment:s;position:relative;padding-left:15pt;margin-bottom:3.5pt;font-size:7.4pt}
+  .steps li::before{content:counter(s);position:absolute;left:0;top:.5pt;width:10pt;height:10pt;
+    border-radius:50%;background:var(--accent);color:#fff;font-size:6.4pt;font-weight:700;
+    display:flex;align-items:center;justify-content:center}
+  .foot{margin-top:4pt;border-top:.8pt solid var(--line);padding-top:2.6pt;font-size:6.4pt;color:var(--mut)}
+  .foot b{color:var(--ink2)}
+  .pill{display:inline-block;border:.8pt solid var(--line);border-radius:8pt;padding:.3pt 4pt;font-size:6.4pt;color:var(--ink2)}
+  .pill.must{border-color:var(--accent);color:var(--accent);font-weight:700}
+  .ctx{font-size:7.2pt;background:var(--bg);border:.8pt solid var(--line);border-radius:3px;padding:3pt 4.5pt;margin-bottom:4pt}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>Runtime Compatibility — Probe &amp; Hand-back Card</h1>
+    <div class="sub">Prism Agent · one read-only script per machine · ~10 s · no packages · no root</div>
+  </div>
+  <div class="meta">
+    Rev. 2026-12-02<br>
+    Matrix ID: <b>O____</b>　Arch: <b>____________</b><br>
+    Operator: ____________
+  </div>
+</header>
+
+<div class="ctx">
+  <b>What Prism Agent is</b> — a consumer-facing (toC) personal agent application, not an enterprise
+  suite. This exercise is <b>not</b> about building something for you; it is about making sure our app
+  <b>runs on the stacks your organisation runs</b>, because many of our users sit inside enterprise
+  networks and managed desktops. We need a small amount of <b>read-only environment data</b> so we
+  never tell a user “your OS is not supported” without having checked.
+</div>
+
+<div class="cols">
+  <section>
+    <div class="sh"><span class="idx">1</span><h2>What we are asking you to do</h2></div>
+    <p>Run one <b>read-only</b> script on each target machine. It reports OS distribution &amp; build,
+    CPU model &amp; architecture, Node.js version, whether the built-in SQLite storage layer works,
+    TLS trust chain, npm registry reachability, filesystem semantics, and memory/CPU.</p>
+    <p>Takes <b>~10 seconds</b>. Installs <b>nothing</b>. Changes <b>no configuration</b>.
+    Needs <b>no root/sudo</b>.</p>
+    <h3 style="font-size:7.6pt;margin:3pt 0 1.6pt;color:#39424f">What the script will not do</h3>
+    <div class="promise">
+      <h3>Boundaries in writing, for your security review</h3>
+      <ol>
+        <li><b>Reads no business data</b> — never opens, lists, or traverses any project directory, document, or database</li>
+        <li><b>Reads no credentials</b> — no SSH keys, no environment secrets, no npm credentials, no keychains</li>
+        <li><b>Transmits nothing</b> — the only network action is one HTTPS handshake to validate the trust chain; fully disable with <code>--no-network</code></li>
+        <li><b>Modifies nothing</b> — no packages, no config, no registry; the one write is a temporary SQLite file in the temp dir, deleted immediately</li>
+        <li><b>Zero dependencies</b> — Node built-ins only; no <code>npm install</code>, no network fetch</li>
+        <li><b>Source attached</b> — read it before running; every output field has a visible source</li>
+      </ol>
+    </div>
+    <p class="foot" style="margin-top:2pt">Source: attached <code>xinchuang-probe.mjs</code> (single file · zero deps · ~400 lines).</p>
+  </section>
+
+  <section>
+    <div class="sh"><span class="idx">2</span><h2>What to pre-install</h2></div>
+    <table>
+      <tr><th>Item</th><th>Requirement</th><th>Req.</th></tr>
+      <tr><td><b>Node.js</b></td><td><b>≥ 22.13</b> (or ≥ 24), official build <b>for the target arch</b> (x86_64 / arm64)</td><td><span class="pill must">Yes</span></td></tr>
+      <tr><td>Install permission</td><td>Can your admin install Node 22+? We can provide offline tarball / installer</td><td><span class="pill must">Yes</span></td></tr>
+      <tr><td>Cannot install 22+</td><td><b>Still run the probe</b> (Node ≥ 18 is enough to run it) and return the “not available” result</td><td>—</td></tr>
+      <tr><td>HTTPS endpoint</td><td>One reachable HTTPS URL to validate the certificate trust chain (<code>PRISM_PROBE_URL</code>)</td><td>Rec.</td></tr>
+      <tr><td>npm registry</td><td>npmjs.org or your internal mirror (probe reads <code>npm_config_registry</code> first)</td><td>Opt.</td></tr>
+      <tr><td>Disk / memory</td><td>≥ 2 GB free disk, ≥ 4 GB RAM</td><td>Rec.</td></tr>
+      <tr><td colspan="3" style="background:#f6f8fa"><b>Not required</b>: any npm package, any database, Python, Java, Docker, or our software.</td></tr>
+    </table>
+    <div class="warnbox" style="margin-top:3.5pt">
+      <h3>Why Node ≥ 22.13 is a hard requirement</h3>
+      <p>Our storage layer uses <code>node:sqlite</code>, built into Node ≥ 22.5. An older Node means
+      the storage design changes (PostgreSQL driver instead), which changes <b>both the delivery shape
+      and the effort</b>. This is the first thing we need this exercise to answer.</p>
+    </div>
+  </section>
+</div>
+
+<section>
+  <div class="sh"><span class="idx">3</span><h2>Field procedure (three steps)</h2><span class="note">Normal user account — no elevation</span></div>
+  <ol class="steps">
+    <li><b>Place the probe</b>
+      <pre>cp xinchuang-probe.mjs /tmp/          # media copy
+# or, on a networked machine:
+curl -O &lt;download-url&gt;/xinchuang-probe.mjs</pre>
+    </li>
+    <li><b>Run it</b> (human-readable first — easy to eyeball on site; then produce the file to send back)
+      <pre>cd /tmp
+
+# A. Human-readable report
+node xinchuang-probe.mjs
+
+# B. Machine-readable file (name it so we can route it back to the right row)
+PRISM_PROBE_URL=https://your-internal-https-endpoint \
+  node xinchuang-probe.mjs --json &gt; probe-O2-arm64.json</pre>
+      <p style="margin:0">If you see <code>node:sqlite module not found</code> — that is a <b>valid conclusion, not a broken script</b>;
+      just run the <code>--json</code> form too and send it back. On a fully isolated network use
+      <code>--no-network</code>; those rows are recorded as <b>“not tested”</b>, <b>never</b> as passed.</p>
+    </li>
+    <li><b>Hand back</b> (pick one)
+      <table style="margin-top:1pt">
+        <tr><th style="width:18%">Method</th><th>What to do</th></tr>
+        <tr><td><b>A preferred</b></td><td>Attach <code>probe-&lt;ID&gt;-&lt;arch&gt;.json</code> to an email or ticket</td></tr>
+        <tr><td><b>B</b></td><td>Paste the text output if a file cannot be sent — <b>prefer the JSON</b>, it carries more fields</td></tr>
+        <tr><td><b>C</b></td><td>Fully isolated: copy to USB / shared drive and hand over physically</td></tr>
+      </table>
+    </li>
+  </ol>
+  <p style="margin-top:1pt"><b>Please state alongside the file</b>: ① matrix ID &amp; architecture
+  ② Node version and <b>where Node came from</b> (system package / official tarball / offline installer)
+  ③ corporate CA in the trust store, and whether exposed via <code>NODE_EXTRA_CA_CERTS</code>
+  ④ <b>any temporary change made for this exercise</b> (we will ask for it to be reverted).</p>
+</section>
+
+<div class="cols">
+  <section>
+    <div class="sh"><span class="idx">4</span><h2>Machine list</h2><span class="note">O1 alone is enough to start</span></div>
+    <table>
+      <tr><th>ID</th><th>Distribution &amp; version</th><th>Arch</th><th>Priority</th></tr>
+      <tr><td>O1</td><td>Ubuntu 24.04 LTS</td><td>x86_64</td><td><span class="pill must">Required</span></td></tr>
+      <tr><td>O2</td><td>Ubuntu 24.04 LTS</td><td>arm64 / Graviton</td><td><span class="pill must">Required</span></td></tr>
+      <tr><td>O3</td><td>Debian 12</td><td>x86_64</td><td><span class="pill must">Required</span></td></tr>
+      <tr><td>O4</td><td>Debian 12</td><td>arm64</td><td>Recommended</td></tr>
+      <tr><td>O5</td><td>RHEL 9 / Rocky 9 / Alma 9</td><td>x86_64</td><td>Recommended</td></tr>
+      <tr><td>O6</td><td>macOS 15 / 14</td><td>arm64</td><td>Recommended</td></tr>
+      <tr><td>O7</td><td>Windows 11</td><td>x86_64</td><td>Recommended</td></tr>
+    </table>
+    <p class="foot" style="margin-top:2pt">Please give the <b>exact build number</b> and tell us whether the machine is a
+    <b>typical configuration</b> for your organisation (used for capacity planning). The matrix is filled
+    <b>cell by cell</b> — a partial result is useful, and <b>we will not write “supported” for a stack we did not test</b>.
+    <br><br>China-domestic stacks (Kylin V10 SP3, UnionTech UOS 20, openEuler 22.03) use the
+    <b>same script and criteria</b> — separate request.</p>
+  </section>
+
+  <section>
+    <div class="sh"><span class="idx">5</span><h2>FAQ</h2></div>
+    <table class="faq">
+      <tr><td>Is running this risky?</td><td>Reads OS metadata only; the one write is a temp-dir SQLite file, deleted immediately. Source attached — read first.</td></tr>
+      <tr><td>Root required?</td><td>No. Only installing Node 22+ is your team’s call.</td></tr>
+      <tr><td>Will it touch our data?</td><td>No. Workspace and file-access features are a product capability and are entirely absent from this script.</td></tr>
+      <tr><td>Why several machines?</td><td>x86_64 and arm64 differ in Node availability, SQLite behaviour and TLS stacks; each cell is measured separately.</td></tr>
+      <tr><td>Network fully closed?</td><td>Use <code>--no-network</code>; registry and TLS rows become “not tested”, the other eight still produced. Or point <code>PRISM_PROBE_URL</code> at an internal HTTPS endpoint.</td></tr>
+      <tr><td>Will it change TLS config?</td><td>No — it only reads and reports. We care because <b>the model API key is sent in a request header</b>; disabled verification makes it plaintext on the wire.</td></tr>
+      <tr><td>Do we install your product?</td><td>No. This is an environment compatibility check only.</td></tr>
+    </table>
+    <h3 style="font-size:7.6pt;margin:3pt 0 1.6pt;color:#39424f">Acknowledgement</h3>
+    <table class="rec">
+      <tr><td class="lbl">Matrix ID / arch</td><td></td></tr>
+      <tr><td class="lbl">Exact build</td><td></td></tr>
+      <tr><td class="lbl">Node version / source</td><td></td></tr>
+      <tr><td class="lbl">Node ≥ 22.13?</td><td>□ yes　□ no　□ not permitted</td></tr>
+      <tr><td class="lbl">HTTPS endpoint</td><td></td></tr>
+      <tr><td class="lbl">Corporate CA / EXTRA_CA_CERTS</td><td>□ none　□ present:</td></tr>
+      <tr><td class="lbl">Temporary changes</td><td>□ none　□ yes:</td></tr>
+      <tr><td class="lbl">JSON filename / operator</td><td></td></tr>
+    </table>
+  </section>
+</div>
+
+<section>
+  <div class="sh"><span class="idx">6</span><h2>After you send it</h2></div>
+  <p style="font-size:7.4pt;margin:0">① We <b>read only the JSON</b> — we do not ask for business environments, accounts, or data
+  ② If a row fails we propose a <b>workaround first</b>, then a requirement
+  ③ If our software needs a change on your side, we <b>provide the offline installer and instructions</b> and own the verification
+  ④ The probe <b>exits when finished</b> — no persistence, no auto-start, no startup entry, nothing left running
+  ⑤ <b>Turnaround:</b> first-pass compatibility table within <b>2 working days</b> — each row marked
+  <i>feasible / not feasible / feasible with conditions</i>, with workarounds for anything that does not pass.</p>
+</section>
+
+<div class="foot">
+  <b>Contact</b>: ____________ (email / chat / phone)　　<b>Scripts</b>: <code>xinchuang-probe.mjs</code> (collect) ／ <code>xinchuang-merge.mjs</code> (our side: merges all probe JSON into one matrix table).
+  <b>Collection discipline</b>: any item the probe <b>cannot measure</b> is reported as <code>unknown</code> <b>with the reason</b>; no default is ever substituted —
+  “could not measure” and “measured and passed” are kept strictly distinct.
+</div>
+
+</div>
+</body>
+</html>

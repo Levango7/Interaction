@@ -43,6 +43,9 @@
 | [prism/XINCHUANG-MATRIX.md](prism/XINCHUANG-MATRIX.md) | **信创实测矩阵**（活文档）：探针 `agent/scripts/xinchuang-probe.mjs` 的 10 项检测与**通过判据**、E1–E7 环境矩阵模板（数据待采集）、结果如何改变路线的预判表 |
 | [prism/XINCHUANG-ENV-REQUEST.md](prism/XINCHUANG-ENV-REQUEST.md) | **信创环境申请与采集清单**（**可直接转发给客户方 / 信创整机厂商**）：机器清单、每台预装什么、现场三步操作、三种回传方式、安全边界承诺、FAQ、回执表 |
 | [prism/XINCHUANG-ENV-CARD.html](prism/XINCHUANG-ENV-CARD.html) | 上一份的 **A4 一页打印版**（给现场工程师的操作卡 / 邮件附件） |
+| [prism/COMPAT-ENV-REQUEST.en.md](prism/COMPAT-ENV-REQUEST.en.md) | **English** runtime-compatibility environment request（海外 / 英文环境用）：Ubuntu / Debian / RHEL / macOS / Windows 机器清单，与信创版**同一探针、同一判据** |
+| [prism/COMPAT-ENV-CARD.en.html](prism/COMPAT-ENV-CARD.en.html) | 上一份的 **A4 one-page print edition** (English) |
+| [prism/POSITIONING-toC.md](prism/POSITIONING-toC.md) | **定位备忘：Prism 是 toC 产品**（2026-12-02 确认）：确认了什么、**优先级怎么重排**（信创降为条件触发 / CLI·桌面壳·零配置上手升 P0 / 高并发改为明确边界）、对决策单 D1–D8 的修正、toC 特有的三个必答题 |
 | [cloud-sync-incremental-contract.md](cloud-sync-incremental-contract.md) | 云同步增量契约 |
 | [oauth-login-design.md](oauth-login-design.md) | 第三方登录设计与回调契约 |
 | [module-graph.md](module-graph.md) | 模块依赖图（由脚本生成，勿手改） |
