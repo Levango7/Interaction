@@ -3,6 +3,15 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-02 · **Prism Agent Kernel v1 入版本控制（3 天在途工作落基线）**
+
+- **为什么有这条**：`agent/` 自 2026-12-01 02:50 起由 `ZCode 主会话` 独占开发（板面认领行明载范围＝新建独立 agent kernel 服务 + React UI + README，旧单文件与 PR #29 零改动），至 12-02 第三轮 IA 修正，**连续两日产出 55 个文件、约 11.2k 行，始终「未提交 / 未推送 / 未开 PR」**——`git status` 长期为 `?? agent/`。即：3 天的高质量工作**完全在版本控制之外**，任何一次误清（`git clean -fdx` / `rm -rf` / 错 `checkout .`）即不可恢复，且与其他线的工作**无法 diff、无法合并、无法评审**。本次只做**入仓与冻结**，不改一行内核逻辑。
+- **入仓内容**：`agent/`（`server/` Node22+TS 内核 12 文件 3443 行：HTTP+SSE、node:sqlite 会话/消息/事件/审批/计划、OpenAI-compatible + FakeModel 适配器、workspace_list/read/write/plan_set、写审批与参数哈希绑定；`web/` React19+Vite 前端 29 文件 7746 行：会话栏 / 消息流 / 工具卡 / 审批卡 / 计划面板 / 上下文区 / 命令面板 / 功能面板）+ `docs/prism/ROADMAP.md`（旧 29 工具逐条裁定「迁入内核 / 保留宿主 / 正式裁掉」+ 90 天 P0/P1 可测判据）+ `docs/prism/CONTRACT.md`（并行协作契约与 HTTP/SSE 接口冻结提案、工具契约 v2 提案）+ `docs/README.md` 索引登记。
+- **入仓时的既有能力（读码与实跑确认，非本文新增）**：审批绑定 (session, run, assistantMessageId, toolCallId) + 参数规范化哈希 + 单次消费 + 参数变更即作废 + 取消撤销待批 + 重启恢复僵死 run；路径逃逸防护（realpath 双重校验 + 符号链接拦截 + 敏感文件黑名单）；Host allowlist（DNS rebinding）+ 非 GET/HEAD 的 Origin 校验 + Bearer 常数时间比较 + 非 loopback 强制 token；`permissionMode`（`ask` / `read-only`，只读下写工具直拒且不产生审批）；SSE 按 seq 回放（≤2000 backlog + 15 s 心跳）。**内核测试 16/16 通过（18.0 s）**。
+- **边界（如实登记，本条不做的事）**：① `agent/` **尚无 CI 腿、无 lint 门禁、无覆盖率口径**，`web/` **零测试**、`server/` 无 eslint——旧产品那套 14 条静态门禁与 2630 个用例**对新代码零生效**；② 工具**仍只有 4 个**，无 shell / grep / 精确编辑，agent 不能自证改对；③ 上下文**仍按消息条数截断**（`AGENT_MAX_CONTEXT_MESSAGES`），`usage` 仍不回填，故无 token 成本可见性、亦无招投标所需的量化指标；④ **工作区 root 越权仍在**（`POST /api/projects` 与 `POST /api/projects/:id/workspaces` 无条件 `path.resolve` + `mkdirSync`，可指向任意目录）；⑤ 唯一读模式绑在 `requiresApproval` 上，将来「只读但免审」的工具会被误放行；⑥ **命名冲突**：品牌名「Prism」同时指本内核与旧产品视觉主题批次（`18cb3cb` Prism visual batch 1 等），对外材料需限定词。
+- **并行约束（随之生效）**：`agent/**` 由**单一 owner 线**持有；其他线不得直接改，需改动走 PR 到 `feat/agent-kernel-v1`。完整规则、准入门槛与「拍板前允许做的零冲突工作」见 `docs/prism/CONTRACT.md` §1。
+- **状态源不变**：需求与决策状态仍以 `docs/demand-ledger.md` 为准；执行顺序见 `docs/prism/ROADMAP.md`。本条**不改版本号**（`package.json` 等八版本落点不动，`build:check` 门禁面不变）。
+
 ### 2026-11-27 · **主题警示色：四套 --danger 越过 4.5:1，并补齐背景与按压态闭环**
 
 - **缺口实证**：Chromium 实测 forest / mist / ocean / elegant 的 `--danger` 对 `--panel` 为 2.19 / 2.11 / 3.93 / 4.15，全部低于 WCAG 正文 4.5:1；警示色还广泛用作背景，单纯调令牌会让白字或深色前景继续失衡。

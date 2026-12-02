@@ -1,0 +1,233 @@
+# Prism 并行协作契约 与 接口冻结提案
+
+> **性质**：本文件是**提案（PROPOSAL）**，不是实现。
+> 它不描述「已经做了什么」，只描述「**接下来所有线都必须遵守什么**」，
+> 目的是让 `agent/` 这条线在**不被任何一方独占**的前提下可以安全并行推进。
+>
+> **编制**：2026-12-02　**代码基线**：`18cb3cb` + `agent/` 未跟踪工作区
+> **状态源**：需求状态仍以 [`docs/demand-ledger.md`](../demand-ledger.md) 为准；执行顺序见 [`ROADMAP.md`](ROADMAP.md)
+> **配套**：`docs/prism/ROADMAP.md`（90 天顺序与判据）
+
+---
+
+## §0 为什么现在要写这份东西（触发原因，实测）
+
+| 事实 | 证据 |
+|---|---|
+| `agent/` **不在版本控制里** | `git status` → `?? agent/` |
+| `agent/` 里今天有 **8 个文件被并发改动**（10:08–13:29） | 文件 mtime 对比 |
+| 仓库有 **19 个 worktree**，但**没有一个指向 `agent/`** | `git worktree list`——全部在旧产品分支上 |
+| 即：并发改动**发生在主工作树**里 | `F:/Nexus/Interaction`（`feat/agent-kernel-v1`） |
+
+**结论**：当前并发形态是「**两个执行体在同一个目录里改同一批未跟踪文件**」。
+这**不是** git 冲突（git 看不见它），而是**比 git 冲突更糟的一种状态**：
+
+- 两份成果**无法合并**、无法回退、无法 diff 评审、无法交接；
+- 谁先 `git add` 谁就「拥有」了它，另一方在途的修改会被**静默折入或覆盖**；
+- 出问题时**无法定位是哪一份**。
+
+> **所以「现在写代码会不会和别的线冲突」的准确答案是**：
+> 在 `agent/` 内继续写**不会**触发 git 冲突（它不在 git 里），
+> 但会制造**隐形分叉**——这正是当前已经发生的事。
+> **解法不是停手，是收口。**
+
+---
+
+## §1 所有权与协作契约（**本节即协作规则，可直接执行**）
+
+### 1.1 单一 owner 原则
+
+| 目录 | owner | 规则 |
+|---|---|---|
+| `agent/**` | **Prism 内核线（唯一）** | 其他线**不得直接改**。需要改动 → 提 PR 到 `feat/agent-kernel-v1`，由内核线合并 |
+| `src/**`、`agent-workbench.html`、`electron/**` | **旧产品线（现有各 feature 分支）** | 内核线**不得直接改**。需要改动 → 提 PR |
+| `server/**` | 旧产品线 | 但 PR-014（场景工具包）落地时**双方共同触碰**，见 §4.3 |
+| `docs/prism/**` | 内核线 | 其他线可提 PR |
+| `docs/agent-board.md` | **各线自取自用**（只追加板面） | 不进内核线的提交范围 |
+
+> **推论**：旧产品线与内核线**不应同时直接编辑同一目录**。
+> 若旧产品线要借内核能力，走 §4.3 的**场景工具包**，不要 fork 内核源码。
+
+### 1.2 一次只允许一条线在 `agent/` 内写代码
+
+- **同一时刻** `agent/` 内只允许一条线写代码。
+- 换线时必须先满足：**① 工作树状态已提交或已 stash；② 在 `docs/agent-board.md` 追加一条占用公告**（沿用仓库既有做法：板面记意图与占用，不记结论）。
+
+### 1.3 并发写的准入门槛（**先决条件，不可绕过**）
+
+> **开工前必须完成的 3 件事**（预计 30 分钟，其中 10 分钟是别人做不了的——需要拍板）：
+
+| # | 动作 | 为什么是前置 | 谁做 |
+|---|---|---|---|
+| **G1** | **D1/D2/D3 拍板**（主路线 / 旧产品处置 / 90 天验收目标） | 不知道写什么就写 = 第二次「蒙昧」 | **只有用户能做** |
+| **G2** | **`agent/` 入 git 并打基线 commit** | 把隐形并发变成可见并发；此后冲突由 git 兜底 | 内核线 |
+| **G3** | **本文件（契约）被认可** | 其他线才有对接依据 | 内核线提出，用户确认 |
+
+**G1 未完成前**：可以继续**只读调研、文档、契约、评测集**，
+**不写新的功能代码**（`agent/server/src`、`agent/web/src`）。
+
+### 1.4 允许「零冲突并行」的工作（不需等 G1）
+
+以下工作**只新增文件、不改现有文件**，与任何线都不冲突，可以在拍板前立即做：
+
+- 评测集与基线跑分（`agent/eval/**`）
+- 契约提案文档（`docs/prism/**`）
+- 竞品/信创调研文档
+- 旧产品线的任何改动（它在别的目录，git 有保护）
+
+---
+
+## §2 HTTP / SSE 接口冻结提案
+
+> **本节照抄当前实现**（`agent/server/src/index.ts`、`agent/README.md`），**不是新设计**。
+> 目的是让它成为**可被其他线对接的稳定契约**。
+
+### 2.1 通用约定
+
+- 传输：`http://127.0.0.1:18787`（loopback 默认）
+- 统一信封：成功 `{ ok: true, data }`；失败 `{ ok: false, error: { code, message } }`
+- 鉴权：`AGENT_AUTH_TOKEN` 未设时**不鉴权**（loopback 场景）；非 loopback 强制要求 token
+- 防护：Host allowlist（DNS rebinding）、非 GET/HEAD 的 Origin 校验、body 上限 1 MB
+
+### 2.2 端点表（**冻结清单**）
+
+| Method | Path | 用途 |
+|---|---|---|
+| GET | `/api/health` | 内核/模型/工作区状态（**不含任何密钥**） |
+| GET | `/api/projects` | 项目 + 嵌套工作区 + 默认项 |
+| POST | `/api/projects` | `{ name, workspaceRoot? }` 建项目与默认工作区 |
+| POST | `/api/projects/:id/workspaces` | `{ name, root, isDefault? }` |
+| GET | `/api/tasks?projectId=&workspaceId=` | 任务列表 |
+| POST | `/api/tasks` | `{ projectId, workspaceId, title, scheduleAt? }` |
+| PATCH | `/api/tasks/:id` | 改 title / status / scheduleAt |
+| DELETE | `/api/tasks/:id` | 删任务 |
+| GET | `/api/workspaces/:id/files?path=.` | **只读**文件列表 |
+| GET | `/api/sessions` | 会话列表 |
+| POST | `/api/sessions` | `{ workspaceId? }` |
+| GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId |
+| PATCH | `/api/sessions/:id` | `{ title }` 重命名 |
+| DELETE | `/api/sessions/:id` | 删空闲会话（运行中返回 409） |
+| POST | `/api/sessions/:id/messages` | 起一个 run：`{ content, model?, reasoningEffort?, contextLimit?, permissionMode? }` |
+| GET | `/api/sessions/:id/events?after=N` | **SSE**，按 seq 回放 |
+| POST | `/api/approvals/:id` | `{ decision: "approve"\|"reject", reason? }` |
+| POST | `/api/runs/:id/cancel` | 中断 run |
+| GET | `/api/tools` | 工具元数据（含 `requiresApproval`） |
+
+### 2.3 SSE 事件类型（**冻结清单**）
+
+`session.updated` · `message.created` · `message.delta` · `message.completed` ·
+`tool.started` · `tool.completed` · `approval.requested` · `approval.resolved` ·
+`plan.updated` · `run.started` · `run.completed` · `run.failed` · `run.cancelled`
+
+**契约保证**：
+- `seq` 在单会话内**单调递增**；`after=N` 补发 ≤2000 条 backlog；15 s 心跳；前端按 seq 续传。
+- 事件**先落 SQLite 再推送**（`message.delta` 除外，它不落盘）。
+
+### 2.4 提案：**建议新增**（需内核线实现后才生效，其他线可先按此预留）
+
+| 新增 | 用途 | 兼容性 |
+|---|---|---|
+| `GET /api/sessions/:id/context` | 返回当前上下文占用（token 估算 / 已用条数 / 预算） | 新增端点，不破坏既有 |
+| 事件 `usage.updated` | 每个 run 结束/每步后回报 token 用量 | 新增事件类型，客户端须**容忍未知事件**（现有 `useAgent.ts` 已是未知事件忽略式处理） |
+| 事件 `subagent.updated` | 子代理状态（对应 Inspector 的「子代理」卡） | 同上 |
+| 事件 `artifact.produced` | 交付物登记（对应 Inspector 的「交付物」卡） | 同上 |
+
+> **兼容性规则（写给所有宿主线）**：客户端**必须**忽略未知事件类型，
+> **不得**假设事件集合已穷举。这是当前 `useAgent.ts` 的既有行为，务必保持。
+
+---
+
+## §3 工具契约 v2 提案（**只定形状，不实现**）
+
+> 目的：让旧产品 29 个工具与未来 MCP/插件工具**用同一套规则**进入内核，
+> 避免重演「29 个工具平铺在一个文件」（`src/ai-tools.js` 209 KB / 3463 行）的旧病。
+
+### 3.1 `ToolDefinition` 目标形状
+
+```ts
+interface ToolDefinition {
+  name: string;                    // 全局唯一，kebab-case
+  description: string;             // 给模型看，≤ 2 句
+  parameters: JSONSchema;          // 必须是 object schema
+  requiresApproval: boolean;       // 写/破坏性 → true
+  readOnly: boolean;               // 只读 → 可并行
+  parallelSafe: boolean;           // 无副作用 → 允许并行派发
+  maxResultBytes: number;          // 结果体积上限，超出即截断并标注
+  source: "builtin" | "scene-pack" | "mcp" | "plugin";
+  parse(args: unknown): Record<string, unknown>;
+  invoke(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
+}
+```
+
+### 3.2 四条硬规则
+
+1. **审批必须落在内核**：任何 `requiresApproval: true` 的工具，**不得**由宿主自行决定放行。
+   审批绑定 `(session, run, assistantMessageId, toolCallId)` + 参数规范化哈希 + 单次消费——
+   **现有实现已满足，不改**。
+2. **`readOnly` 与 `requiresApproval` 解耦**（当前实现的缺陷：只读模式是绑在 `requiresApproval` 上的代理，
+   `kernel.ts:492`）。只读模式应按 `readOnly` 判定，且**从模型可见工具表中移除**写工具，而非事后报错。
+3. **结果必须带出处与截断标注**：`{ ok, data, truncated?, bytes, source }`；
+   截断时**必须**显式标注，不得静默丢内容。
+4. **错误必须结构化**：`{ error: <code>, ... }`，错误码闭合且可枚举；模型能据此自愈。
+
+### 3.3 工具注册表分组
+
+```
+builtin      内核自带（workspace_*、plan_*、shell_*、grep、edit…）
+scene-pack   宿主场景工具包（旧产品 16 个场景域工具，经统一契约暴露）
+mcp          MCP server 动态注册
+plugin       插件注册
+```
+
+`GET /api/tools` 返回时带 `source` 字段，便于宿主按来源区分渲染。
+
+---
+
+## §4 边界与不做的事
+
+### 4.1 本阶段**明确不做**（避免「蒙昧」变成「什么都想做」）
+
+| 不做 | 理由 |
+|---|---|
+| 回退内核架构（把 agent 循环搬回浏览器） | 与转型目标相反 |
+| 在 `agent/` 内做多租户 / 高并发 | 当前架构是单机单用户；企业线另起 |
+| 在内核里做旧产品的场景 UI 逻辑 | 属宿主，不属内核 |
+| 让 `agent/` 与旧产品共享同一份 localStorage | 两套存储模型，不要合并 |
+| 用「工具数量」当进度指标 | 迁 13 个工具 ≠ 13 个能用；指标见 ROADMAP §6 |
+
+### 4.2 本阶段**必做且与方向无关**的三项（任何路线下都要做）
+
+| # | 事项 | 理由 |
+|---|---|---|
+| 1 | `agent/` 入 git + 基线 commit + CI 腿 | 并发可见性；否则所有投入无法沉淀 |
+| 2 | 工作区 root 越权修复 + 默认 token | 安全缺陷，与产品方向无关（当前 `index.ts:381-385` 可指向任意目录） |
+| 3 | 上下文 token 预算 + `usage` 回填 | 所有方向的地基（含企业线的量化验收） |
+
+### 4.3 两条线的**唯一交汇点**：场景工具包
+
+- 内核提供**契约**（§3）与**注册表**；
+- 旧产品提供**场景工具包**（16 个场景域工具），以 `source: "scene-pack"` 注册进内核；
+- **不 fork 内核源码**，不把场景模型渗进内核通用层。
+
+> 这是「内核不被宿主绑架」的技术保证：
+> **场景只以工具包形态出现，不进入内核的数据模型。**
+
+---
+
+## §5 拍板后如何开工（**G1 通过后的第一个动作**）
+
+| 拍板结果 | 第一个动作 |
+|---|---|
+| D1 = 甲（内核深挖） | 按 ROADMAP：G2 基线 commit → PR-002 上下文 → PR-003 工具契约 → PR-005 能干活三件套 |
+| D1 = 乙（双轨） | 先做 §1.2 的换线公告与 §4.2 三项，**W6 设决策门** |
+| D1 = 丙（宿主优先） | 先做 §4.3 场景工具包的**契约冻结**（不改内核），再定嵌入方式 |
+| D1 = 丁（信创优先） | 先做 PR-027 信创实测矩阵（**唯一会过期作废的投入**），再做 §4.2 第 2、3 项 |
+
+---
+
+## §6 本文件的效力
+
+- 本文件**不冻结实现**，只冻结**契约与协作规则**。
+- §2 端点表与 §2.3 事件清单 = **对外承诺**，改动需走 PR 并同步本文件 + `agent/README.md`。
+- §3 工具契约 = **提案**，内核线实现后再从「提案」升为「已冻结」。
+- **状态不在本文件**：谁在做、做到哪，见 `docs/demand-ledger.md`；顺序见 `ROADMAP.md`。

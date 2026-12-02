@@ -38,6 +38,7 @@
 | [architecture-layers.md](architecture-layers.md) | 单文件架构分层（改结构前必读） |
 | [product-scope.md](product-scope.md) | 产品边界与已移除功能清单（防"死 UI 回潮"） |
 | [ai-tools.md](ai-tools.md) | AI 工具（function-calling）接口与 **29 个 Schema**（以 `src/ai-tools.js` 的 `TOOLS` 数组为准） |
+| [prism/ROADMAP.md](prism/ROADMAP.md) | **Prism 转型收敛路线图**（活文档）：旧 29 工具逐条裁定「迁入内核 / 保留宿主 / 正式裁掉」+ 90 天 P0/P1 顺序与**可测判据**。**只管裁定与顺序，状态仍以 `demand-ledger.md` 为准** |
 | [cloud-sync-incremental-contract.md](cloud-sync-incremental-contract.md) | 云同步增量契约 |
 | [oauth-login-design.md](oauth-login-design.md) | 第三方登录设计与回调契约 |
 | [module-graph.md](module-graph.md) | 模块依赖图（由脚本生成，勿手改） |

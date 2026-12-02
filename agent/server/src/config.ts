@@ -1,0 +1,110 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const serverRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const repoRoot = path.resolve(serverRoot, "..", "..");
+
+function envString(name: string): string | undefined {
+  const value = process.env[name];
+  return value && value.trim() ? value.trim() : undefined;
+}
+
+function envNumber(name: string, fallback: number): number {
+  const raw = envString(name);
+  if (!raw) return fallback;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function envList(name: string, fallback: string[]): string[] {
+  const raw = envString(name);
+  if (!raw) return fallback;
+  return raw.split(",").map((item) => item.trim()).filter(Boolean);
+}
+
+export interface AppConfig {
+  host: string;
+  port: number;
+  dbPath: string;
+  workspaceRoot: string;
+  uiOrigins: string[];
+  allowedHosts: string[];
+  allowInsecureHttp: boolean;
+  authToken?: string;
+  model: {
+    provider: "openai" | "fake";
+    baseUrl: string;
+    apiKey?: string;
+    name: string;
+    temperature: number;
+    timeoutMs: number;
+  };
+  maxSteps: number;
+  maxContextMessages: number;
+  bodyLimitBytes: number;
+  version: string;
+}
+
+export function loadConfig(): AppConfig {
+  const repoWorkspace = path.resolve(repoRoot, "agent", "workspace");
+  const workspaceRoot = path.resolve(envString("AGENT_WORKSPACE") ?? repoWorkspace);
+  const forcedFake = envString("AGENT_DEMO_MODEL") === "1";
+  const explicitProvider = envString("AGENT_MODEL_PROVIDER");
+  const apiKey = envString("AGENT_MODEL_API_KEY");
+  const provider =
+    explicitProvider === "fake" || forcedFake
+      ? "fake"
+      : explicitProvider === "openai" || apiKey
+        ? "openai"
+        : "fake";
+
+  const host = envString("AGENT_HOST") ?? "127.0.0.1";
+  const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+  const authToken = envString("AGENT_AUTH_TOKEN");
+  if (!isLoopback && !authToken) {
+    throw new Error(
+      "AGENT_HOST is not loopback. Set AGENT_AUTH_TOKEN before exposing the kernel.",
+    );
+  }
+  const allowInsecureHttp = envString("AGENT_ALLOW_INSECURE_HTTP") === "1";
+  if (!isLoopback && !allowInsecureHttp) {
+    throw new Error(
+      "Non-loopback kernels must sit behind a TLS reverse proxy. " +
+        "Set AGENT_ALLOW_INSECURE_HTTP=1 only for an explicitly trusted network.",
+    );
+  }
+  const allowedHosts = envList("AGENT_ALLOWED_HOSTS", [
+    host,
+    "localhost",
+    "127.0.0.1",
+    "::1",
+  ]).map((item) => item.toLowerCase());
+
+  return {
+    host,
+    port: envNumber("AGENT_PORT", 18787),
+    dbPath: path.resolve(
+      envString("AGENT_DB") ?? path.join(serverRoot, "data", "agent.db"),
+    ),
+    workspaceRoot,
+    uiOrigins: envList("AGENT_UI_ORIGINS", [
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+    ]),
+    allowedHosts,
+    allowInsecureHttp,
+    ...(authToken ? { authToken } : {}),
+    model: {
+      provider,
+      baseUrl: envString("AGENT_MODEL_BASE_URL") ?? "https://api.openai.com/v1",
+      ...(apiKey ? { apiKey } : {}),
+      name: envString("AGENT_MODEL_NAME") ?? "gpt-4.1-mini",
+      temperature: envNumber("AGENT_MODEL_TEMPERATURE", 0.2),
+      timeoutMs: envNumber("AGENT_MODEL_TIMEOUT_MS", 120_000),
+    },
+    maxSteps: envNumber("AGENT_MAX_STEPS", 12),
+    maxContextMessages: envNumber("AGENT_MAX_CONTEXT_MESSAGES", 80),
+    bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
+    version: "0.1.0",
+  };
+}

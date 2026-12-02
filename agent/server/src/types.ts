@@ -1,0 +1,200 @@
+export type MessageRole = "system" | "user" | "assistant" | "tool";
+
+export type SessionStatus =
+  | "idle"
+  | "running"
+  | "waiting_approval"
+  | "cancelled"
+  | "failed";
+
+export type RunStatus =
+  | "running"
+  | "waiting_approval"
+  | "completed"
+  | "cancelled"
+  | "failed";
+
+export type StepStatus = "pending" | "running" | "done" | "failed";
+
+export interface Session {
+  id: string;
+  title: string;
+  status: SessionStatus;
+  model: string;
+  projectId: string;
+  workspaceId: string;
+  workspace: string;
+  scope: "local" | "cloud";
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Workspace {
+  id: string;
+  projectId: string;
+  name: string;
+  root: string;
+  isDefault: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Task {
+  id: string;
+  projectId: string;
+  workspaceId: string;
+  title: string;
+  status: "todo" | "doing" | "done";
+  scheduleAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  sessionId: string;
+  seq: number;
+  role: MessageRole;
+  content: string;
+  createdAt: number;
+  toolCalls?: ToolCall[];
+  toolCallId?: string;
+  toolName?: string;
+}
+
+export interface PlanStep {
+  id: string;
+  title: string;
+  status: StepStatus;
+  note?: string;
+}
+
+export interface Plan {
+  sessionId: string;
+  steps: PlanStep[];
+  updatedAt: number;
+}
+
+export interface Approval {
+  id: string;
+  sessionId: string;
+  runId: string;
+  messageId?: string;
+  toolCallId: string;
+  toolName: string;
+  args: unknown;
+  argsHash?: string;
+  status: "pending" | "approved" | "rejected";
+  createdAt: number;
+  resolvedAt?: number;
+  consumedAt?: number;
+  reason?: string;
+}
+
+export type EventType =
+  | "session.updated"
+  | "message.created"
+  | "message.delta"
+  | "message.completed"
+  | "tool.started"
+  | "tool.completed"
+  | "approval.requested"
+  | "approval.resolved"
+  | "plan.updated"
+  | "run.started"
+  | "run.completed"
+  | "run.failed"
+  | "run.cancelled";
+
+export interface AgentEvent {
+  seq: number;
+  sessionId: string;
+  runId?: string;
+  type: EventType;
+  payload: Record<string, unknown>;
+  createdAt: number;
+}
+
+export interface ModelTool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ModelMessage {
+  role: MessageRole;
+  content: string | null;
+  tool_call_id?: string;
+  tool_calls?: Array<{
+    id: string;
+    type: "function";
+    function: { name: string; arguments: string };
+  }>;
+}
+
+export interface ModelRequest {
+  messages: ModelMessage[];
+  tools: ModelTool[];
+  signal: AbortSignal;
+  reasoningEffort?: "low" | "medium" | "high";
+  onDelta?: (delta: string) => void;
+}
+
+export interface ModelResponse {
+  content: string;
+  toolCalls: ToolCall[];
+  finishReason?: string;
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+  };
+}
+
+export interface ModelClient {
+  readonly name: string;
+  readonly isDemo: boolean;
+  complete(request: ModelRequest): Promise<ModelResponse>;
+}
+
+export interface ToolContext {
+  sessionId: string;
+  workspaceRoot: string;
+  signal: AbortSignal;
+  updatePlan(steps: PlanStep[]): void;
+}
+
+export interface ToolResult {
+  content: string;
+  isError?: boolean;
+}
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  requiresApproval: boolean;
+  parse(args: unknown): Record<string, unknown>;
+  invoke(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
+}
+
+export interface SessionDetail {
+  session: Session;
+  messages: ChatMessage[];
+  plan: Plan;
+  approvals: Approval[];
+  lastSeq: number;
+  activeRunId: string | null;
+}

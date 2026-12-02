@@ -1,0 +1,666 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ApiError,
+  createProject,
+  createSession,
+  createTask,
+  createWorkspace,
+  deleteTask,
+  getHealth,
+  getProjects,
+  getSession,
+  getTasks,
+  getTools,
+  listSessions,
+  resolveApproval,
+  sendMessage,
+  streamEvents,
+  cancelRun,
+  renameSession,
+  updateTask,
+  type SendOptions,
+} from "./api.js";
+import type {
+  AgentEvent,
+  Approval,
+  ChatMessage,
+  Health,
+  Plan,
+  ProjectWithWorkspaces,
+  Session,
+  SessionDetail,
+  Task,
+  Workspace,
+} from "./types.js";
+
+type Connection = "connecting" | "live" | "offline";
+
+function upsertMessage(messages: ChatMessage[], message: ChatMessage): ChatMessage[] {
+  const index = messages.findIndex((item) => item.id === message.id);
+  if (index < 0) return [...messages, message];
+  const next = messages.slice();
+  next[index] = message;
+  return next;
+}
+
+function upsertApproval(approvals: Approval[], approval: Approval): Approval[] {
+  const index = approvals.findIndex((item) => item.id === approval.id);
+  if (index < 0) return [...approvals, approval];
+  const next = approvals.slice();
+  next[index] = approval;
+  return next;
+}
+
+export function useAgent() {
+  const [health, setHealth] = useState<Health | null>(null);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [projects, setProjects] = useState<ProjectWithWorkspaces[]>([]);
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [currentWorkspaceId, setCurrentWorkspaceId] = useState<string | null>(
+    null,
+  );
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasksFor, setTasksFor] = useState<string | null>(null);
+  const [tools, setTools] = useState<
+    Array<{ name: string; description: string; requiresApproval: boolean }>
+  >([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<SessionDetail | null>(null);
+  const [streaming, setStreaming] = useState<Record<string, string>>({});
+  const [runId, setRunId] = useState<string | null>(null);
+  const [connection, setConnection] = useState<Connection>("connecting");
+  const [activity, setActivity] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [booting, setBooting] = useState(true);
+  const lastSeqRef = useRef(0);
+  const activeIdRef = useRef<string | null>(null);
+  const creatingRef = useRef(false);
+  const [streamEpoch, setStreamEpoch] = useState(0);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+
+  const selectSession = useCallback(async (id: string) => {
+    activeIdRef.current = id;
+    setActiveId(id);
+    setDetail(null);
+    setStreaming({});
+    setRunId(null);
+    setError(null);
+    setActivity(null);
+    try {
+      const data = await getSession(id);
+      if (activeIdRef.current !== id) return;
+      lastSeqRef.current = data.lastSeq;
+      setDetail(data);
+      setRunId(data.activeRunId ?? null);
+      if (data.session.projectId) setCurrentProjectId(data.session.projectId);
+      if (data.session.workspaceId) {
+        setCurrentWorkspaceId(data.session.workspaceId);
+      }
+      if (data.approvals.some((approval) => approval.status === "pending")) {
+        setInspectorOpen(true);
+      }
+      setStreamEpoch((value) => value + 1);
+      setSessions((current) =>
+        current.map((session) =>
+          session.id === data.session.id ? data.session : session,
+        ),
+      );
+    } catch (cause) {
+      if (activeIdRef.current !== id) return;
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, []);
+
+  const createNewSession = useCallback(async () => {
+    if (creatingRef.current) return null;
+    creatingRef.current = true;
+    setError(null);
+    const reusable = sessions.find(
+      (session) =>
+        session.status === "idle" &&
+        session.title === "新会话" &&
+        (!currentWorkspaceId || session.workspaceId === currentWorkspaceId),
+    );
+    if (reusable) {
+      setSessionsOpen(false);
+      await selectSession(reusable.id);
+      creatingRef.current = false;
+      return reusable;
+    }
+    try {
+      const { session } = await createSession(
+        undefined,
+        currentWorkspaceId ?? undefined,
+      );
+      setSessions((current) => [session, ...current]);
+      setSessionsOpen(false);
+      await selectSession(session.id);
+      return session;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      return null;
+    } finally {
+      creatingRef.current = false;
+    }
+  }, [sessions, selectSession, currentWorkspaceId]);
+
+  const refreshTasks = useCallback(async (projectId: string) => {
+    const data = await getTasks(projectId).catch(() => ({ tasks: [] }));
+    setTasks(data.tasks);
+    setTasksFor(projectId);
+  }, []);
+
+  const selectProject = useCallback(
+    async (projectId: string) => {
+      const project = projects.find((item) => item.id === projectId);
+      if (!project) return;
+      const workspace =
+        project.workspaces.find((item) => item.isDefault) ??
+        project.workspaces[0];
+      setCurrentProjectId(project.id);
+      setCurrentWorkspaceId(workspace?.id ?? null);
+      await refreshTasks(project.id);
+      const target =
+        sessions.find(
+          (session) =>
+            session.projectId === project.id &&
+            (!workspace || session.workspaceId === workspace.id),
+        ) ?? sessions.find((session) => session.projectId === project.id);
+      if (target) {
+        await selectSession(target.id);
+      } else if (workspace) {
+        const created = await createSession(undefined, workspace.id);
+        setSessions((current) => [created.session, ...current]);
+        await selectSession(created.session.id);
+      }
+    },
+    [projects, refreshTasks, selectSession, sessions],
+  );
+
+  const selectWorkspace = useCallback(
+    async (workspaceId: string) => {
+      const project = projects.find((item) => item.id === currentProjectId);
+      const workspace = project?.workspaces.find((item) => item.id === workspaceId);
+      if (!workspace || !project) return;
+      setCurrentWorkspaceId(workspace.id);
+      await refreshTasks(project.id);
+      const target = sessions.find(
+        (session) => session.workspaceId === workspace.id,
+      );
+      if (target) {
+        await selectSession(target.id);
+      } else {
+        const created = await createSession(undefined, workspace.id);
+        setSessions((current) => [created.session, ...current]);
+        await selectSession(created.session.id);
+      }
+    },
+    [currentProjectId, projects, refreshTasks, selectSession, sessions],
+  );
+
+  const createNewProject = useCallback(
+    async (name: string, root?: string) => {
+      try {
+        const created = await createProject(name, root);
+        const projectData = await getProjects();
+        setProjects(projectData.projects);
+        setCurrentProjectId(created.project.id);
+        setCurrentWorkspaceId(created.workspace.id);
+        await refreshTasks(created.project.id);
+        const session = await createSession(undefined, created.workspace.id);
+        setSessions((current) => [session.session, ...current]);
+        await selectSession(session.session.id);
+        return created.project;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return null;
+      }
+    },
+    [refreshTasks, selectSession],
+  );
+
+  const createNewWorkspace = useCallback(
+    async (name: string, root: string, isDefault = false) => {
+      if (!currentProjectId) return null;
+      try {
+        const created = await createWorkspace(
+          currentProjectId,
+          name,
+          root,
+          isDefault,
+        );
+        const projectData = await getProjects();
+        setProjects(projectData.projects);
+        setCurrentWorkspaceId(created.workspace.id);
+        await refreshTasks(currentProjectId);
+        return created.workspace;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return null;
+      }
+    },
+    [currentProjectId, refreshTasks],
+  );
+
+  const addTask = useCallback(
+    async (title: string, scheduleAt?: number | null) => {
+      if (!currentProjectId || !currentWorkspaceId) return null;
+      try {
+        const created = await createTask({
+          projectId: currentProjectId,
+          workspaceId: currentWorkspaceId,
+          title,
+          scheduleAt: scheduleAt ?? null,
+        });
+        setTasks((current) => [created.task, ...current]);
+        return created.task;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return null;
+      }
+    },
+    [currentProjectId, currentWorkspaceId],
+  );
+
+  const setTaskStatus = useCallback(
+    async (taskId: string, status: Task["status"]) => {
+      try {
+        const updated = await updateTask(taskId, { status });
+        setTasks((current) =>
+          current.map((task) => (task.id === taskId ? updated.task : task)),
+        );
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
+    },
+    [],
+  );
+
+  const removeTask = useCallback(async (taskId: string) => {
+    try {
+      await deleteTask(taskId);
+      setTasks((current) => current.filter((task) => task.id !== taskId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [healthData, sessionData, projectData, toolData] =
+          await Promise.all([
+            getHealth(),
+            listSessions(),
+            getProjects(),
+            getTools().catch(() => ({ tools: [] })),
+          ]);
+        if (cancelled) return;
+        setHealth(healthData);
+        setProjects(projectData.projects);
+        setTools(toolData.tools);
+        const project =
+          projectData.projects.find(
+            (item) => item.id === projectData.defaultProjectId,
+          ) ?? projectData.projects[0];
+        const workspace =
+          project?.workspaces.find(
+            (item) => item.id === projectData.defaultWorkspaceId,
+          ) ??
+          project?.workspaces.find((item) => item.isDefault) ??
+          project?.workspaces[0];
+        if (project) setCurrentProjectId(project.id);
+        if (workspace) setCurrentWorkspaceId(workspace.id);
+        if (project) {
+          const taskData = await getTasks(project.id).catch(() => ({ tasks: [] }));
+          if (!cancelled) {
+            setTasks(taskData.tasks);
+            setTasksFor(project.id);
+          }
+        }
+        const existing = sessionData.sessions;
+        const first =
+          existing.find(
+            (session) =>
+              (!workspace || session.workspaceId === workspace.id) &&
+              (!project || session.projectId === project.id),
+          ) ?? existing[0];
+        if (first) {
+          setSessions(existing);
+          await selectSession(first.id);
+        } else {
+          const created = await createSession(
+            undefined,
+            workspace?.id ?? projectData.defaultWorkspaceId,
+          );
+          if (cancelled) return;
+          setSessions([created.session]);
+          await selectSession(created.session.id);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+          setConnection("offline");
+        }
+      } finally {
+        if (!cancelled) setBooting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectSession]);
+
+  const handleEvent = useCallback((event: AgentEvent) => {
+    if (event.sessionId !== activeIdRef.current) return;
+    lastSeqRef.current = Math.max(lastSeqRef.current, event.seq);
+    setConnection("live");
+    const payload = event.payload;
+
+    if (event.type === "session.updated") {
+      const session = payload.session as Session | undefined;
+      if (!session) return;
+      setSessions((current) =>
+        current.map((item) => (item.id === session.id ? session : item)),
+      );
+      setDetail((current) =>
+        current && current.session.id === session.id
+          ? { ...current, session }
+          : current,
+      );
+      return;
+    }
+
+    if (event.type === "message.created" || event.type === "message.completed") {
+      const message = payload.message as ChatMessage | undefined;
+      if (!message) return;
+      setDetail((current) =>
+        current
+          ? { ...current, messages: upsertMessage(current.messages, message) }
+          : current,
+      );
+      setStreaming((current) => {
+        if (!(message.id in current)) return current;
+        const next = { ...current };
+        delete next[message.id];
+        return next;
+      });
+      if (message.role === "tool") setActivity(null);
+      return;
+    }
+
+    if (event.type === "message.delta") {
+      const messageId = String(payload.messageId ?? "");
+      const delta = String(payload.delta ?? "");
+      if (!messageId || !delta) return;
+      setStreaming((current) => ({
+        ...current,
+        [messageId]: (current[messageId] ?? "") + delta,
+      }));
+      setActivity(null);
+      return;
+    }
+
+    if (event.type === "approval.requested") {
+      const approval = payload.approval as Approval | undefined;
+      if (!approval) return;
+      setDetail((current) =>
+        current
+          ? { ...current, approvals: upsertApproval(current.approvals, approval) }
+          : current,
+      );
+      setInspectorOpen(true);
+      return;
+    }
+
+    if (event.type === "approval.resolved") {
+      const approval = payload.approval as Approval | undefined;
+      if (!approval) return;
+      setDetail((current) =>
+        current
+          ? { ...current, approvals: upsertApproval(current.approvals, approval) }
+          : current,
+      );
+      return;
+    }
+
+    if (event.type === "plan.updated") {
+      const plan = payload.plan as Plan | undefined;
+      if (!plan) return;
+      setDetail((current) => (current ? { ...current, plan } : current));
+      return;
+    }
+
+    if (event.type === "tool.started") {
+      setActivity("正在执行 " + String(payload.name ?? "工具"));
+      return;
+    }
+    if (event.type === "tool.completed") {
+      setActivity("工具 " + String(payload.name ?? "") + " 已完成");
+      return;
+    }
+    if (event.type === "run.started") {
+      const id = typeof payload.runId === "string" ? payload.runId : null;
+      if (id) setRunId(id);
+      setActivity("Agent 正在思考");
+      return;
+    }
+    if (
+      event.type === "run.completed" ||
+      event.type === "run.cancelled" ||
+      event.type === "run.failed"
+    ) {
+      setRunId(null);
+      setActivity(null);
+      setStreaming({});
+      if (event.type === "run.failed") {
+        setError(String(payload.message ?? "Agent run failed"));
+      }
+      return;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeId || streamEpoch === 0) return;
+    if (!detail || detail.session.id !== activeId) return;
+    const controller = new AbortController();
+    let closed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    setConnection("connecting");
+
+    const connect = async () => {
+      if (closed) return;
+      try {
+        await streamEvents(
+          activeId,
+          lastSeqRef.current,
+          controller.signal,
+          handleEvent,
+          () => setConnection("live"),
+        );
+        if (!closed) {
+          setConnection("offline");
+          retryTimer = setTimeout(connect, 1200);
+        }
+      } catch (cause) {
+        if (closed || controller.signal.aborted) return;
+        setConnection("offline");
+        if (cause instanceof ApiError) setError(cause.message);
+        retryTimer = setTimeout(connect, 1800);
+      }
+    };
+    void connect();
+
+    return () => {
+      closed = true;
+      controller.abort();
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [activeId, streamEpoch, detail?.session.id, handleEvent]);
+
+  const send = useCallback(
+    async (content: string, options: SendOptions = {}): Promise<boolean> => {
+      if (!activeId || runId) return false;
+      const text = content.trim();
+      if (!text) return false;
+      setError(null);
+      setActivity("Agent 正在思考");
+      try {
+        const requestedSession = activeId;
+        const result = await sendMessage(activeId, text, options);
+        if (activeIdRef.current === requestedSession) {
+          setRunId(result.runId);
+        }
+        return true;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        setActivity(null);
+        return false;
+      }
+    },
+    [activeId, runId],
+  );
+
+  const rename = useCallback(
+    async (title: string): Promise<boolean> => {
+      if (!activeId) return false;
+      const trimmed = title.trim();
+      if (!trimmed) return false;
+      try {
+        const { session } = await renameSession(activeId, trimmed);
+        setSessions((current) =>
+          current.map((item) => (item.id === session.id ? session : item)),
+        );
+        setDetail((current) =>
+          current && current.session.id === session.id
+            ? { ...current, session }
+            : current,
+        );
+        return true;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return false;
+      }
+    },
+    [activeId],
+  );
+
+  const approve = useCallback(
+    async (approvalId: string, decision: "approve" | "reject") => {
+      setError(null);
+      try {
+        const owner = activeIdRef.current;
+        const result = await resolveApproval(approvalId, decision);
+        if (owner === activeIdRef.current) {
+          setRunId(result.runId);
+        }
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
+    },
+    [],
+  );
+
+  const stop = useCallback(async () => {
+    if (!runId) return;
+    try {
+      await cancelRun(runId);
+      setRunId(null);
+      setActivity(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [runId]);
+
+  const messages = useMemo(() => {
+    const base = detail?.messages ?? [];
+    const extra: ChatMessage[] = [];
+    for (const [id, content] of Object.entries(streaming)) {
+      if (base.some((message) => message.id === id)) continue;
+      if (!content) continue;
+      extra.push({
+        id,
+        sessionId: activeId ?? "",
+        seq: Number.MAX_SAFE_INTEGER,
+        role: "assistant",
+        content,
+        createdAt: Date.now(),
+      });
+    }
+    return [...base, ...extra];
+  }, [detail?.messages, streaming, activeId]);
+
+  const activeSession =
+    detail?.session ??
+    sessions.find((session) => session.id === activeId) ??
+    null;
+  const pendingApprovals = (detail?.approvals ?? []).filter(
+    (approval) => approval.status === "pending",
+  );
+  const currentProject =
+    projects.find((project) => project.id === currentProjectId) ?? null;
+  const currentWorkspace =
+    currentProject?.workspaces.find(
+      (workspace) => workspace.id === currentWorkspaceId,
+    ) ?? null;
+  const scopedSessions = sessions.filter((session) => {
+    if (currentProject && session.projectId !== currentProject.id) return false;
+    if (currentWorkspace && session.workspaceId !== currentWorkspace.id) {
+      return false;
+    }
+    return true;
+  });
+  const localSessions = scopedSessions.filter(
+    (session) => session.scope !== "cloud",
+  );
+  const cloudSessions = scopedSessions.filter(
+    (session) => session.scope === "cloud",
+  );
+
+  return {
+    health,
+    projects,
+    currentProject,
+    currentWorkspace,
+    sessions: scopedSessions,
+    allSessions: sessions,
+    localSessions,
+    cloudSessions,
+    tasks,
+    tasksFor,
+    tools,
+    activeId,
+    activeSession,
+    detail,
+    messages,
+    pendingApprovals,
+    plan: detail?.plan ?? null,
+    runId,
+    connection,
+    activity,
+    error,
+    booting,
+    sessionsOpen,
+    inspectorOpen,
+    setSessionsOpen,
+    setInspectorOpen,
+    createNewSession,
+    selectSession,
+    selectProject,
+    selectWorkspace,
+    createNewProject,
+    createNewWorkspace,
+    addTask,
+    setTaskStatus,
+    removeTask,
+    send,
+    approve,
+    stop,
+    rename,
+    clearError: () => setError(null),
+  };
+}
+
+export type AgentController = ReturnType<typeof useAgent>;
