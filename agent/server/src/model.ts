@@ -74,6 +74,34 @@ function collectToolCalls(acc: Map<number, ToolAccumulator>): ToolCall[] {
     .filter((call) => call.name.length > 0);
 }
 
+/**
+ * 读 usage —— 各家 OpenAI 兼容端点的字段名并不一致（prompt_tokens / input_tokens、
+ * completion_tokens / output_tokens），这里做一次宽松归一，读不到就返回 undefined，
+ * **不做估算也不填 0**：宁可让调用方知道「没有用量数据」，也不要给一个假的数。
+ */
+export function readUsage(raw: unknown): ModelResponse["usage"] | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const source = raw as Record<string, unknown>;
+  const input = firstNumber(source, ["prompt_tokens", "input_tokens"]);
+  const output = firstNumber(source, ["completion_tokens", "output_tokens"]);
+  if (input === undefined && output === undefined) return undefined;
+  return {
+    ...(input === undefined ? {} : { inputTokens: input }),
+    ...(output === undefined ? {} : { outputTokens: output }),
+  };
+}
+
+function firstNumber(
+  source: Record<string, unknown>,
+  keys: string[],
+): number | undefined {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return undefined;
+}
+
 export class OpenAIModel implements ModelClient {
   readonly name: string;
   readonly isDemo = false;
@@ -157,6 +185,7 @@ export class OpenAIModel implements ModelClient {
       content: typeof message.content === "string" ? message.content : "",
       toolCalls: toolCalls.filter((call) => call.name.length > 0),
       finishReason: typeof choice.finish_reason === "string" ? choice.finish_reason : undefined,
+      ...(readUsage(json.usage) ? { usage: readUsage(json.usage) } : {}),
     };
   }
 
@@ -169,6 +198,7 @@ export class OpenAIModel implements ModelClient {
     let buffer = "";
     let content = "";
     let finishReason: string | undefined;
+    let usage: ModelResponse["usage"];
     const calls = new Map<number, ToolAccumulator>();
 
     const handleData = (data: string): boolean => {
@@ -182,6 +212,12 @@ export class OpenAIModel implements ModelClient {
       if (json.error) {
         const error = json.error as Record<string, unknown>;
         throw new Error("model error: " + String(error.message || "unknown"));
+      }
+      // usage 通常随最后一个 chunk 单独下发（choices 为空数组），必须先于 choices 判断读，
+      // 否则请求带了 include_usage 也永远读不到。
+      if (!usage) {
+        const parsed = readUsage(json.usage);
+        if (parsed) usage = parsed;
       }
       const choices = json.choices as Array<Record<string, unknown>> | undefined;
       const choice = choices?.[0];
@@ -218,13 +254,23 @@ export class OpenAIModel implements ModelClient {
         buffer = buffer.slice(newline + 1);
         if (line.startsWith("data:")) {
           if (handleData(line.slice(5).trim())) {
-            return { content, toolCalls: collectToolCalls(calls), finishReason };
+            return {
+              content,
+              toolCalls: collectToolCalls(calls),
+              finishReason,
+              ...(usage ? { usage } : {}),
+            };
           }
         }
         newline = buffer.indexOf("\n");
       }
     }
-    return { content, toolCalls: collectToolCalls(calls), finishReason };
+    return {
+      content,
+      toolCalls: collectToolCalls(calls),
+      finishReason,
+      ...(usage ? { usage } : {}),
+    };
   }
 }
 

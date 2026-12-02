@@ -12,6 +12,8 @@ import { buildSystemPrompt } from "./prompts.js";
 import { AgentStore } from "./store.js";
 import { ToolRegistry } from "./tool-registry.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
+import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
+import { AUDIT_SESSION_ID } from "./types.js";
 import type { ModelClient } from "./types.js";
 
 const config = loadConfig();
@@ -57,6 +59,8 @@ const kernel = new AgentKernel({
   }),
   maxSteps: config.maxSteps,
   maxContextMessages: config.maxContextMessages,
+  contextTokenBudget: config.contextTokenBudget,
+  maxToolResultChars: config.maxToolResultChars,
 });
 
 const webDist = path.resolve(fileURLToPath(new URL("../../web/dist", import.meta.url)));
@@ -194,6 +198,31 @@ function contentLengthOf(filePath: string): number {
   } catch {
     return 0;
   }
+}
+
+/**
+ * 工作区根路径策略 —— 判定逻辑在 workspace-policy.ts（可单测），这里只做配置接线。
+ */
+function workspaceRootPolicy(root: string): {
+  allowed: boolean;
+  external: boolean;
+  reason: string;
+} {
+  return evaluateWorkspaceRoot(root, {
+    base: config.workspaceRoot,
+    isLoopback: config.isLoopback,
+    allowExternal: config.allowExternalWorkspace,
+  });
+}
+
+/** 审计事件落库：挂在保留 session id 下，不混进任何会话的事件流。 */
+function audit(type: string, payload: Record<string, unknown>): void {
+  const event = store.addEvent(AUDIT_SESSION_ID, undefined, "audit.log", {
+    type,
+    ...payload,
+  });
+  bus.emit(event);
+  console.warn("[prism-agent][audit] " + type + " " + JSON.stringify(payload));
 }
 
 async function serveStatic(
@@ -346,6 +375,17 @@ async function route(
     return;
   }
 
+  if (pathname === "/api/audit" && method === "GET") {
+    const limit = Number(url.searchParams.get("limit") ?? "100");
+    const capped = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 500) : 100;
+    // 取**最新** capped 条：listEvents 是「seq > after」升序，所以 from 要倒推。
+    const last = store.lastEventSeq(AUDIT_SESSION_ID);
+    const from = Math.max(0, last - capped);
+    const events = store.listEvents(AUDIT_SESSION_ID, from, capped);
+    sendOk(response, { events, total: last });
+    return;
+  }
+
   if (pathname === "/api/tools" && method === "GET") {
     sendOk(response, {
       tools: tools.list().map((tool) => ({
@@ -378,13 +418,22 @@ async function route(
     }
     const name = body.name.trim().slice(0, 80);
     const slug = name.replace(/[^\w\u4e00-\u9fa5-]+/g, "-");
-    const root =
+    const requested =
       typeof body.workspaceRoot === "string" && body.workspaceRoot.trim()
-        ? path.resolve(body.workspaceRoot)
+        ? body.workspaceRoot.trim()
         : path.join(config.workspaceRoot, slug || "project");
+    const root = path.resolve(requested);
+    const policy = workspaceRootPolicy(root);
+    if (!policy.allowed) {
+      sendError(response, 403, "workspace_root_not_allowed", policy.reason);
+      return;
+    }
     fs.mkdirSync(root, { recursive: true });
     const created = store.createProject({ name, workspaceRoot: root });
-    sendOk(response, created, 201);
+    if (policy.external) {
+      audit("project.workspace_root_external", { name, root });
+    }
+    sendOk(response, { ...created, external: policy.external }, 201);
     return;
   }
 
@@ -402,10 +451,16 @@ async function route(
       sendError(response, 400, "bad_request", "name must be a non-empty string");
       return;
     }
-    const root =
+    const requested =
       typeof body.root === "string" && body.root.trim()
-        ? path.resolve(body.root)
+        ? body.root.trim()
         : path.join(config.workspaceRoot, body.name.trim());
+    const root = path.resolve(requested);
+    const policy = workspaceRootPolicy(root);
+    if (!policy.allowed) {
+      sendError(response, 403, "workspace_root_not_allowed", policy.reason);
+      return;
+    }
     fs.mkdirSync(root, { recursive: true });
     const workspace = store.createWorkspace({
       projectId,
@@ -413,7 +468,10 @@ async function route(
       root,
       isDefault: body.isDefault === true,
     });
-    sendOk(response, { workspace }, 201);
+    if (policy.external) {
+      audit("workspace.root_external", { projectId, name: body.name, root });
+    }
+    sendOk(response, { workspace, external: policy.external }, 201);
     return;
   }
 
@@ -581,6 +639,24 @@ async function route(
       sendOk(response, { deleted: true });
       return;
     }
+  }
+
+  const contextMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/context$/);
+  if (contextMatch && method === "GET") {
+    const sessionId = contextMatch[1];
+    if (!sessionId) {
+      sendError(response, 400, "bad_request", "missing session id");
+      return;
+    }
+    const session = store.getSession(sessionId);
+    if (!session) {
+      sendError(response, 404, "not_found", "session not found");
+      return;
+    }
+    sendOk(response, {
+      context: kernel.contextSnapshot(sessionId, config.maxContextMessages),
+    });
+    return;
   }
 
   const messageMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);

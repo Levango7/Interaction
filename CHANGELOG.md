@@ -12,6 +12,16 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 - **并行约束（随之生效）**：`agent/**` 由**单一 owner 线**持有；其他线不得直接改，需改动走 PR 到 `feat/agent-kernel-v1`。完整规则、准入门槛与「拍板前允许做的零冲突工作」见 `docs/prism/CONTRACT.md` §1。
 - **状态源不变**：需求与决策状态仍以 `docs/demand-ledger.md` 为准；执行顺序见 `docs/prism/ROADMAP.md`。本条**不改版本号**（`package.json` 等八版本落点不动，`build:check` 门禁面不变）。
 
+### 2026-12-02 · **Prism 内核第一批地基：独立 CI 腿 + token 预算与 usage + 工作区根路径策略**
+
+- **背景**：`agent/` 刚入版本控制（`8270f5a`），但**旧产品那套工程化对新代码零生效**——没有 CI 腿、没有 lint、测试不进类型检查。本批只补**与产品方向无关**的地基三件（台账 `DL-O26` / `DL-O27` / `DL-O28`），**不写任何新功能**。
+- **① 独立 CI 腿**（`.github/workflows/prism.yml`，新文件，不动 `ci.yml`）：`typecheck`（server / server 的 tests / web）+ `npm test`（server）+ `npm run build`（server + web），push 与 PR 都跑，带 `concurrency` 取消旧 run。**为何单独开文件**：① `agent/` 需 node ≥ 22.13（`node:sqlite` 是 22.5+ 内置实验模块），与 `ci.yml` 的运行时约束不同；② `ci.yml` 的 test job 被 `verify-ci-order.mjs` 与 `ci-workflow-guard.test.js` 按「同行 `- run:` 单条命令」形态解析，**往里加步骤会动到既有解析契约**，新开文件是零冲突做法（实测两腿门禁 79/79 仍绿）。**已知缺口如实登记**：本腿**不含 lint**（`agent/` 无 ESLint 配置）、`web/` **仍零前端测试**。
+- **② 上下文 token 预算 + `usage` 回填**（`DL-O27`）：`model.ts` 新增 `readUsage()`，兼容 `prompt_tokens`/`input_tokens` 与 `completion_tokens`/`output_tokens` 两套字段名，**读不到就返回 undefined——宁可没有也不给假数**；SSE 流里 usage 单独下发（`choices` 为空），故在 `choices` 判断**之前**捕获，否则开了 `include_usage` 也永远读不到。`kernel.ts` 上下文由「按条数截断」改为**两道闸**（条数上限 + `AGENT_CONTEXT_TOKEN_BUDGET` 缺省 12000），且**按块裁剪**——带 `tool_calls` 的 assistant 与其 tool 回执同进同出，避免请求里出现没有对应 `tool_call` 的孤儿 tool 消息；最旧保留块若为 tool-only 孤儿则回退一块。工具结果超 `AGENT_MAX_TOOL_RESULT_CHARS`（缺省 40000）时**只裁送给模型的那一份**，裁的是 JSON 里最长的字符串字段（直接切 JSON 会给模型**非法 JSON**），裁完仍合法并带 `__truncated{field,omittedChars,reason}`，**库里存的原文不变**。新增事件 `usage.updated`（模型报了才发）+ 端点 `GET /api/sessions/:id/context`。
+- **③ 工作区根路径策略**（`DL-O28`，**设计经复核后修订过一次**）：初版想「一律拒绝工作区之外的根」，读码发现 **UI 本来就允许把项目指向任意目录**（`ProjectsView.tsx` 的 root 输入框，placeholder 明写「留空则在工作区根下创建同名目录」）——那是**产品意图不是 bug**；且同用户进程本来就能直接读这些文件，**loopback 下内核不构成提权**。最终按威胁模型分档（`agent/server/src/workspace-policy.ts`，独立可单测）：`AGENT_WORKSPACE` 之内放行 → loopback + 之外**放行但落审计**（`audit.log` 事件挂保留 session id `__audit__`，另开 `GET /api/audit` 倒序取）且响应带 `external:true` → **非 loopback + 之外 403 `workspace_root_not_allowed`**（这条是真提权：远端持 token 者可借内核把任意文件读进模型上下文）→ 逃生门 `AGENT_ALLOW_EXTERNAL_WORKSPACE=1`。
+- **④ 测试与类型检查**：内核测试 **16 → 27**（新增 `tests/context-budget.test.ts` 6 例 + `tests/workspace-policy.test.ts` 5 例）全绿；新增 `agent/server/tsconfig.test.json` 让**测试也进类型检查**（原 `tsconfig.json` 把 `tests/` 排除在外，是「类型错在合并后才红」的洞），新增 `typecheck:test` 脚本。
+- **⑤ 契约与文档**：`docs/prism/CONTRACT.md` §1 修订——初版写「`agent/` 一次只允许一条线写代码」**过严**（12 个 server 文件 + 29 个 web 文件完全可以按目录分工），改为**按文件分工 + 文件级认领**，并给出「内核线持 `agent/server/**` 与 `agent/web/src/lib/**`、UI 线持 `agent/web/src/components/**`」的落地建议；§2.4/§2.5 登记本次的新增端点、新增事件、三个新环境变量与三处**行为变更**；`agent/README.md` 同步「Context and usage」小节与端点/事件/环境变量表。
+- **边界**：本批**不含**新工具（仍 4 个）、**不含**压缩摘要（超预算丢旧轮次而非总结）、**不含**默认鉴权（`AGENT_AUTH_TOKEN` 未设时不校验——UI 侧无 token 输入流，贸然强制会打挂在途 UI，须单独一批）、`config.ts` 的 `version: "0.1.0"` 仍硬编码未与 `package.json` 联动。**不改版本号**（八版本落点不动，`build:check` 门禁面不变）；**未 push、未开 PR、未发版**（发布权在用户手里）。
+
 ### 2026-11-27 · **主题警示色：四套 --danger 越过 4.5:1，并补齐背景与按压态闭环**
 
 - **缺口实证**：Chromium 实测 forest / mist / ocean / elegant 的 `--danger` 对 `--panel` 为 2.19 / 2.11 / 3.93 / 4.15，全部低于 WCAG 正文 4.5:1；警示色还广泛用作背景，单纯调令牌会让白字或深色前景继续失衡。

@@ -25,11 +25,13 @@ function envList(name: string, fallback: string[]): string[] {
 export interface AppConfig {
   host: string;
   port: number;
+  isLoopback: boolean;
   dbPath: string;
   workspaceRoot: string;
   uiOrigins: string[];
   allowedHosts: string[];
   allowInsecureHttp: boolean;
+  allowExternalWorkspace: boolean;
   authToken?: string;
   model: {
     provider: "openai" | "fake";
@@ -41,6 +43,8 @@ export interface AppConfig {
   };
   maxSteps: number;
   maxContextMessages: number;
+  contextTokenBudget: number;
+  maxToolResultChars: number;
   bodyLimitBytes: number;
   version: string;
 }
@@ -83,6 +87,7 @@ export function loadConfig(): AppConfig {
   return {
     host,
     port: envNumber("AGENT_PORT", 18787),
+    isLoopback,
     dbPath: path.resolve(
       envString("AGENT_DB") ?? path.join(serverRoot, "data", "agent.db"),
     ),
@@ -93,6 +98,7 @@ export function loadConfig(): AppConfig {
     ]),
     allowedHosts,
     allowInsecureHttp,
+    allowExternalWorkspace: envString("AGENT_ALLOW_EXTERNAL_WORKSPACE") === "1",
     ...(authToken ? { authToken } : {}),
     model: {
       provider,
@@ -104,6 +110,8 @@ export function loadConfig(): AppConfig {
     },
     maxSteps: envNumber("AGENT_MAX_STEPS", 12),
     maxContextMessages: envNumber("AGENT_MAX_CONTEXT_MESSAGES", 80),
+    contextTokenBudget: envNumber("AGENT_CONTEXT_TOKEN_BUDGET", 12_000),
+    maxToolResultChars: envNumber("AGENT_MAX_TOOL_RESULT_CHARS", 40_000),
     bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
     version: "0.1.0",
   };

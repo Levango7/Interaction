@@ -117,7 +117,12 @@ export type EventType =
   | "run.started"
   | "run.completed"
   | "run.failed"
-  | "run.cancelled";
+  | "run.cancelled"
+  | "usage.updated"
+  | "audit.log";
+
+/** 审计事件不挂在任何会话下，用这个保留 id 落库。 */
+export const AUDIT_SESSION_ID = "__audit__";
 
 export interface AgentEvent {
   seq: number;
@@ -161,6 +166,16 @@ export interface ModelResponse {
     inputTokens?: number;
     outputTokens?: number;
   };
+}
+
+/** 一次模型往返之后的用量与上下文占用，供 UI 与验收指标使用。 */
+export interface UsageSnapshot {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  estimatedContextTokens: number;
+  contextTokenBudget: number;
+  messagesInContext: number;
 }
 
 export interface ModelClient {

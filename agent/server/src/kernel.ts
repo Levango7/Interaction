@@ -12,6 +12,7 @@ import type {
   PlanStep,
   RunStatus,
   SessionStatus,
+  UsageSnapshot,
 } from "./types.js";
 
 export class KernelError extends Error {
@@ -48,6 +49,29 @@ const MAX_ASSISTANT_CHARS = 200_000;
 const MAX_TOOL_ARGUMENT_CHARS = 100_000;
 const MIN_CONTEXT_MESSAGES = 8;
 const MAX_CONTEXT_MESSAGES = 160;
+/** 每条消息的固定开销（role / 分隔符等），粗估用。 */
+const MESSAGE_OVERHEAD_TOKENS = 4;
+
+/**
+ * 粗略 token 估算：CJK 按 1 字 ≈ 1 token，其余按 4 字符 ≈ 1 token。
+ * 刻意不用精确 tokenizer——本地没有模型侧的分词器，估算只要**稳定且单调**就够用：
+ * 它决定「裁多少历史」，不决定「花多少钱」。
+ */
+export function estimateTokens(text: string): number {
+  let cjk = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (
+      (code >= 0x3000 && code <= 0x9fff) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0xff00 && code <= 0xffef)
+    ) {
+      cjk += 1;
+    }
+  }
+  const other = text.length - cjk;
+  return cjk + Math.ceil(other / 4);
+}
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -68,6 +92,14 @@ function hashArgs(value: unknown): string {
     .digest("hex");
 }
 
+function tryParseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface AgentKernelOptions {
   store: AgentStore;
   bus: EventBus;
@@ -79,6 +111,10 @@ export interface AgentKernelOptions {
   systemPrompt: string;
   maxSteps: number;
   maxContextMessages: number;
+  /** 上下文 token 预算；缺省 12000。 */
+  contextTokenBudget?: number;
+  /** 单条工具结果送给模型时的字符上限；缺省 40000。库里存的原文不受影响。 */
+  maxToolResultChars?: number;
 }
 
 export class AgentKernel {
@@ -93,7 +129,10 @@ export class AgentKernel {
   private readonly systemPrompt: string;
   private readonly maxSteps: number;
   private readonly maxContextMessages: number;
+  private readonly contextTokenBudget: number;
+  private readonly maxToolResultChars: number;
   private readonly runs = new Map<string, RunState>();
+  private readonly lastUsage = new Map<string, UsageSnapshot>();
 
   constructor(options: AgentKernelOptions) {
     this.store = options.store;
@@ -118,6 +157,8 @@ export class AgentKernel {
     this.systemPrompt = options.systemPrompt;
     this.maxSteps = options.maxSteps;
     this.maxContextMessages = options.maxContextMessages;
+    this.contextTokenBudget = Math.max(1000, options.contextTokenBudget ?? 12_000);
+    this.maxToolResultChars = Math.max(100, options.maxToolResultChars ?? 40_000);
   }
 
   modelsInfo(): Array<{ name: string; demo: boolean }> {
@@ -370,6 +411,23 @@ export class AgentKernel {
         });
         this.emit(run.sessionId, run.id, "message.completed", { message: assistant });
 
+        // 用量回报：模型侧 usage 是**唯一权威**的 token 数；估算值只作补充。
+        // 读不到 usage 时不发事件（宁可没有，也不要给一个假数）。
+        if (response.usage) {
+          const snapshot = this.contextSnapshot(run.sessionId, run.contextLimit);
+          const merged: UsageSnapshot = {
+            inputTokens: response.usage.inputTokens,
+            outputTokens: response.usage.outputTokens,
+            totalTokens:
+              (response.usage.inputTokens ?? 0) + (response.usage.outputTokens ?? 0),
+            estimatedContextTokens: snapshot.estimatedContextTokens,
+            contextTokenBudget: snapshot.contextTokenBudget,
+            messagesInContext: snapshot.messagesInContext,
+          };
+          this.lastUsage.set(run.sessionId, merged);
+          this.emit(run.sessionId, run.id, "usage.updated", { usage: merged });
+        }
+
         if (toolCalls.length === 0) {
           run.status = "completed";
           this.setStatus(run.sessionId, "idle");
@@ -613,24 +671,127 @@ export class AgentKernel {
     });
   }
 
+  /**
+   * 装配发给模型的上下文。
+   *
+   * 两道闸：
+   * ① **条数上限**（contextLimit，硬顶，最多 160 条）——防「历史无限长」；
+   * ② **token 预算**（contextTokenBudget）——防「一条 200KB 的 tool 结果吃掉整窗」。
+   *
+   * 裁剪单位是**块**而不是单条消息：一个带 tool_calls 的 assistant 消息与紧随其后的
+   * tool 消息必须同进同出，否则 OpenAI 兼容端点会因「tool 消息找不到对应 tool_call」
+   * 直接报错；同理，最旧的保留块不能是「只剩 tool 消息」的孤儿块。
+   */
   private buildModelMessages(
     sessionId: string,
     contextLimit: number,
   ): ModelMessage[] {
-    let history = this.store.listMessages(sessionId, contextLimit);
+    const history = this.store.listMessages(sessionId, contextLimit);
     const firstRelevant = history.findIndex(
       (message) => message.role === "user" || message.role === "assistant",
     );
-    if (firstRelevant < 0) history = [];
-    else if (firstRelevant > 0) history = history.slice(firstRelevant);
+    const relevant =
+      firstRelevant < 0 ? [] : history.slice(firstRelevant);
+
+    const units: ChatMessage[][] = [];
+    for (let index = 0; index < relevant.length; index += 1) {
+      const message = relevant[index];
+      if (!message) continue;
+      if (message.role === "assistant" && message.toolCalls?.length) {
+        const unit = [message];
+        let cursor = index + 1;
+        while (cursor < relevant.length && relevant[cursor]?.role === "tool") {
+          unit.push(relevant[cursor] as ChatMessage);
+          cursor += 1;
+        }
+        units.push(unit);
+        index = cursor - 1;
+        continue;
+      }
+      units.push([message]);
+    }
+
+    const systemTokens =
+      estimateTokens(this.systemPrompt) + MESSAGE_OVERHEAD_TOKENS;
+    let budget = Math.max(0, this.contextTokenBudget - systemTokens);
+    const kept: ChatMessage[][] = [];
+    for (let index = units.length - 1; index >= 0; index -= 1) {
+      const unit = units[index];
+      if (!unit) continue;
+      const cost = unit.reduce(
+        (sum, message) => sum + this.estimateMessageTokens(message),
+        0,
+      );
+      if (kept.length > 0 && cost > budget) break;
+      kept.unshift(unit);
+      budget -= cost;
+    }
+    // 最旧的保留块不能是孤儿 tool 块：它的 assistant 已被裁掉，块首必须回退一块。
+    const oldest = kept[0];
+    if (oldest && oldest[0]?.role === "tool") {
+      const index = units.findIndex((unit) => unit === oldest);
+      if (index > 0) {
+        const previous = units[index - 1];
+        if (previous) kept.unshift(previous);
+      }
+    }
 
     const messages: ModelMessage[] = [
       { role: "system", content: this.systemPrompt },
     ];
-    for (const message of history) {
-      messages.push(this.toModelMessage(message));
+    for (const unit of kept) {
+      for (const message of unit) {
+        messages.push(this.toModelMessage(message));
+      }
     }
     return messages;
+  }
+
+  private estimateMessageTokens(message: ChatMessage): number {
+    let total = MESSAGE_OVERHEAD_TOKENS + estimateTokens(message.content ?? "");
+    for (const call of message.toolCalls ?? []) {
+      total += estimateTokens(call.name) + estimateTokens(call.arguments);
+    }
+    return total;
+  }
+
+  /**
+   * 上下文占用快照 —— 给 UI 显示与验收指标用。
+   * estimatedContextTokens 是**装配后**的估算值，不是模型侧真实占用；
+   * 真实占用只有模型返回的 usage.inputTokens 才算权威。
+   */
+  contextSnapshot(sessionId: string, contextLimit: number): UsageSnapshot {
+    const messages = this.buildModelMessages(sessionId, contextLimit);
+    const estimated = messages.reduce(
+      (sum, message) =>
+        sum +
+        MESSAGE_OVERHEAD_TOKENS +
+        estimateTokens(message.content ?? "") +
+        (message.tool_calls ?? []).reduce(
+          (inner, call) =>
+            inner + estimateTokens(call.function.name) + estimateTokens(call.function.arguments),
+          0,
+        ),
+      0,
+    );
+    const previous = this.lastUsage.get(sessionId);
+    return {
+      ...(previous?.inputTokens === undefined
+        ? {}
+        : { inputTokens: previous.inputTokens }),
+      ...(previous?.outputTokens === undefined
+        ? {}
+        : { outputTokens: previous.outputTokens }),
+      ...(previous?.inputTokens === undefined && previous?.outputTokens === undefined
+        ? {}
+        : {
+            totalTokens:
+              (previous.inputTokens ?? 0) + (previous.outputTokens ?? 0),
+          }),
+      estimatedContextTokens: estimated,
+      contextTokenBudget: this.contextTokenBudget,
+      messagesInContext: messages.length,
+    };
   }
 
   private toModelMessage(message: ChatMessage): ModelMessage {
@@ -652,11 +813,57 @@ export class AgentKernel {
     if (message.role === "tool") {
       return {
         role: "tool",
-        content: message.content,
+        content: this.truncateToolPayload(message.content),
         ...(message.toolCallId ? { tool_call_id: message.toolCallId } : {}),
       };
     }
     return { role: message.role, content: message.content };
+  }
+
+  /**
+   * 裁剪工具结果 —— **只裁给模型看的那一份，不动库里存的原文**。
+   *
+   * 裁剪点选「最长的那个字符串字段」而不是直接切 JSON：工具结果多半是
+   * `{ path, bytes, text }` 这种形状，直接切字符串会切出**非法 JSON**，
+   * 模型看到坏 JSON 反而更容易乱猜。裁完仍然是一个合法 JSON，并显式标注裁了多少。
+   */
+  private truncateToolPayload(content: string): string {
+    if (content.length <= this.maxToolResultChars) return content;
+
+    const parsed = tryParseJson(content);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>;
+      let longestKey = "";
+      let longestLength = 0;
+      for (const [key, value] of Object.entries(record)) {
+        if (typeof value === "string" && value.length > longestLength) {
+          longestKey = key;
+          longestLength = value.length;
+        }
+      }
+      if (longestKey) {
+        const kept = longestLength - this.maxToolResultChars;
+        const next: Record<string, unknown> = {
+          ...record,
+          [longestKey]: (
+            record[longestKey] as string
+          ).slice(0, this.maxToolResultChars),
+          __truncated: {
+            field: longestKey,
+            omittedChars: kept,
+            reason: "kernel context budget",
+          },
+        };
+        return JSON.stringify(next);
+      }
+    }
+
+    return (
+      content.slice(0, this.maxToolResultChars) +
+      "\n\n[truncated by kernel: " +
+      String(content.length - this.maxToolResultChars) +
+      " chars omitted]"
+    );
   }
 
   private fail(run: RunState, error: unknown): void {
