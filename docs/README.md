@@ -39,6 +39,8 @@
 | [product-scope.md](product-scope.md) | 产品边界与已移除功能清单（防"死 UI 回潮"） |
 | [ai-tools.md](ai-tools.md) | AI 工具（function-calling）接口与 **29 个 Schema**（以 `src/ai-tools.js` 的 `TOOLS` 数组为准） |
 | [prism/ROADMAP.md](prism/ROADMAP.md) | **Prism 转型收敛路线图**（活文档）：旧 29 工具逐条裁定「迁入内核 / 保留宿主 / 正式裁掉」+ 90 天 P0/P1 顺序与**可测判据**。**只管裁定与顺序，状态仍以 `demand-ledger.md` 为准** |
+| [prism/CONTRACT.md](prism/CONTRACT.md) | **并行协作契约 + HTTP/SSE 接口冻结 + 工具契约 v2 提案**（活文档）：按文件分工与认领规则、端点/事件/环境变量清单、行为变更登记 |
+| [prism/XINCHUANG-MATRIX.md](prism/XINCHUANG-MATRIX.md) | **信创实测矩阵**（活文档）：探针 `agent/scripts/xinchuang-probe.mjs` 的 10 项检测与**通过判据**、E1–E7 环境矩阵模板（数据待采集）、结果如何改变路线的预判表 |
 | [cloud-sync-incremental-contract.md](cloud-sync-incremental-contract.md) | 云同步增量契约 |
 | [oauth-login-design.md](oauth-login-design.md) | 第三方登录设计与回调契约 |
 | [module-graph.md](module-graph.md) | 模块依赖图（由脚本生成，勿手改） |

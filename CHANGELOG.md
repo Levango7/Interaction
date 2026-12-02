@@ -22,6 +22,21 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 - **⑤ 契约与文档**：`docs/prism/CONTRACT.md` §1 修订——初版写「`agent/` 一次只允许一条线写代码」**过严**（12 个 server 文件 + 29 个 web 文件完全可以按目录分工），改为**按文件分工 + 文件级认领**，并给出「内核线持 `agent/server/**` 与 `agent/web/src/lib/**`、UI 线持 `agent/web/src/components/**`」的落地建议；§2.4/§2.5 登记本次的新增端点、新增事件、三个新环境变量与三处**行为变更**；`agent/README.md` 同步「Context and usage」小节与端点/事件/环境变量表。
 - **边界**：本批**不含**新工具（仍 4 个）、**不含**压缩摘要（超预算丢旧轮次而非总结）、**不含**默认鉴权（`AGENT_AUTH_TOKEN` 未设时不校验——UI 侧无 token 输入流，贸然强制会打挂在途 UI，须单独一批）、`config.ts` 的 `version: "0.1.0"` 仍硬编码未与 `package.json` 联动。**不改版本号**（八版本落点不动，`build:check` 门禁面不变）；**未 push、未开 PR、未发版**（发布权在用户手里）。
 
+### 2026-12-02 · **信创实测矩阵：探针与验收判据就绪（数据待目标环境）**
+
+- **背景**：评估里那句「`node:sqlite` 在国产 CPU/OS 的官方支持矩阵 —— 未找到任何公开依据 → 只能实测」至今成立。本批**不产出功能、也不产出结论**，只把「测什么、怎么测、什么算过」定死（台账 `DL-O29`）。
+- **① 探针**（`agent/scripts/xinchuang-probe.mjs`，新文件）：**零依赖**（目标环境可能连不上 npm registry，探针本身不能依赖任何包）、**只读**（唯一写入是临时目录里建一个临时 SQLite 库，测完即删）、**10 项检测** —— ① `node:sqlite` 可用性 + 读写回读 + `journal_mode`（WAL）② Node 版本 / arch / modules ABI ③ 发行版（`/etc/os-release`）④ CPU 架构与型号 ⑤ 文件系统大小写敏感性与符号链接 ⑥ **运行环境危险开关**（`NODE_TLS_REJECT_UNAUTHORIZED` / `NODE_EXTRA_CA_CERTS` / `NODE_OPTIONS`）⑦ npm registry ⑧ HTTPS 信任链 ⑨ Chromium 系 ⑩ 内存 / 核数。人读 + 机读双输出（`--json` / `--no-network`）。
+- **② 验收纪律**：**测不到的项写 `unknown` 并给原因，绝不用默认值冒充通过** ——「测不了」与「测过了」在矩阵里必须是两回事。E1–E7 环境矩阵模板**全部待测**：没有目标环境就不填，**任何填写都是编造**。
+- **③ 本机基线行**【实测】：Windows 11 (10.0.26300) / x64 / Node **v26.8.2** / `node:sqlite` **可用且 `journal_mode=wal`** / 文件系统**大小写不敏感** / 符号链接 **EPERM**（Windows 未开开发者模式） / npm 镜像 `registry.npmmirror.com` / HTTPS **200** / **未找到 Chromium** / ⚠️ **TLS 校验被全局关闭**（`NODE_TLS_REJECT_UNAUTHORIZED=0`）。
+- **④ 读码挖出的、与信创环境无关也能确定的结论**（落档于 `docs/prism/XINCHUANG-MATRIX.md` §1）：
+  - **最大利好**：存储层用 **Node 内置 `node:sqlite`**（`agent/server/src/store.ts:4`）⇒ **无原生扩展、无需在目标 CPU 上编译 toolchain**，绕开国产化最常见的那个坑；依赖面也极小（server 仅 `zod`，web 仅 react/react-markdown）。
+  - **最大硬伤**：Electron/Chromium 在麒麟 / 统信上不可用 ⇒ **信创交付只能是 Web + 服务端**，桌面壳仅面向 Windows。而这**恰好是内核架构（A1 内核为真相源 / A2 宿主可替换）本来的样子** —— 内核化在信创场景下从「工程追求」变成「**必需前提**」，这也给 D1/D2/D3 的拍板添了一个不依赖主观意愿的技术论据。
+  - **三条直接撞合规条款**：默认无鉴权；**TLS 校验可被全局关掉**（本项目把模型 API Key 放在请求头送出去 ⇒ 关掉校验即等同明文，探针已把该项列为自动检测）；审计有 API 无界面；另缺国密与 RBAC。
+  - **行为差异**：路径大小写敏感（Windows/macOS 不敏感 vs 国产 Linux 敏感）—— 对 `path-safety` 的越界判定方向上更严，但属**产品要明说**的跨平台差异。
+- **⑤ 探针踩的两个真实坑（已修）**：Windows 上 `npm` 是 `.cmd`，Node 22+ 的安全修复禁止 `spawnSync` 直接执行 `.cmd`（否则 `EINVAL`）⇒ 改为优先读环境变量、win32 带 `shell`（参数静态，无注入面）；大小写敏感性探针在 Windows 上**测得「不敏感」是正确结果**，不是失败。
+- **未交付（缺外部条件，如实登记）**：E1–E7 实测数据 —— **需目标环境，本机无法自行获得**（谁能解：客户方 / 信创整机厂商 / 采购）；国产数据库（达梦 / 人大金仓 / 高斯）驱动 —— `AgentStore` 已是唯一数据出口，换驱动不动架构，约 1.5–2 人月；国密（SM2/SM3/SM4）接入；Electron 替代方案（大概率结论是不做）。
+- **边界**：本批**纯新增**（1 个脚本 + 1 份文档），**未改 `agent/server/**` 与 `agent/web/**` 任何一行**；不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
+
 ### 2026-11-27 · **主题警示色：四套 --danger 越过 4.5:1，并补齐背景与按压态闭环**
 
 - **缺口实证**：Chromium 实测 forest / mist / ocean / elegant 的 `--danger` 对 `--panel` 为 2.19 / 2.11 / 3.93 / 4.15，全部低于 WCAG 正文 4.5:1；警示色还广泛用作背景，单纯调令牌会让白字或深色前景继续失衡。
