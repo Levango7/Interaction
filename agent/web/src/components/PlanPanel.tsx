@@ -10,7 +10,7 @@ export function PlanPanel({ plan }: { plan: Plan | null }) {
     <section className="inspector-card">
       <header className="inspector-card-head">
         <div>
-          <span className="eyebrow">Plan</span>
+          <span className="eyebrow">计划</span>
           <h3>执行计划</h3>
         </div>
         {steps.length > 0 && (

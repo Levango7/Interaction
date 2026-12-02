@@ -7,6 +7,9 @@ interface ChatTimelineProps {
   messages: ChatMessage[];
   activity: string | null;
   running: boolean;
+  workspaceName: string | null;
+  projectName: string | null;
+  taskCount: number;
   onSuggestion: (prompt: string) => void;
 }
 
@@ -14,6 +17,9 @@ export function ChatTimeline({
   messages,
   activity,
   running,
+  workspaceName,
+  projectName,
+  taskCount,
   onSuggestion,
 }: ChatTimelineProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -32,7 +38,12 @@ export function ChatTimeline({
   if (messages.length === 0) {
     return (
       <div className="timeline" ref={scrollRef}>
-        <EmptyState onPick={onSuggestion} />
+        <EmptyState
+          workspaceName={workspaceName}
+          projectName={projectName}
+          taskCount={taskCount}
+          onPick={onSuggestion}
+        />
       </div>
     );
   }

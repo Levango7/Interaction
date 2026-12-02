@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type {
-  Health,
   ProjectWithWorkspaces,
   Session,
   Task,
@@ -8,7 +7,6 @@ import type {
 } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { relativeTime, statusLabel } from "../lib/format.js";
-import { BrandMark } from "./BrandMark.js";
 import { Icon, type IconName } from "./Icon.js";
 
 interface SidebarProps {
@@ -18,15 +16,15 @@ interface SidebarProps {
   projects: ProjectWithWorkspaces[];
   currentProject: ProjectWithWorkspaces | null;
   currentWorkspace: Workspace | null;
-  health: Health | null;
   tasks: Task[];
   open: boolean;
   view: AppView;
   notificationCount: number;
   onSelect: (id: string) => void;
   onNew: () => void;
+  onNewTask: () => void;
+  onSearch: () => void;
   onClose: () => void;
-  onCollapse: () => void;
   onSelectProject: (id: string) => void;
   onSelectWorkspace: (id: string) => void;
   onView: (view: AppView) => void;
@@ -34,6 +32,8 @@ interface SidebarProps {
 }
 
 const navigation: Array<{ view: AppView; label: string; icon: IconName }> = [
+  { view: "tasks", label: "任务", icon: "check" },
+  { view: "chat", label: "会话", icon: "layers" },
   { view: "scheduled", label: "定时任务", icon: "clock" },
   { view: "extensions", label: "插件 · 技能 · 连接器", icon: "sparkles" },
   { view: "library", label: "资料库", icon: "file" },
@@ -81,8 +81,9 @@ export function Sidebar({
   notificationCount,
   onSelect,
   onNew,
+  onNewTask,
+  onSearch,
   onClose,
-  onCollapse,
   onSelectProject,
   onSelectWorkspace,
   onView,
@@ -90,52 +91,65 @@ export function Sidebar({
 }: SidebarProps) {
   const [scope, setScope] = useState<EnvironmentScope>("local");
   const sessions = scope === "local" ? localSessions : cloudSessions;
-  const openTasks = tasks.filter((task) => task.status !== "done").slice(0, 3);
+  const recentTasks = [...tasks]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 5);
 
   return (
     <>
       <aside className={"sidebar" + (open ? " is-open" : "")}>
-        <div className="sidebar-head">
-          <div className="sidebar-brand">
-            <BrandMark size={38} />
-            <h1>Prism Agent</h1>
-          </div>
-          <div className="sidebar-head-actions">
-            <button
-              className="icon-button sidebar-collapse"
-              onClick={onCollapse}
-              aria-label="收起侧边栏"
-            >
-              <Icon name="chevron" className="flip-x" />
-            </button>
-            <button className="icon-button sidebar-close" onClick={onClose} aria-label="关闭会话栏">
-              <Icon name="x" />
-            </button>
-          </div>
-        </div>
-
-        <div className="env-tabs" role="tablist" aria-label="运行环境">
-          <button
-            role="tab"
-            aria-selected={scope === "local"}
-            className={scope === "local" ? "is-active" : ""}
-            onClick={() => setScope("local")}
-          >
-            本地
-            <span className="count">{localSessions.length}</span>
-          </button>
-          <button
-            role="tab"
-            aria-selected={scope === "cloud"}
-            className={scope === "cloud" ? "is-active" : ""}
-            onClick={() => setScope("cloud")}
-          >
-            云端
-            <span className="count">{cloudSessions.length}</span>
-          </button>
-        </div>
-
         <div className="sidebar-scroll">
+          <div className="sidebar-actions">
+            <button className="sidebar-search-field" onClick={onSearch}>
+              <Icon name="search" size={14} />
+              <span>搜索项目、任务、会话…</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <button className="sidebar-new-task" onClick={onNewTask}>
+              <span className="sidebar-new-task-icon">
+                <Icon name="plus" size={14} />
+              </span>
+              <span>新建任务</span>
+            </button>
+          </div>
+
+          <nav className="side-nav" aria-label="工作区导航">
+            {navigation.map((item) => (
+              <button
+                key={item.view}
+                className={"side-nav-item" + (view === item.view ? " is-active" : "")}
+                onClick={() => {
+                  onView(item.view);
+                  onClose();
+                }}
+              >
+                <Icon name={item.icon} size={15} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="env-tabs" role="tablist" aria-label="运行环境">
+            <button
+              role="tab"
+              aria-selected={scope === "local"}
+              className={scope === "local" ? "is-active" : ""}
+              onClick={() => setScope("local")}
+            >
+              本地
+              <span className="count">{localSessions.length}</span>
+            </button>
+            <button
+              role="tab"
+              aria-selected={scope === "cloud"}
+              className={scope === "cloud" ? "is-active" : ""}
+              onClick={() => setScope("cloud")}
+            >
+              云端
+              <span className="count">{cloudSessions.length}</span>
+            </button>
+          </div>
+
           <section className="side-block" aria-label="项目">
             <div className="side-block-head">
               <span>项目</span>
@@ -156,7 +170,7 @@ export function Sidebar({
                       }
                       onClick={() => onSelectProject(project.id)}
                     >
-                      <span className="dot" />
+                      <Icon name="folder" size={13} className="row-icon" />
                       <span className="name">{project.name}</span>
                       <span className="meta">{project.workspaces.length} 区</span>
                     </button>
@@ -189,7 +203,7 @@ export function Sidebar({
 
           <section className="side-block" aria-label="任务">
             <div className="side-block-head">
-              <span>任务</span>
+              <span>最近任务</span>
               {scope === "local" && (
                 <button className="side-block-link" onClick={() => onView("tasks")}>
                   全部
@@ -198,35 +212,23 @@ export function Sidebar({
             </div>
             {scope === "local" ? (
               <div className="side-block-list">
-                {openTasks.map((task) => (
+                {recentTasks.map((task) => (
                   <button key={task.id} className="side-row" onClick={() => onView("tasks")}>
                     <span className={"dot status-" + task.status} />
                     <span className="name">{task.title}</span>
-                    <span className="meta">{task.status === "doing" ? "进行中" : "待办"}</span>
+                    <span className="meta">{relativeTime(task.updatedAt)}</span>
                   </button>
                 ))}
-                {openTasks.length === 0 && <p className="side-empty">没有进行中的任务</p>}
+                {recentTasks.length === 0 && (
+                  <button className="side-empty action" onClick={onNewTask}>
+                    还没有任务 · 新建一个
+                  </button>
+                )}
               </div>
             ) : (
               <p className="side-empty">云端未连接 · 任务区尚未同步</p>
             )}
           </section>
-
-          <nav className="side-nav" aria-label="工作区导航">
-            {navigation.map((item) => (
-              <button
-                key={item.view}
-                className={"side-nav-item" + (view === item.view ? " is-active" : "")}
-                onClick={() => {
-                  onView(item.view);
-                  onClose();
-                }}
-              >
-                <Icon name={item.icon} size={15} />
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </nav>
 
           <div className="sidebar-section-title session-section-title">
             <span>会话</span>
@@ -267,6 +269,9 @@ export function Sidebar({
           >
             <span className="foot-avatar">P</span>
           </button>
+          <span className="foot-env">
+            {scope === "local" ? "本地内核" : "云端未连接"}
+          </span>
           <button
             className="foot-icon"
             onClick={() => onUtility("notifications")}
@@ -280,15 +285,15 @@ export function Sidebar({
           </button>
           <button
             className="foot-icon"
-            onClick={() => onUtility("settings")}
+            onClick={() => {
+              onView("settings");
+              onClose();
+            }}
             title="设置"
             aria-label="设置"
           >
             <Icon name="settings" size={16} />
           </button>
-          <span className="foot-env">
-            {scope === "local" ? "本地内核" : "云端未连接"}
-          </span>
         </div>
       </aside>
       {open && <button className="sidebar-scrim" onClick={onClose} aria-label="关闭会话栏" />}

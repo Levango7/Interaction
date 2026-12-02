@@ -5,4 +5,5 @@ export type AppView =
   | "scheduled"
   | "extensions"
   | "library"
+  | "settings"
   | "remote";

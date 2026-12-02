@@ -24,7 +24,7 @@ export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
           <Icon name="shield" size={16} />
         </span>
         <div>
-          <span className="eyebrow">Approval required</span>
+          <span className="eyebrow">需要审批</span>
           <h3>{labels[approval.toolName] ?? approval.toolName}</h3>
         </div>
       </header>

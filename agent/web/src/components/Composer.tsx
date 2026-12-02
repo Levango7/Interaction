@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SendOptions } from "../lib/api.js";
+import type { Workspace } from "../lib/types.js";
 import { Icon } from "./Icon.js";
 
 interface ModelOption {
@@ -12,6 +13,9 @@ interface ComposerProps {
   running: boolean;
   models: ModelOption[];
   defaultModel: string | null;
+  workspace: Workspace | null;
+  workspaces: Workspace[];
+  onSelectWorkspace: (id: string) => void;
   onSend: (content: string, options: SendOptions) => Promise<boolean>;
   onStop: () => void;
 }
@@ -36,6 +40,9 @@ export function Composer({
   running,
   models,
   defaultModel,
+  workspace,
+  workspaces,
+  onSelectWorkspace,
   onSend,
   onStop,
 }: ComposerProps) {
@@ -162,21 +169,37 @@ export function Composer({
   return (
     <div className="composer-shell">
       <div className="composer-meta">
-        <span>
-          {permissionMode === "read-only"
-            ? "只读模式 · 写操作会被内核拒绝"
-            : "写操作需审批 · 附件以文本内容随消息发送"}
+        <span className="composer-scope">
+          <span className="pulse-dot" /> 本地
         </span>
-        <span className="local-badge">
-          <span className="pulse-dot" /> local
-        </span>
+        <span>附件以文本内容随消息发送</span>
       </div>
       <div className={"composer" + (running ? " is-running" : "")}>
+        <div className="composer-context">
+          <label className="composer-workspace" title="工具在此工作区执行">
+            <Icon name="folder" size={13} />
+            <select
+              value={workspace?.id ?? ""}
+              onChange={(event) => onSelectWorkspace(event.target.value)}
+              aria-label="工作区"
+              disabled={workspaces.length === 0 || running}
+            >
+              {workspaces.length === 0 && <option value="">未配置工作区</option>}
+              {workspaces.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            <Icon name="chevron" size={12} />
+          </label>
+          <span className="composer-context-hint">工具在当前工作区内执行</span>
+        </div>
         <textarea
           ref={textareaRef}
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          placeholder="交给 Prism 一个目标，或直接问它当前工作区…"
+          placeholder="描述任务，或引用当前工作区文件…"
           rows={1}
           disabled={disabled}
           onKeyDown={(event) => {
@@ -215,21 +238,21 @@ export function Composer({
           <div className="composer-left-tools">
             <button
               type="button"
-              className="composer-tool"
+              className="composer-tool is-icon"
               onClick={() => fileInputRef.current?.click()}
               title="添加文本附件"
+              aria-label="添加文本附件"
             >
               <Icon name="paperclip" size={14} />
-              <span>附件</span>
             </button>
             <button
               type="button"
-              className="composer-tool"
+              className="composer-tool is-icon"
               onClick={() => void captureScreenshot()}
               title="截屏并下载 PNG"
+              aria-label="截屏并下载 PNG"
             >
               <Icon name="camera" size={14} />
-              <span>截图</span>
             </button>
             <label
               className={
@@ -246,10 +269,15 @@ export function Composer({
                 }
                 aria-label="审批策略"
               >
-                <option value="ask">写操作审批</option>
-                <option value="read-only">只读模式</option>
+                <option value="ask">需审批</option>
+                <option value="read-only">只读</option>
               </select>
             </label>
+            <span className="permission-note">
+              {permissionMode === "read-only"
+                ? "写操作将被拒绝"
+                : "写操作需审批"}
+            </span>
             <input
               ref={fileInputRef}
               type="file"

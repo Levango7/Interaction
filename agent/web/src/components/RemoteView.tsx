@@ -5,7 +5,7 @@ export function RemoteView() {
     <section className="content-view">
       <header className="view-head">
         <div>
-          <span className="eyebrow">Remote</span>
+          <span className="eyebrow">远程</span>
           <h1>远程连接</h1>
           <p>云端会话、远程内核与团队工作区还没有接入。</p>
         </div>

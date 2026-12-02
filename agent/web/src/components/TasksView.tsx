@@ -47,7 +47,7 @@ export function TasksView({
     <section className="content-view">
       <header className="view-head">
         <div>
-          <span className="eyebrow">{scheduled ? "Scheduled" : "Tasks"}</span>
+          <span className="eyebrow">{scheduled ? "计划任务" : "任务账本"}</span>
           <h1>{scheduled ? "定时任务" : "任务"}</h1>
           <p>
             {scheduled
@@ -129,7 +129,29 @@ export function TasksView({
         {visible.length === 0 && (
           <div className="view-empty">
             <Icon name={scheduled ? "clock" : "check"} size={22} />
-            <p>{scheduled ? "还没有定时任务。" : "还没有任务。先添加一个。"}</p>
+            <p>
+              {scheduled
+                ? "还没有定时任务。先添加一个。"
+                : "还没有任务。可以从下面的模板开始。"}
+            </p>
+            {!scheduled && (
+              <div className="task-templates">
+                {[
+                  "梳理当前工作区",
+                  "生成一份执行计划",
+                  "补一条端到端冒烟测试",
+                ].map((template) => (
+                  <button
+                    key={template}
+                    className="task-template"
+                    onClick={() => setTitle(template)}
+                  >
+                    <Icon name="plus" size={12} />
+                    {template}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

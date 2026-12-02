@@ -49,7 +49,7 @@ export function LibraryView({ workspace }: { workspace: Workspace | null }) {
     <section className="content-view">
       <header className="view-head">
         <div>
-          <span className="eyebrow">Library</span>
+          <span className="eyebrow">资料库</span>
           <h1>资料库</h1>
           <p>当前工作区的文件索引；只读浏览，读取动作仍由 Agent 工具执行。</p>
         </div>

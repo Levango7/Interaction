@@ -22,17 +22,47 @@ const suggestions = [
   },
 ];
 
-export function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
+interface EmptyStateProps {
+  workspaceName: string | null;
+  projectName: string | null;
+  taskCount: number;
+  onPick: (prompt: string) => void;
+}
+
+export function EmptyState({
+  workspaceName,
+  projectName,
+  taskCount,
+  onPick,
+}: EmptyStateProps) {
   return (
     <div className="empty-state">
       <div className="empty-mark">
         <BrandMark size={88} />
       </div>
-      <div className="eyebrow">Local-first agent kernel</div>
+      <div className="eyebrow">本地优先 · Agent 工作区</div>
       <h2>今天想让 Prism 推进什么？</h2>
       <p>
         它会先读工作区、给出计划，再调用工具。写文件和危险动作会停下来等你审批。
       </p>
+      <div className="empty-context">
+        <span>
+          <Icon name="folder" size={13} />
+          {workspaceName ?? "未配置工作区"}
+        </span>
+        <span>
+          <Icon name="layers" size={13} />
+          {projectName ?? "默认项目"}
+        </span>
+        <span>
+          <Icon name="check" size={13} />
+          {taskCount} 个任务
+        </span>
+        <span>
+          <Icon name="shield" size={13} />
+          写操作需审批
+        </span>
+      </div>
       <div className="suggestion-grid">
         {suggestions.map((item) => (
           <button

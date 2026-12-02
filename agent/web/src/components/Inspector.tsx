@@ -6,8 +6,10 @@ import type {
   Task,
   Workspace,
 } from "../lib/types.js";
+import type { AppView } from "../lib/ui-types.js";
 import { compactPath, statusLabel } from "../lib/format.js";
 import { ApprovalCard } from "./ApprovalCard.js";
+import { FunctionPanelContent } from "./FunctionPanel.js";
 import { Icon, type IconName } from "./Icon.js";
 import { PlanPanel } from "./PlanPanel.js";
 
@@ -21,9 +23,10 @@ interface InspectorProps {
   tasks: Task[];
   tools: Array<{ name: string; description: string; requiresApproval: boolean }>;
   activity: string | null;
+  mode: "workbench" | "functions";
+  onOpenView: (view: AppView) => void;
   open: boolean;
   onClose: () => void;
-  onCollapse: () => void;
   onDecision: (id: string, decision: "approve" | "reject") => void;
   onTaskStatus: (id: string, status: Task["status"]) => void;
 }
@@ -47,9 +50,10 @@ export function Inspector({
   tasks,
   tools,
   activity,
+  mode,
+  onOpenView,
   open,
   onClose,
-  onCollapse,
   onDecision,
   onTaskStatus,
 }: InspectorProps) {
@@ -58,31 +62,61 @@ export function Inspector({
   const doing = tasks.filter((task) => task.status === "doing").length;
   const webTool = tools.find((tool) => tool.name.includes("web"));
   const memoryTool = tools.find((tool) => tool.name.includes("remember"));
+  const runningSteps = (plan?.steps ?? [])
+    .filter((step) => step.status === "running")
+    .slice(0, 4);
+  const processes = [
+    ...(session?.status === "running"
+      ? [
+          {
+            id: "agent-loop",
+            title: "Agent 主循环",
+            detail: activity ?? "运行中",
+            live: true,
+          },
+        ]
+      : []),
+    ...(session?.status === "waiting_approval" || pending.length > 0
+      ? [
+          {
+            id: "approval",
+            title: "等待审批",
+            detail: pending.length + " 项待处理",
+            live: true,
+          },
+        ]
+      : []),
+    ...runningSteps.map((step) => ({
+      id: "step-" + step.id,
+      title: step.title,
+      detail: step.note ?? "计划步骤",
+      live: true,
+    })),
+    ...(doing > 0
+      ? [
+          {
+            id: "tasks",
+            title: "任务账本",
+            detail: doing + " 个进行中",
+            live: false,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <>
       <aside className={"inspector" + (open ? " is-open" : "")}>
-        <div className="inspector-head">
-          <div>
-            <span className="eyebrow">Workbench</span>
-            <h2>工作面板</h2>
-          </div>
-          <div className="inspector-head-actions">
-            <button className="icon-button inspector-collapse" onClick={onCollapse} aria-label="收起工作面板">
-              <Icon name="chevron" />
-            </button>
-            <button className="icon-button inspector-close" onClick={onClose} aria-label="关闭工作面板">
-              <Icon name="x" />
-            </button>
-          </div>
-        </div>
-
         <div className="inspector-scroll">
+        {mode === "functions" ? (
+          <FunctionPanelContent onOpenView={onOpenView} />
+        ) : (
+          <>
         {pending.length > 0 && (
           <section className="inspector-card approval-stack">
             <header className="inspector-card-head">
               <div>
-                <span className="eyebrow">Waiting</span>
+                <span className="eyebrow">待处理</span>
                 <h3>需要你确认</h3>
               </div>
               <span className="attention-dot" />
@@ -100,7 +134,7 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">Todo</span>
+              <span className="eyebrow">待办</span>
               <h3>Todo 列表</h3>
             </div>
             <span className="plan-count">{todos.length}</span>
@@ -127,18 +161,28 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">Progress</span>
-              <h3>后台进度</h3>
+              <span className="eyebrow">进程</span>
+              <h3>后台进程</h3>
             </div>
-            {activity && <span className="activity-orbit small" />}
+            <span className="plan-count">{processes.length}</span>
           </header>
-          <div className="progress-line">
-            <span className={activity ? "is-live" : ""}>
-              {activity ?? (session ? statusLabel(session.status) : "空闲")}
-            </span>
-          </div>
+          {processes.length === 0 ? (
+            <EmptyBlock icon="clock" text="当前没有后台进程。" />
+          ) : (
+            <div className="process-list">
+              {processes.map((process) => (
+                <div className="process-row" key={process.id}>
+                  <span className={process.live ? "process-dot is-live" : "process-dot"} />
+                  <span className="process-copy">
+                    <strong>{process.title}</strong>
+                    <span>{process.detail}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="progress-meta">
-            <span>{doing} 个进行中</span>
+            <span>{doing} 个进行中任务</span>
             <span>{plan?.steps.length ?? 0} 个计划步骤</span>
           </div>
         </section>
@@ -148,7 +192,7 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">Agents</span>
+              <span className="eyebrow">代理</span>
               <h3>子代理</h3>
             </div>
             <span className="plan-count">0</span>
@@ -159,7 +203,7 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">Artifacts</span>
+              <span className="eyebrow">产物</span>
               <h3>交付物</h3>
             </div>
             <span className="plan-count">0</span>
@@ -170,7 +214,7 @@ export function Inspector({
         <section className="inspector-card compact-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">Capabilities</span>
+              <span className="eyebrow">能力</span>
               <h3>检索 · 记忆 · Skill · MCP</h3>
             </div>
           </header>
@@ -201,7 +245,7 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">Context</span>
+              <span className="eyebrow">上下文</span>
               <h3>运行上下文</h3>
             </div>
           </header>
@@ -235,6 +279,8 @@ export function Inspector({
           <Icon name="shield" size={14} />
           <span>工具在本地内核执行；写操作默认需要审批。</span>
         </div>
+          </>
+        )}
         </div>
       </aside>
       {open && <button className="inspector-scrim" onClick={onClose} aria-label="关闭工作面板" />}

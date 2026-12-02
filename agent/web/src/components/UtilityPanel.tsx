@@ -18,7 +18,7 @@ interface UtilityPanelProps {
   approvals: Approval[];
   connection: "connecting" | "live" | "offline";
   onClose: () => void;
-  onOpen: (kind: UtilityPanelKind) => void;
+  onOpenSettings: () => void;
   onOpenInspector: () => void;
   onRefreshSession: () => void;
 }
@@ -30,7 +30,7 @@ export function UtilityPanel({
   approvals,
   connection,
   onClose,
-  onOpen,
+  onOpenSettings,
   onOpenInspector,
   onRefreshSession,
 }: UtilityPanelProps) {
@@ -151,7 +151,7 @@ export function UtilityPanel({
                 </dd>
               </div>
             </dl>
-            <button className="button utility-wide" onClick={() => onOpen("settings")}>
+            <button className="button utility-wide" onClick={onOpenSettings}>
               <Icon name="settings" size={15} />
               打开设置
             </button>

@@ -1,0 +1,311 @@
+import { useEffect, useState } from "react";
+import type { Health, Session } from "../lib/types.js";
+import type { AppView } from "../lib/ui-types.js";
+import { desktopApi } from "../lib/desktop.js";
+import { compactPath, statusLabel } from "../lib/format.js";
+import { Icon, type IconName } from "./Icon.js";
+
+interface SettingsViewProps {
+  health: Health | null;
+  session: Session | null;
+  connection: "connecting" | "live" | "offline";
+  onOpenView: (view: AppView) => void;
+  onOpenCommand: () => void;
+  onOpenUser: () => void;
+  onRefreshSession: () => void;
+}
+
+interface SettingsItem {
+  id: string;
+  name: string;
+  desc: string;
+  icon: IconName;
+  status: string;
+  action?: () => void;
+  ready?: boolean;
+}
+
+interface SettingsGroup {
+  id: string;
+  title: string;
+  hint: string;
+  items: SettingsItem[];
+}
+
+export function SettingsView({
+  health,
+  session,
+  connection,
+  onOpenView,
+  onOpenCommand,
+  onOpenUser,
+  onRefreshSession,
+}: SettingsViewProps) {
+  const [copied, setCopied] = useState(false);
+  const [desktopModel, setDesktopModel] = useState<{
+    base: string;
+    model: string;
+    hasKey: boolean;
+  } | null>(null);
+  const desktop = desktopApi();
+
+  useEffect(() => {
+    if (!desktop) return;
+    let cancelled = false;
+    void desktop.getModelConfig().then((config) => {
+      if (!cancelled) setDesktopModel(config);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [desktop]);
+
+  const copyDiagnostics = async () => {
+    const payload = {
+      kernel: health,
+      session: session
+        ? { id: session.id, status: session.status, model: session.model }
+        : null,
+      connection,
+      at: new Date().toISOString(),
+    };
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const groups: SettingsGroup[] = [
+    {
+      id: "general",
+      title: "通用",
+      hint: "用户、外观与工作模式",
+      items: [
+        {
+          id: "user",
+          name: "用户",
+          desc: "本地用户 · 账号系统未启用",
+          icon: "user",
+          status: "本地",
+          action: onOpenUser,
+        },
+        {
+          id: "appearance",
+          name: "外观",
+          desc: "深色界面 · 跟随窗口尺寸",
+          icon: "edit",
+          status: "深色",
+        },
+        {
+          id: "theme",
+          name: "主题",
+          desc: "Prism 琥珀主题",
+          icon: "sparkles",
+          status: "默认",
+        },
+        {
+          id: "mode",
+          name: "模式",
+          desc: "工作模式；编程/设计模式未接入",
+          icon: "layers",
+          status: "工作",
+        },
+      ],
+    },
+    {
+      id: "features",
+      title: "功能",
+      hint: "浏览器、控制与任务入口",
+      items: [
+        { id: "browser", name: "浏览器", desc: "内置网页浏览与页面操作", icon: "globe", status: "未接入" },
+        { id: "device", name: "设备控制", desc: "本机设备与系统级操作", icon: "gauge", status: "未接入" },
+        {
+          id: "remote",
+          name: "远程控制",
+          desc: "查看远程内核与云端连接状态",
+          icon: "globe",
+          status: "未配置",
+          action: () => onOpenView("remote"),
+        },
+        {
+          id: "schedules",
+          name: "定时任务",
+          desc: "登记计划任务；尚未自动执行",
+          icon: "clock",
+          status: "可登记",
+          action: () => onOpenView("scheduled"),
+        },
+        {
+          id: "command",
+          name: "指令行",
+          desc: "搜索页面动作或把输入转发当前会话",
+          icon: "terminal",
+          status: "可用",
+          ready: true,
+          action: onOpenCommand,
+        },
+      ],
+    },
+    {
+      id: "agent",
+      title: "Agent",
+      hint: "模型、工具、记忆与扩展",
+      items: [
+        { id: "subagent", name: "Subagent", desc: "多代理编排与并行执行", icon: "layers", status: "未接入" },
+        { id: "worktree", name: "Worktree", desc: "隔离工作树与并行修改", icon: "file", status: "未接入" },
+        { id: "memory", name: "记忆", desc: "跨会话长期记忆", icon: "search", status: "未接入" },
+        {
+          id: "tools",
+          name: "工具",
+          desc: "内核真实注册的工具",
+          icon: "terminal",
+          status: "内置",
+          action: () => onOpenView("extensions"),
+        },
+        {
+          id: "plugins",
+          name: "插件",
+          desc: "插件注册与加载",
+          icon: "sparkles",
+          status: "未接入",
+          action: () => onOpenView("extensions"),
+        },
+        {
+          id: "skills",
+          name: "技能",
+          desc: "技能包与提示词扩展",
+          icon: "zap",
+          status: "未接入",
+          action: () => onOpenView("extensions"),
+        },
+        {
+          id: "mcp",
+          name: "MCP",
+          desc: "Model Context Protocol 连接器",
+          icon: "grid",
+          status: "未配置",
+          action: () => onOpenView("extensions"),
+        },
+        { id: "hooks", name: "钩子", desc: "生命周期事件与拦截器", icon: "alert", status: "未接入" },
+        { id: "vector", name: "向量搜索", desc: "语义检索与索引", icon: "search", status: "未接入" },
+        {
+          id: "model",
+          name: "大模型",
+          desc: desktop
+            ? "桌面端可配置模型与密钥"
+            : "浏览器态只读；由内核启动配置决定",
+          icon: "zap",
+          status: desktopModel?.model || health?.model.name || "未配置",
+          ready: Boolean(desktop),
+          action: desktop ? () => void desktop.openModelSetup() : undefined,
+        },
+      ],
+    },
+    {
+      id: "data",
+      title: "数据",
+      hint: "同步、用量、存储与版本",
+      items: [
+        { id: "sync", name: "云端同步", desc: "跨设备同步会话与设置", icon: "globe", status: "未接入" },
+        { id: "usage", name: "用量统计", desc: "Token、调用次数与成本", icon: "gauge", status: "未接入" },
+        { id: "archive", name: "归档存储", desc: "历史会话与交付物归档", icon: "copy", status: "未接入" },
+        {
+          id: "local",
+          name: "本地数据",
+          desc: compactPath(health?.workspace ?? "工作区", 32),
+          icon: "folder",
+          status: "工作区",
+          action: () => onOpenView("library"),
+        },
+        {
+          id: "version",
+          name: "版本更新",
+          desc: "内核与界面版本",
+          icon: "refresh",
+          status: health ? "v" + health.version : "未连接",
+        },
+      ],
+    },
+  ];
+
+  return (
+    <section className="content-view">
+      <header className="view-head settings-page-head">
+        <div>
+          <span className="eyebrow">偏好</span>
+          <h1>设置</h1>
+          <p>设置按通用、功能、Agent 与数据分组；不可用的能力明确标注。</p>
+        </div>
+        <div className="settings-head-actions">
+          <button className="button" onClick={onRefreshSession}>
+            <Icon name="refresh" size={15} />
+            刷新会话
+          </button>
+          <button className="button" onClick={() => void copyDiagnostics()}>
+            <Icon name="copy" size={15} />
+            {copied ? "已复制" : "复制诊断"}
+          </button>
+        </div>
+      </header>
+
+      <div className="settings-groups">
+        {groups.map((group) => (
+          <section className="settings-group" key={group.id}>
+            <header className="settings-group-head">
+              <div>
+                <h2>{group.title}</h2>
+                <p>{group.hint}</p>
+              </div>
+              <span className="settings-group-count">{group.items.length}</span>
+            </header>
+            <div className="settings-items">
+              {group.items.map((item) => {
+                const className =
+                  "settings-item" +
+                  (item.action ? " is-action" : "") +
+                  (item.status === "未接入" || item.status === "未配置"
+                    ? " is-unavailable"
+                    : "");
+                const content = (
+                  <>
+                    <span className="settings-item-icon">
+                      <Icon name={item.icon} size={16} />
+                    </span>
+                    <span className="settings-item-copy">
+                      <strong>{item.name}</strong>
+                      <span>{item.desc}</span>
+                    </span>
+                    <em className={item.ready ? "is-ready" : ""}>{item.status}</em>
+                    {item.action && <Icon name="chevron" size={13} />}
+                  </>
+                );
+                return item.action ? (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={className}
+                    onClick={item.action}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div key={item.id} className={className} aria-disabled="true">
+                    {content}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <p className="utility-note">
+        本地内核版本 {health?.version ?? "—"}；会话状态{" "}
+        {session ? statusLabel(session.status) : "—"}。远程部署需要 TLS 反向代理与访问令牌。
+      </p>
+    </section>
+  );
+}

@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.js";
 import "./styles.css";
+import "./agent-ui.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");

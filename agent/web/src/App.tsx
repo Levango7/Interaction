@@ -3,12 +3,13 @@ import { Composer } from "./components/Composer.js";
 import { ChatTimeline } from "./components/ChatTimeline.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { ExtensionsView } from "./components/ExtensionsView.js";
-import { FunctionPanel } from "./components/FunctionPanel.js";
 import { Icon } from "./components/Icon.js";
 import { Inspector } from "./components/Inspector.js";
 import { LibraryView } from "./components/LibraryView.js";
 import { ProjectsView } from "./components/ProjectsView.js";
 import { RemoteView } from "./components/RemoteView.js";
+import { SearchPalette } from "./components/SearchPalette.js";
+import { SettingsView } from "./components/SettingsView.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { TasksView } from "./components/TasksView.js";
 import { Topbar } from "./components/Topbar.js";
@@ -16,20 +17,12 @@ import { UtilityPanel, type UtilityPanelKind } from "./components/UtilityPanel.j
 import type { AppView } from "./lib/ui-types.js";
 import { useAgent } from "./lib/useAgent.js";
 
-const viewLabels: Record<Exclude<AppView, "chat">, string> = {
-  projects: "项目与工作区",
-  tasks: "任务",
-  scheduled: "定时任务",
-  extensions: "插件 · 技能 · 连接器",
-  library: "资料库",
-  remote: "远程连接",
-};
-
 export default function App() {
   const agent = useAgent();
   const [utility, setUtility] = useState<UtilityPanelKind | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [functionsOpen, setFunctionsOpen] = useState(false);
+  const [rightMode, setRightMode] = useState<"workbench" | "functions">("workbench");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [view, setView] = useState<AppView>("chat");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -41,7 +34,11 @@ export default function App() {
         agent.setInspectorOpen(false);
         setUtility(null);
         setCommandOpen(false);
-        setFunctionsOpen(false);
+        setSearchOpen(false);
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
         event.preventDefault();
@@ -68,7 +65,7 @@ export default function App() {
     (agent.connection === "offline" ? 1 : 0);
 
   const toggleLeft = () => {
-    if (window.innerWidth <= 900) agent.setSessionsOpen(true);
+    if (window.innerWidth <= 900) agent.setSessionsOpen(!agent.sessionsOpen);
     else setLeftCollapsed((value) => !value);
   };
   const toggleRight = () => {
@@ -78,6 +75,25 @@ export default function App() {
       setRightCollapsed((value) => !value);
     }
   };
+  const showWorkPanel = () => {
+    setRightMode("workbench");
+    if (window.innerWidth <= 1240) agent.setInspectorOpen(true);
+    else setRightCollapsed(false);
+    window.requestAnimationFrame(() =>
+      document
+        .querySelector(".inspector-scroll")
+        ?.scrollTo({ top: 0, behavior: "smooth" }),
+    );
+  };
+  const showFunctions = () => {
+    setRightMode("functions");
+    if (window.innerWidth <= 1240) agent.setInspectorOpen(true);
+    else setRightCollapsed(false);
+  };
+  const leftOpen =
+    window.innerWidth <= 900 ? agent.sessionsOpen : !leftCollapsed;
+  const rightOpen =
+    window.innerWidth <= 1240 ? agent.inspectorOpen : !rightCollapsed;
 
   return (
     <div
@@ -87,6 +103,36 @@ export default function App() {
         (rightCollapsed ? " right-collapsed" : "")
       }
     >
+      <Topbar
+        session={agent.activeSession}
+        leftOpen={leftOpen}
+        rightOpen={rightOpen}
+        rightMode={rightMode}
+        onToggleLeft={toggleLeft}
+        onToggleRight={() => {
+          setCommandOpen(false);
+            setSearchOpen(false);
+          toggleRight();
+        }}
+        onSearch={() => {
+          setCommandOpen(false);
+            setUtility(null);
+          setSearchOpen(true);
+        }}
+        onCommand={() => {
+          setUtility(null);
+            setSearchOpen(false);
+          setCommandOpen(true);
+        }}
+        onWorkPanel={showWorkPanel}
+        onFunction={() => {
+          setUtility(null);
+          setCommandOpen(false);
+          setSearchOpen(false);
+          showFunctions();
+        }}
+        onRename={agent.rename}
+      />
       <Sidebar
         localSessions={agent.localSessions}
         cloudSessions={agent.cloudSessions}
@@ -94,7 +140,6 @@ export default function App() {
         projects={agent.projects}
         currentProject={agent.currentProject}
         currentWorkspace={agent.currentWorkspace}
-        health={agent.health}
         tasks={agent.tasks}
         open={agent.sessionsOpen}
         view={view}
@@ -104,8 +149,20 @@ export default function App() {
           setView("chat");
           void agent.createNewSession();
         }}
+        onNewTask={() => {
+          setView("tasks");
+          window.requestAnimationFrame(() =>
+            document
+              .querySelector<HTMLInputElement>(".task-composer input")
+              ?.focus(),
+          );
+        }}
+        onSearch={() => {
+          setCommandOpen(false);
+          setUtility(null);
+          setSearchOpen(true);
+        }}
         onClose={() => agent.setSessionsOpen(false)}
-        onCollapse={() => setLeftCollapsed(true)}
         onSelectProject={(id) => void agent.selectProject(id)}
         onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
         onView={setView}
@@ -113,34 +170,6 @@ export default function App() {
       />
 
       <main className="main">
-        <Topbar
-          session={agent.activeSession}
-          pageTitle={view === "chat" ? null : viewLabels[view]}
-          health={agent.health}
-          connection={agent.connection}
-          activity={agent.activity}
-          running={Boolean(agent.runId)}
-          leftCollapsed={leftCollapsed}
-          rightCollapsed={rightCollapsed}
-          onToggleLeft={toggleLeft}
-          onToggleRight={() => {
-            setCommandOpen(false);
-            setFunctionsOpen(false);
-            toggleRight();
-          }}
-          onCommand={() => {
-            setUtility(null);
-            setFunctionsOpen(false);
-            setCommandOpen(true);
-          }}
-          onFunction={() => {
-            setUtility(null);
-            setCommandOpen(false);
-            setFunctionsOpen(true);
-          }}
-          onRename={agent.rename}
-        />
-
         {agent.health?.model.demo && (
           <div className="demo-banner">
             <Icon name="sparkles" size={14} />
@@ -166,6 +195,9 @@ export default function App() {
               messages={agent.messages}
               activity={agent.activity}
               running={Boolean(agent.runId)}
+              workspaceName={agent.currentWorkspace?.name ?? null}
+              projectName={agent.currentProject?.name ?? null}
+              taskCount={agent.tasks.length}
               onSuggestion={(prompt) => void agent.send(prompt)}
             />
             <Composer
@@ -173,6 +205,9 @@ export default function App() {
               running={Boolean(agent.runId)}
               models={agent.health?.models ?? []}
               defaultModel={agent.health?.defaultModel ?? null}
+              workspace={agent.currentWorkspace}
+              workspaces={agent.currentProject?.workspaces ?? []}
+              onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
               onSend={agent.send}
               onStop={() => void agent.stop()}
             />
@@ -201,6 +236,21 @@ export default function App() {
           <ExtensionsView tools={agent.tools} />
         ) : view === "library" ? (
           <LibraryView workspace={agent.currentWorkspace} />
+        ) : view === "settings" ? (
+          <SettingsView
+            health={agent.health}
+            session={agent.activeSession}
+            connection={agent.connection}
+            onOpenView={setView}
+            onOpenCommand={() => {
+              setUtility(null);
+              setCommandOpen(true);
+            }}
+            onOpenUser={() => setUtility("user")}
+            onRefreshSession={() => {
+              if (agent.activeId) void agent.selectSession(agent.activeId);
+            }}
+          />
         ) : (
           <RemoteView />
         )}
@@ -216,9 +266,10 @@ export default function App() {
         tasks={agent.tasks}
         tools={agent.tools}
         activity={agent.activity}
+        mode={rightMode}
+        onOpenView={setView}
         open={agent.inspectorOpen}
         onClose={() => agent.setInspectorOpen(false)}
-        onCollapse={() => setRightCollapsed(true)}
         onDecision={(id, decision) => void agent.approve(id, decision)}
         onTaskStatus={(id, status) => void agent.setTaskStatus(id, status)}
       />
@@ -230,11 +281,28 @@ export default function App() {
         approvals={agent.detail?.approvals ?? []}
         connection={agent.connection}
         onClose={() => setUtility(null)}
-        onOpen={setUtility}
+        onOpenSettings={() => {
+          setUtility(null);
+          setView("settings");
+        }}
         onOpenInspector={() => agent.setInspectorOpen(true)}
         onRefreshSession={() => {
           if (agent.activeId) void agent.selectSession(agent.activeId);
         }}
+      />
+
+      <SearchPalette
+        open={searchOpen}
+        projects={agent.projects}
+        sessions={agent.allSessions}
+        tasks={agent.tasks}
+        onClose={() => setSearchOpen(false)}
+        onProject={(id) => void agent.selectProject(id)}
+        onSession={(id) => {
+          setView("chat");
+          void agent.selectSession(id);
+        }}
+        onTask={() => setView("tasks")}
       />
 
       <CommandPalette
@@ -253,12 +321,6 @@ export default function App() {
         }}
         onView={setView}
         onUtility={setUtility}
-      />
-
-      <FunctionPanel
-        open={functionsOpen}
-        onClose={() => setFunctionsOpen(false)}
-        onOpenView={setView}
       />
     </div>
   );

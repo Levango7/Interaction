@@ -76,7 +76,7 @@ export function ProjectsView({
     <section className="content-view">
       <header className="view-head">
         <div>
-          <span className="eyebrow">Projects</span>
+          <span className="eyebrow">项目</span>
           <h1>项目与工作区</h1>
           <p>项目是内容边界；一个项目可以有多个工作区，其中一个是默认工作区。</p>
         </div>

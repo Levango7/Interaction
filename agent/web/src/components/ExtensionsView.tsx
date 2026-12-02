@@ -9,7 +9,7 @@ export function ExtensionsView({ tools }: ExtensionsViewProps) {
     <section className="content-view">
       <header className="view-head">
         <div>
-          <span className="eyebrow">Extensions</span>
+          <span className="eyebrow">扩展</span>
           <h1>插件 · 技能 · 连接器</h1>
           <p>
             内核目前只注册了内置工具；插件、技能包、MCP 与外部连接器尚未接入，

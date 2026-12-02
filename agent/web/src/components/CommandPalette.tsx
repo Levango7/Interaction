@@ -164,7 +164,7 @@ export function CommandPalette({
         className="command-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="命令行"
+        aria-label="指令行"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="command-input-row">
@@ -190,10 +190,10 @@ export function CommandPalette({
                 run(items[active] ?? items[0]);
               }
             }}
-            placeholder="输入命令，或搜索页面与动作…"
+            placeholder="输入指令，或搜索页面与动作…"
             aria-label="指令"
           />
-          <button className="icon-button" onClick={onClose} aria-label="关闭命令行">
+          <button className="icon-button" onClick={onClose} aria-label="关闭指令行">
             <Icon name="x" size={15} />
           </button>
         </div>
@@ -220,7 +220,7 @@ export function CommandPalette({
         </div>
         <div className="command-foot">
           <span>Enter 执行 · ↑↓ 选择 · Esc 关闭</span>
-          <span>命令行只转发给当前会话，不直接执行工具</span>
+          <span>指令行只转发给当前会话，不直接执行工具</span>
         </div>
       </section>
     </div>

@@ -72,8 +72,10 @@ export function MessageView({ message }: { message: ChatMessage }) {
   return (
     <article className="message assistant-message">
       <div className="message-avatar assistant-avatar">P</div>
-      <div className="assistant-body">
-        <Markdown content={message.content} />
+      <div className="assistant-bubble">
+        <div className="assistant-body">
+          <Markdown content={message.content} />
+        </div>
       </div>
     </article>
   );
