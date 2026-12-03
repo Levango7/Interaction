@@ -100,6 +100,35 @@ describe("设置独立页面", () => {
     expect(memory.className).toContain("is-unavailable");
   });
 
+  it("没有动作的设置项明确标为只读，不再像可点的按钮", () => {
+    renderSettings();
+    /* 这四项曾经 status 正常、外观与可点项一样，但点击没有任何反应。
+       现在：div（不是按钮）+ is-readonly + 状态胶囊带「只读」+ title 解释。 */
+    for (const name of ["外观", "主题", "模式", "版本更新"]) {
+      const item = findItem(name);
+      expect(item.tagName).toBe("DIV");
+      expect(item.className).toContain("is-readonly");
+      expect(item.className).not.toContain("is-action");
+      expect(item.getAttribute("aria-disabled")).toBe("true");
+      expect(item.getAttribute("title")).toContain("只读");
+      expect(item.textContent).toContain("只读");
+      /* 只有左侧图标，没有可点入口的箭头（第二个 svg） */
+      expect(item.querySelectorAll("svg")).toHaveLength(1);
+    }
+    /* 浏览器态的大模型只读（没有桌面宿主可打开模型配置） */
+    expect(findItem("大模型").textContent).toContain("只读");
+  });
+
+  it("有去向但未配置的项仍可点，不因未配置而置灰", () => {
+    renderSettings();
+    for (const name of ["远程控制", "MCP"]) {
+      const item = findItem(name);
+      expect(item.tagName).toBe("BUTTON");
+      expect(item.className).toContain("is-action");
+      expect(item.className).not.toContain("is-unavailable");
+    }
+  });
+
   it("版本取自内核健康检查，页脚同时报出会话状态", () => {
     renderSettings();
     expect(findItem("版本更新").textContent).toContain("v0.1.0");

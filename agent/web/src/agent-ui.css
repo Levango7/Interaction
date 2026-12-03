@@ -164,6 +164,17 @@
   opacity: 0.72;
 }
 
+/* 无 action 的项 = 只读展示：不给手型光标，视觉上退一档，
+   和真入口（is-action）明确区分；未接入的仍更弱一层。 */
+.settings-item.is-readonly {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.settings-item.is-readonly.is-unavailable {
+  opacity: 0.72;
+}
+
 .settings-item-icon {
   width: 30px;
   height: 30px;

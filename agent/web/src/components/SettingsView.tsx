@@ -263,12 +263,16 @@ export function SettingsView({
             </header>
             <div className="settings-items">
               {group.items.map((item) => {
+                /* 有 action 才是真入口；没有 action 的一律是只读展示。
+                   仅「无 action」的项才套 is-unavailable（未接入/未配置）——
+                   否则像「远程控制 / MCP」这种有去向但未配置的项会被误置灰，
+                   看起来不能点，和实际行为相反。 */
+                const unavailable = item.status === "未接入" || item.status === "未配置";
+                const readonlyStatus = !item.action && !unavailable;
                 const className =
                   "settings-item" +
-                  (item.action ? " is-action" : "") +
-                  (item.status === "未接入" || item.status === "未配置"
-                    ? " is-unavailable"
-                    : "");
+                  (item.action ? " is-action" : " is-readonly") +
+                  (unavailable && !item.action ? " is-unavailable" : "");
                 const content = (
                   <>
                     <span className="settings-item-icon">
@@ -278,7 +282,10 @@ export function SettingsView({
                       <strong>{item.name}</strong>
                       <span>{item.desc}</span>
                     </span>
-                    <em className={item.ready ? "is-ready" : ""}>{item.status}</em>
+                    <em className={item.ready ? "is-ready" : ""}>
+                      {item.status}
+                      {readonlyStatus ? " · 只读" : ""}
+                    </em>
                     {item.action && <Icon name="chevron" size={13} />}
                   </>
                 );
@@ -292,7 +299,16 @@ export function SettingsView({
                     {content}
                   </button>
                 ) : (
-                  <div key={item.id} className={className} aria-disabled="true">
+                  <div
+                    key={item.id}
+                    className={className}
+                    aria-disabled="true"
+                    title={
+                      unavailable
+                        ? "该能力尚未接入，暂不可用"
+                        : "只读展示：该设置暂不可更改"
+                    }
+                  >
                     {content}
                   </div>
                 );
