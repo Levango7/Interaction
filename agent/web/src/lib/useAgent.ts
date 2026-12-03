@@ -7,6 +7,7 @@ import {
   createWorkspace,
   deleteTask,
   getHealth,
+  getContextUsage,
   getProjects,
   getSession,
   getTasks,
@@ -32,6 +33,7 @@ import type {
   Session,
   SessionDetail,
   Task,
+  UsageSnapshot,
   Workspace,
 } from "./types.js";
 
@@ -535,8 +537,21 @@ export function useAgent() {
     [activeId, runId],
   );
 
-  const rename = useCallback(
-    async (title: string): Promise<boolean> => {
+  /** 读取上下文占用快照（设置页/Composer 的上下文面板用）。 */
+  const loadContextUsage = useCallback(
+    async (limit: number): Promise<UsageSnapshot | null> => {
+      if (!activeId) return null;
+      try {
+        const result = await getContextUsage(activeId, limit);
+        return result.context;
+      } catch {
+        return null;
+      }
+    },
+    [activeId],
+  );
+
+  const rename = useCallback(    async (title: string): Promise<boolean> => {
       if (!activeId) return false;
       const trimmed = title.trim();
       if (!trimmed) return false;
@@ -655,6 +670,7 @@ export function useAgent() {
     activity,
     error,
     booting,
+    loadContextUsage,
     sessionsOpen,
     inspectorOpen,
     setSessionsOpen,

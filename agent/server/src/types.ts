@@ -169,6 +169,13 @@ export interface ModelResponse {
 }
 
 /** 一次模型往返之后的用量与上下文占用，供 UI 与验收指标使用。 */
+export interface UsageBreakdown {
+  systemTokens: number;
+  messageTokens: number;
+  toolResultTokens: number;
+  toolDefinitionTokens: number;
+}
+
 export interface UsageSnapshot {
   inputTokens?: number;
   outputTokens?: number;
@@ -176,6 +183,7 @@ export interface UsageSnapshot {
   estimatedContextTokens: number;
   contextTokenBudget: number;
   messagesInContext: number;
+  breakdown: UsageBreakdown;
 }
 
 export interface ModelClient {

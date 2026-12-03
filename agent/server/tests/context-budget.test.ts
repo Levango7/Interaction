@@ -111,6 +111,18 @@ describe("上下文预算与用量", () => {
     );
     // 且不能是一条都没有（至少保住最近一轮）
     assert.ok(snapshot.messagesInContext >= 1);
+    /* 分类明细必须与总量闭合：system + 消息 + 工具结果 = estimated。
+       工具定义是另计项（不进裁剪预算），只要求被统计到。 */
+    assert.equal(
+      snapshot.breakdown.systemTokens +
+        snapshot.breakdown.messageTokens +
+        snapshot.breakdown.toolResultTokens,
+      snapshot.estimatedContextTokens,
+      "分类明细之和必须等于估算总量",
+    );
+    assert.ok(snapshot.breakdown.systemTokens > 0, "系统提示必须被统计");
+    assert.ok(snapshot.breakdown.toolDefinitionTokens > 0, "工具定义必须被统计");
+    assert.ok(snapshot.breakdown.toolResultTokens > 0, "工具结果必须被统计");
   });
 
   it("工具结果裁剪后仍是合法 JSON，并显式标注裁了多少", async () => {

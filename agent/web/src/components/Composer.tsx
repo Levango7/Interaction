@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SendOptions } from "../lib/api.js";
-import type { Workspace } from "../lib/types.js";
+import type { UsageSnapshot, Workspace } from "../lib/types.js";
 import { Icon } from "./Icon.js";
 
 interface ModelOption {
@@ -18,6 +18,9 @@ interface ComposerProps {
   onSelectWorkspace: (id: string) => void;
   onSend: (content: string, options: SendOptions) => Promise<boolean>;
   onStop: () => void;
+  permissionMode: "ask" | "read-only";
+  onPermissionModeChange: (mode: "ask" | "read-only") => void;
+  onLoadContext: (limit: number) => Promise<UsageSnapshot | null>;
 }
 
 interface Attachment {
@@ -35,6 +38,10 @@ const EFFORT_OPTIONS = [
   { value: "high", label: "高" },
 ] as const;
 
+function formatTokens(tokens: number): string {
+  return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
+}
+
 export function Composer({
   disabled,
   running,
@@ -45,17 +52,59 @@ export function Composer({
   onSelectWorkspace,
   onSend,
   onStop,
+  permissionMode,
+  onPermissionModeChange,
+  onLoadContext,
 }: ComposerProps) {
   const [value, setValue] = useState("");
   const [sending, setSending] = useState(false);
   const [model, setModel] = useState(defaultModel ?? models[0]?.name ?? "");
   const [effort, setEffort] = useState<"low" | "medium" | "high">("medium");
   const [contextLimit, setContextLimit] = useState<number>(80);
-  const [permissionMode, setPermissionMode] = useState<"ask" | "read-only">("ask");
+  const [contextOpen, setContextOpen] = useState(false);
+  const [contextStats, setContextStats] = useState<UsageSnapshot | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const contextRef = useRef<HTMLDivElement | null>(null);
+
+  const refreshContext = useCallback(
+    async (limit: number) => {
+      setContextLoading(true);
+      try {
+        setContextStats(await onLoadContext(limit));
+      } finally {
+        setContextLoading(false);
+      }
+    },
+    [onLoadContext],
+  );
+
+  /* 挂载与切换装配条数时刷新一次，输入区直接显示估算值（不再只写「80 条」）。 */
+  useEffect(() => {
+    void refreshContext(contextLimit);
+  }, [contextLimit, refreshContext]);
+
+  /* 面板打开时只挂关闭手势，数据由上面的 effect 负责，避免重复请求。 */
+  useEffect(() => {
+    if (!contextOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (contextRef.current && !contextRef.current.contains(event.target as Node)) {
+        setContextOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setContextOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [contextOpen]);
 
   useEffect(() => {
     if (!model && (defaultModel || models[0])) {
@@ -168,12 +217,6 @@ export function Composer({
 
   return (
     <div className="composer-shell">
-      <div className="composer-meta">
-        <span className="composer-scope">
-          <span className="pulse-dot" /> 本地
-        </span>
-        <span>附件以文本内容随消息发送</span>
-      </div>
       <div className={"composer" + (running ? " is-running" : "")}>
         <div className="composer-context">
           <label className="composer-workspace" title="工具在此工作区执行">
@@ -193,7 +236,7 @@ export function Composer({
             </select>
             <Icon name="chevron" size={12} />
           </label>
-          <span className="composer-context-hint">工具在当前工作区内执行</span>
+          <span className="composer-context-hint">工具在本地内核执行</span>
         </div>
         <textarea
           ref={textareaRef}
@@ -265,7 +308,7 @@ export function Composer({
               <select
                 value={permissionMode}
                 onChange={(event) =>
-                  setPermissionMode(event.target.value as "ask" | "read-only")
+                  onPermissionModeChange(event.target.value as "ask" | "read-only")
                 }
                 aria-label="审批策略"
               >
@@ -289,20 +332,124 @@ export function Composer({
           </div>
 
           <div className="composer-right-tools">
-            <label className="composer-select context-select" title="上下文容量">
-              <Icon name="layers" size={13} />
-              <select
-                value={contextLimit}
-                onChange={(event) => setContextLimit(Number(event.target.value))}
-                aria-label="上下文容量"
+            <div className="context-wrap" ref={contextRef}>
+              <button
+                type="button"
+                className="composer-tool context-trigger"
+                aria-label="上下文容量与用量"
+                aria-expanded={contextOpen}
+                title="上下文容量与用量"
+                onClick={() => setContextOpen((open) => !open)}
               >
-                {CONTEXT_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option} 条
-                  </option>
-                ))}
-              </select>
-            </label>
+                <Icon name="layers" size={13} />
+                <span>
+                  {contextStats
+                    ? "≈" + formatTokens(contextStats.estimatedContextTokens)
+                    : contextLimit + " 条"}
+                </span>
+              </button>
+              {contextOpen && (
+                <div className="context-popover" role="dialog" aria-label="上下文容量详情">
+                  <div className="context-popover-head">
+                    <strong>上下文容量</strong>
+                    <span>
+                      {contextLoading && !contextStats
+                        ? "读取中…"
+                        : contextStats
+                          ? "≈" +
+                            formatTokens(contextStats.estimatedContextTokens) +
+                            " / " +
+                            formatTokens(contextStats.contextTokenBudget) +
+                            "（" +
+                            Math.min(
+                              100,
+                              Math.round(
+                                (contextStats.estimatedContextTokens /
+                                  Math.max(1, contextStats.contextTokenBudget)) *
+                                  100,
+                              ),
+                            ) +
+                            "%）"
+                          : "未连接"}
+                    </span>
+                  </div>
+                  <div className="context-bar" aria-hidden="true">
+                    <span
+                      style={{
+                        width:
+                          Math.min(
+                            100,
+                            contextStats
+                              ? Math.round(
+                                  (contextStats.estimatedContextTokens /
+                                    Math.max(1, contextStats.contextTokenBudget)) *
+                                    100,
+                                )
+                              : 0,
+                          ) + "%",
+                      }}
+                    />
+                  </div>
+                  {contextStats ? (
+                    <div className="context-breakdown">
+                      <div>
+                        <span>消息</span>
+                        <em>≈{formatTokens(contextStats.breakdown.messageTokens)}</em>
+                      </div>
+                      <div>
+                        <span>工具结果</span>
+                        <em>≈{formatTokens(contextStats.breakdown.toolResultTokens)}</em>
+                      </div>
+                      <div>
+                        <span>系统提示</span>
+                        <em>≈{formatTokens(contextStats.breakdown.systemTokens)}</em>
+                      </div>
+                      <div>
+                        <span>工具定义</span>
+                        <em>≈{formatTokens(contextStats.breakdown.toolDefinitionTokens)}（另计）</em>
+                      </div>
+                      <div>
+                        <span>对话条数</span>
+                        <em>{contextStats.messagesInContext} 条</em>
+                      </div>
+                      {contextStats.inputTokens !== undefined && (
+                        <div>
+                          <span>模型报告</span>
+                          <em>
+                            in {formatTokens(contextStats.inputTokens)}
+                            {contextStats.outputTokens !== undefined
+                              ? " · out " + formatTokens(contextStats.outputTokens)
+                              : ""}
+                          </em>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="context-empty">
+                      {contextLoading ? "正在读取…" : "还没有可统计的上下文。"}
+                    </p>
+                  )}
+                  <div className="context-limit-row">
+                    <span>装配条数</span>
+                    <div className="segmented" role="group" aria-label="上下文装配条数">
+                      {CONTEXT_OPTIONS.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={contextLimit === option}
+                          onClick={() => setContextLimit(option)}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="context-note">
+                    按条数与 token 预算裁剪后的估算；模型返回的 usage 才是权威。
+                  </p>
+                </div>
+              )}
+            </div>
 
             <label className="composer-select" title="大模型">
               <Icon name="sparkles" size={13} />

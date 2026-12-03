@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
 import type { Workspace } from "../src/lib/types.js";
@@ -27,10 +27,26 @@ const workspaceB: Workspace = {
 
 type ComposerProps = ComponentProps<typeof Composer>;
 
+function Harness(props: ComposerProps) {
+  const [mode, setMode] = useState<"ask" | "read-only">(props.permissionMode);
+  return (
+    <Composer
+      {...props}
+      permissionMode={mode}
+      onPermissionModeChange={(next) => {
+        setMode(next);
+        props.onPermissionModeChange(next);
+      }}
+    />
+  );
+}
+
 function renderComposer(overrides: Partial<ComposerProps> = {}) {
   const onSend = vi.fn().mockResolvedValue(true);
   const onStop = vi.fn();
   const onSelectWorkspace = vi.fn();
+  const onLoadContext = vi.fn().mockResolvedValue(null);
+  const onPermissionModeChange = vi.fn();
   const props: ComposerProps = {
     disabled: false,
     running: false,
@@ -44,10 +60,13 @@ function renderComposer(overrides: Partial<ComposerProps> = {}) {
     onSelectWorkspace,
     onSend,
     onStop,
+    permissionMode: "ask",
+    onPermissionModeChange,
+    onLoadContext,
     ...overrides,
   };
-  render(<Composer {...props} />);
-  return { onSend, onStop, onSelectWorkspace, props };
+  render(<Harness {...props} />);
+  return { onSend, onStop, onSelectWorkspace, onLoadContext, onPermissionModeChange, props };
 }
 
 function input(): HTMLTextAreaElement {
@@ -59,13 +78,10 @@ function effortGroup(): HTMLElement {
 }
 
 describe("Composer 输入区", () => {
-  it("本地/云端范围标记放在输入区元信息行上", () => {
+  it("不再在输入框上方占两行元信息（本地 + 附件说明）", () => {
     renderComposer();
-    const scope = document.querySelector(".composer-scope");
-    expect(scope).not.toBeNull();
-    expect(scope?.textContent).toContain("本地");
-    // 范围标记属于输入区，不在顶栏或侧栏里。
-    expect(scope?.closest(".composer-meta")).not.toBeNull();
+    expect(document.querySelector(".composer-meta")).toBeNull();
+    expect(document.querySelector(".composer-scope")).toBeNull();
   });
 
   it("审批策略默认是需审批，切到只读时提示随之改变", async () => {
@@ -101,7 +117,10 @@ describe("Composer 输入区", () => {
 
   it("改了思考强度、上下文容量、模型与审批策略后，按新值发送", async () => {
     const { onSend } = renderComposer();
-    await userEvent.selectOptions(screen.getByLabelText("上下文容量"), "40");
+    await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+    const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "40" }));
+    await userEvent.keyboard("{Escape}");
     await userEvent.selectOptions(screen.getByLabelText("大模型"), "gpt-4.1-mini");
     await userEvent.click(within(effortGroup()).getByRole("button", { name: "高" }));
     await userEvent.selectOptions(screen.getByLabelText("审批策略"), "read-only");
@@ -115,6 +134,33 @@ describe("Composer 输入区", () => {
       contextLimit: 40,
       permissionMode: "read-only",
     });
+  });
+
+  it("上下文面板显示 token 估算与分类明细", async () => {
+    const onLoadContext = vi.fn().mockResolvedValue({
+      estimatedContextTokens: 12300,
+      contextTokenBudget: 105000,
+      messagesInContext: 42,
+      breakdown: {
+        systemTokens: 900,
+        messageTokens: 8400,
+        toolResultTokens: 3000,
+        toolDefinitionTokens: 1500,
+      },
+    });
+    renderComposer({ onLoadContext });
+    await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+    const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
+    expect(onLoadContext).toHaveBeenCalledWith(80);
+    expect(dialog.textContent).toContain("≈12.3k / 105.0k");
+    expect(dialog.textContent).toContain("消息");
+    expect(dialog.textContent).toContain("8.4k");
+    expect(dialog.textContent).toContain("工具结果");
+    expect(dialog.textContent).toContain("3.0k");
+    expect(dialog.textContent).toContain("系统提示");
+    expect(dialog.textContent).toContain("工具定义");
+    expect(dialog.textContent).toContain("1.5k");
+    expect(dialog.textContent).toContain("42 条");
   });
 
   it("回车发送，Shift+回车换行不发送", async () => {

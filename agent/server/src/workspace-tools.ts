@@ -113,6 +113,7 @@ export const workspaceTools: ToolDefinition[] = [
       additionalProperties: false,
     },
     requiresApproval: false,
+    readOnly: true,
     parse(input) {
       return listSchema.parse(input);
     },
@@ -156,6 +157,7 @@ export const workspaceTools: ToolDefinition[] = [
       additionalProperties: false,
     },
     requiresApproval: false,
+    readOnly: true,
     parse(input) {
       return readSchema.parse(input);
     },
@@ -201,6 +203,7 @@ export const workspaceTools: ToolDefinition[] = [
       additionalProperties: false,
     },
     requiresApproval: true,
+    readOnly: false,
     parse(input) {
       return writeSchema.parse(input);
     },

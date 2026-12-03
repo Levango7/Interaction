@@ -10,7 +10,6 @@ interface TopbarProps {
   rightMode?: "workbench" | "functions";
   onToggleLeft: () => void;
   onToggleRight: () => void;
-  onSearch: () => void;
   onCommand: () => void;
   onWorkPanel: () => void;
   onFunction: () => void;
@@ -24,7 +23,6 @@ export function Topbar({
   rightMode = "workbench",
   onToggleLeft,
   onToggleRight,
-  onSearch,
   onCommand,
   onWorkPanel,
   onFunction,
@@ -37,14 +35,6 @@ export function Topbar({
           <BrandMark size={26} />
           <span>Prism Agent</span>
         </div>
-        <button
-          className="icon-button topbar-search"
-          onClick={onSearch}
-          aria-label="搜索项目、会话、任务"
-          title="搜索项目、会话、任务（Ctrl K）"
-        >
-          <Icon name="search" size={16} />
-        </button>
         <button
           className="icon-button topbar-side-toggle"
           onClick={onToggleLeft}

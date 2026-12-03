@@ -586,3 +586,261 @@
   font-size: 9.5px;
   white-space: nowrap;
 }
+
+/* ---------- 侧栏：会话分组标题 / 项目·任务·会话同款头 ---------- */
+.side-scope-head {
+  margin: 14px 0 6px;
+  padding: 0 6px 4px;
+  letter-spacing: 0.06em;
+}
+
+.side-scope-head .side-block-link {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.env-tabs {
+  margin-bottom: 10px;
+}
+
+/* 工作区下拉与卡片同圆角（原来 7px 显得像直角） */
+.workspace-select-row select {
+  border-radius: 9px;
+  padding: 4px 8px;
+}
+
+/* ---------- 上下文容量面板 ---------- */
+.context-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.context-trigger span {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.context-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: min(340px, calc(100vw - 36px));
+  padding: 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.context-popover-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted-2);
+}
+
+.context-popover-head strong {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.context-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  overflow: hidden;
+}
+
+.context-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 200ms ease;
+}
+
+.context-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.context-breakdown > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.context-breakdown span {
+  color: var(--muted-2);
+}
+
+.context-breakdown em {
+  font-style: normal;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.context-empty {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted-2);
+}
+
+.context-limit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted-2);
+}
+
+.context-note {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--muted-2);
+}
+
+/* ---------- 指令行：终端样式 ---------- */
+.terminal-panel {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.terminal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.terminal-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.terminal-cwd {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted-2);
+}
+
+.terminal-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.terminal-prompt {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.terminal-input-row input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.terminal-note {
+  margin: 0;
+  padding: 8px 14px 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--muted-2);
+}
+
+.terminal-note.is-warn {
+  color: var(--bad);
+}
+
+.terminal-note code {
+  font-family: var(--mono);
+  color: var(--accent);
+}
+
+.terminal-history {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 8px 8px 4px;
+}
+
+.terminal-history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  padding: 5px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: left;
+}
+
+.terminal-history-item:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+}
+
+.terminal-history-item span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 窄屏 Composer：两行错开，不再挤成碎行 ---------- */
+@media (max-width: 760px) {
+  .composer-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .composer-left-tools {
+    order: 1;
+    justify-content: flex-start;
+  }
+
+  .composer-right-tools {
+    order: 2;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .permission-note,
+  .composer-context-hint {
+    display: none;
+  }
+
+  .context-popover {
+    right: -6px;
+  }
+}

@@ -7,6 +7,7 @@ import type {
   Session,
   SessionDetail,
   Task,
+  UsageSnapshot,
   Workspace,
   WorkspaceFile,
 } from "./types.js";
@@ -185,6 +186,19 @@ export function getWorkspaceFiles(
 
 export function getSession(id: string): Promise<SessionDetail> {
   return request<SessionDetail>("/api/sessions/" + encodeURIComponent(id));
+}
+
+/** 上下文占用快照（按 contextLimit 条消息装配后的估算）。 */
+export function getContextUsage(
+  id: string,
+  limit: number,
+): Promise<{ context: UsageSnapshot }> {
+  return request<{ context: UsageSnapshot }>(
+    "/api/sessions/" +
+      encodeURIComponent(id) +
+      "/context?limit=" +
+      String(Math.max(1, Math.floor(limit))),
+  );
 }
 
 export function deleteSession(id: string): Promise<{ deleted: true }> {

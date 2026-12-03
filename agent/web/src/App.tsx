@@ -26,6 +26,8 @@ export default function App() {
   const [view, setView] = useState<AppView>("chat");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  /* 审批策略提升到 App：指令行与推荐 prompt 也必须带上，不能只在 Composer 里生效。 */
+  const [permissionMode, setPermissionMode] = useState<"ask" | "read-only">("ask");
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -114,11 +116,6 @@ export default function App() {
             setSearchOpen(false);
           toggleRight();
         }}
-        onSearch={() => {
-          setCommandOpen(false);
-            setUtility(null);
-          setSearchOpen(true);
-        }}
         onCommand={() => {
           setUtility(null);
             setSearchOpen(false);
@@ -198,7 +195,7 @@ export default function App() {
               workspaceName={agent.currentWorkspace?.name ?? null}
               projectName={agent.currentProject?.name ?? null}
               taskCount={agent.tasks.length}
-              onSuggestion={(prompt) => void agent.send(prompt)}
+              onSuggestion={(prompt) => void agent.send(prompt, { permissionMode })}
             />
             <Composer
               disabled={!agent.activeId}
@@ -210,6 +207,9 @@ export default function App() {
               onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
               onSend={agent.send}
               onStop={() => void agent.stop()}
+              permissionMode={permissionMode}
+              onPermissionModeChange={setPermissionMode}
+              onLoadContext={agent.loadContextUsage}
             />
           </>
         ) : view === "projects" ? (
@@ -308,19 +308,12 @@ export default function App() {
       <CommandPalette
         open={commandOpen}
         hasSession={Boolean(agent.activeId)}
-        projectName={agent.currentProject?.name ?? null}
         workspaceName={agent.currentWorkspace?.name ?? null}
         onClose={() => setCommandOpen(false)}
         onSend={(text) => {
           setView("chat");
-          void agent.send(text);
+          void agent.send(text, { permissionMode });
         }}
-        onNew={() => {
-          setView("chat");
-          void agent.createNewSession();
-        }}
-        onView={setView}
-        onUtility={setUtility}
       />
     </div>
   );

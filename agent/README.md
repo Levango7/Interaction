@@ -213,8 +213,10 @@ ignore unknown event types.
 | `plan_set` | no | Replace the visible plan (max 20 steps) |
 
 All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes
-and known secret paths (`.env*`, `.git`, `.ssh`, keys, credentials) are rejected. Shell
-execution is deliberately absent in v1.
+and known secret paths (`.env*`, `.git`, `.ssh`, keys, credentials) are rejected.
+**There is no shell/command execution tool**: a `shell_run` prototype was blocked by the
+local security gate (arbitrary command execution cannot be statically cleared), so the
+command line only forwards text to the current session.
 
 **Data flow warning:** workspace files read by tools are stored in SQLite and sent to the
 configured model endpoint as context. Point `AGENT_WORKSPACE` at a dedicated directory, not
@@ -229,7 +231,7 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
   API-only for now.
 - There is no cloud runtime: cloud sessions and remote connections are explicit empty
   states. Scheduled tasks are registered but not auto-executed yet.
-- No shell tool, MCP client, plugin/skill registry, web search, memory system, subagent
+- No shell tool (blocked by the local security gate), MCP client, plugin/skill registry, web search, memory system, subagent
   orchestration, diff/undo or multi-user isolation yet. Those areas are visible in the UI
   as unavailable, not as working controls.
 - Token accounting is **working but coarse**: the model-reported `usage` is surfaced, and the
@@ -282,32 +284,40 @@ The web workspace has its own Vitest suite (jsdom + Testing Library):
 
 ```bash
 cd agent
-npm run test -w web            # 33 test cases over 4 files
+npm run test -w web            # 48 test cases over 6 files
 npm run typecheck:test -w web # tests are type-checked separately (tsconfig.test.json)
 ```
 
-It covers the four Tier-1 UI pieces that a visual pass cannot prove:
+It covers the UI pieces that a visual pass cannot prove:
 
-- `web/tests/composer.test.tsx` — the local/cloud scope badge lives on the composer's
-  meta row; the permission control defaults to `ask` and its hint changes with the
-  mode; an empty message cannot be sent; model / reasoning effort / context limit /
-  permission mode all travel with the send; Enter sends and Shift+Enter does not; a
-  rejected send keeps the typed text; the running state swaps the send button for
-  stop; the permission hint sits immediately to the right of the permission control.
-- `web/tests/topbar.test.tsx` — the global top bar carries brand + search + left
-  toggle on the left and command / work panel / function panel + right toggle on the
-  right (its rendered height comes from CSS; jsdom has no layout engine, so the test
-  asserts structure and state, not pixels); the panel entries carry the right
-  sidebar's selected state; the session name
-  is renameable and a rejected rename falls back to the old name.
+- `web/tests/composer.test.tsx` — no meta row above the composer; the permission
+  control defaults to `ask` and its hint changes with the mode; an empty message
+  cannot be sent; model / reasoning effort / context limit / permission mode all
+  travel with the send; the context popover shows token estimates and the breakdown
+  (messages / tool results / system prompt / tool definitions) and can switch the
+  assembly limit; Enter sends and Shift+Enter does not; a rejected send keeps the
+  typed text; the running state swaps the send button for stop.
+- `web/tests/topbar.test.tsx` — the global top bar carries brand + left toggle on the
+  left and command / work panel / function panel + right toggle on the right (its
+  rendered height comes from CSS; jsdom has no layout engine, so the test asserts
+  structure and state, not pixels); no duplicate search entry (search lives in the
+  sidebar); the panel entries carry the right sidebar's selected state; the session
+  name is renameable and a rejected rename falls back to the old name.
 - `web/tests/function-panel.test.tsx` — six function tiles, of which exactly one
   (files → library) is wired up; the other five are honest placeholders that do
   nothing when clicked.
 - `web/tests/settings-view.test.tsx` — the standalone settings page renders the four
-  groups (general / features / agent / data) with 4 + 5 + 10 + 5 = 24 items;
-  unavailable entries are not buttons; the version comes from the kernel health
-  check; "copy diagnostics" writes to the clipboard and does not report success when
-  the clipboard rejects.
+  groups (general / features / agent / data) with 6 + 5 + 10 + 5 = 26 items; theme
+  controls (light/dark/system, five accents, five wallpapers, two densities) apply
+  immediately and persist; unavailable entries are not buttons; the version comes
+  from the kernel health check; "copy diagnostics" writes to the clipboard and does
+  not report success when the clipboard rejects.
+- `web/tests/theme.test.ts` — tolerant theme parsing, system-mode resolution, the
+  four `data-*` attributes, and save/load round-trips.
+- `web/tests/command-palette.test.tsx` — the terminal-style command line forwards the
+  typed line to the current session (it does **not** execute local commands), refuses
+  to send without a session, recalls history with ↑, stores history in
+  `sessionStorage` only, offers a clear button, and has no built-in page-action list.
 
 ### Lint
 

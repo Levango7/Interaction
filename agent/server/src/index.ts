@@ -47,7 +47,13 @@ async function refreshExternalTools(): Promise<void> {
   if (!externalTransport) return;
   try {
     const specs = await externalTransport.listSpecs();
-    tools.setExternal(specs, externalTransport);
+    const rejected = tools.setExternal(specs, externalTransport);
+    if (rejected.length) {
+      console.warn(
+        "[prism-agent] external tools rejected (builtin name collision): " +
+          rejected.join(", "),
+      );
+    }
     if (specs.length) {
       console.log("[prism-agent] external tools: " + specs.map((s) => s.name).join(", "));
     }
@@ -688,8 +694,13 @@ async function route(
       sendError(response, 404, "not_found", "session not found");
       return;
     }
+    const requestedLimit = Number(url.searchParams.get("limit") ?? "");
+    const limit =
+      Number.isFinite(requestedLimit) && requestedLimit > 0
+        ? Math.min(Math.floor(requestedLimit), config.maxContextMessages)
+        : config.maxContextMessages;
     sendOk(response, {
-      context: kernel.contextSnapshot(sessionId, config.maxContextMessages),
+      context: kernel.contextSnapshot(sessionId, limit),
     });
     return;
   }

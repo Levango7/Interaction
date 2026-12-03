@@ -41,6 +41,7 @@ export const planTool: ToolDefinition = {
     additionalProperties: false,
   },
   requiresApproval: false,
+  readOnly: true,
   parse(input) {
     return planSchema.parse(input);
   },

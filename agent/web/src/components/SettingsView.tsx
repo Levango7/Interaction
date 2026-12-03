@@ -208,7 +208,7 @@ export function SettingsView({
         {
           id: "command",
           name: "指令行",
-          desc: "搜索页面动作或把输入转发当前会话",
+          desc: "转发给当前会话；本机命令执行未启用",
           icon: "terminal",
           status: "可用",
           ready: true,

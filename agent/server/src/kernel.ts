@@ -272,15 +272,30 @@ export class AgentKernel {
     if (approval.status !== "pending") {
       throw new KernelError("approval is already resolved", 409, "already_resolved");
     }
-    const resolved = this.store.resolveApproval(approvalId, decision, reason);
-    if (!resolved) throw new KernelError("approval not found", 404, "not_found");
-    this.emit(approval.sessionId, approval.runId, "approval.resolved", {
-      approval: resolved,
-    });
 
     let run = this.runs.get(approval.runId);
-    if (!run) {
+    if (run && run.status !== "waiting_approval") run = undefined;
+
+    if (!run && decision === "approved") {
+      /* 崩溃/重启后的旧卡片：只有「会话仍在等待审批」且「该审批对应的
+         assistant 消息仍是最后一条」才允许恢复；否则标记 stale 并拒绝。
+         没有这道检查，旧卡批准会重建 run、误扫到新 run 的 tool call，
+         同一命令可能出现两张审批卡、执行两次。 */
       const session = this.store.getSession(approval.sessionId);
+      const assistants = this.store
+        .listMessages(approval.sessionId, MAX_CONTEXT_MESSAGES)
+        .filter((message) => message.role === "assistant");
+      const latest = assistants[assistants.length - 1];
+      const resumable =
+        session?.status === "waiting_approval" && latest?.id === approval.messageId;
+      if (!resumable) {
+        this.store.resolveApproval(approvalId, "rejected", "stale_approval");
+        throw new KernelError(
+          "approval is stale; start a new run",
+          409,
+          "stale_approval",
+        );
+      }
       const modelName =
         session && this.models.has(session.model)
           ? session.model
@@ -297,9 +312,18 @@ export class AgentKernel {
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
       };
       this.runs.set(run.id, run);
-    } else {
-      run.status = "running";
     }
+
+    const resolved = this.store.resolveApproval(approvalId, decision, reason);
+    if (!resolved) throw new KernelError("approval not found", 404, "not_found");
+    this.emit(approval.sessionId, approval.runId, "approval.resolved", {
+      approval: resolved,
+    });
+
+    /* 拒绝一张没有活 run 的旧卡：只落审批状态，不重建 run。 */
+    if (!run) return { runId: approval.runId };
+
+    run.status = "running";
     this.setStatus(approval.sessionId, "running");
     void this.loop(run).catch((error: unknown) => this.fail(run, error));
     return { runId: run.id };
@@ -321,6 +345,12 @@ export class AgentKernel {
     for (const run of this.runs.values()) {
       run.controller.abort(new Error("server shutting down"));
       run.status = "failed";
+      /* 未决审批随进程一起失效：残留的「允许执行」卡片重启后不能再执行。 */
+      for (const approval of this.store
+        .listApprovals(run.sessionId)
+        .filter((item) => item.runId === run.id && item.status === "pending")) {
+        this.store.resolveApproval(approval.id, "rejected", "server shutting down");
+      }
       this.store.updateSession(run.sessionId, { status: "failed" });
     }
     this.runs.clear();
@@ -423,6 +453,7 @@ export class AgentKernel {
             estimatedContextTokens: snapshot.estimatedContextTokens,
             contextTokenBudget: snapshot.contextTokenBudget,
             messagesInContext: snapshot.messagesInContext,
+            breakdown: snapshot.breakdown,
           };
           this.lastUsage.set(run.sessionId, merged);
           this.emit(run.sessionId, run.id, "usage.updated", { usage: merged });
@@ -547,15 +578,16 @@ export class AgentKernel {
         call.id,
       );
 
+      if (run.permissionMode === "read-only" && tool.readOnly !== true) {
+        this.appendToolMessage(run, call.id, call.name, {
+          error: "read_only_mode",
+          reason: "当前会话处于只读模式，非只读工具未执行。",
+        });
+        answered.add(call.id);
+        continue;
+      }
+
       if (tool.requiresApproval) {
-        if (run.permissionMode === "read-only") {
-          this.appendToolMessage(run, call.id, call.name, {
-            error: "read_only_mode",
-            reason: "当前会话处于只读模式，写操作未执行。",
-          });
-          answered.add(call.id);
-          continue;
-        }
         if (!approval) {
           const created = this.store.createApproval({
             sessionId: run.sessionId,
@@ -762,18 +794,32 @@ export class AgentKernel {
    */
   contextSnapshot(sessionId: string, contextLimit: number): UsageSnapshot {
     const messages = this.buildModelMessages(sessionId, contextLimit);
-    const estimated = messages.reduce(
-      (sum, message) =>
-        sum +
+    let systemTokens = 0;
+    let messageTokens = 0;
+    let toolResultTokens = 0;
+    for (const message of messages) {
+      const cost =
         MESSAGE_OVERHEAD_TOKENS +
         estimateTokens(message.content ?? "") +
         (message.tool_calls ?? []).reduce(
           (inner, call) =>
             inner + estimateTokens(call.function.name) + estimateTokens(call.function.arguments),
           0,
-        ),
-      0,
+        );
+      if (message.role === "system") systemTokens += cost;
+      else if (message.role === "tool") toolResultTokens += cost;
+      else messageTokens += cost;
+    }
+    const toolDefinitionTokens = estimateTokens(
+      JSON.stringify(
+        this.tools.list().map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+        })),
+      ),
     );
+    const estimated = systemTokens + messageTokens + toolResultTokens;
     const previous = this.lastUsage.get(sessionId);
     return {
       ...(previous?.inputTokens === undefined
@@ -791,6 +837,12 @@ export class AgentKernel {
       estimatedContextTokens: estimated,
       contextTokenBudget: this.contextTokenBudget,
       messagesInContext: messages.length,
+      breakdown: {
+        systemTokens,
+        messageTokens,
+        toolResultTokens,
+        toolDefinitionTokens,
+      },
     };
   }
 

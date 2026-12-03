@@ -17,6 +17,24 @@ export interface Health {
   uptimeMs: number;
 }
 
+/** 内核估算的上下文占用（不是模型侧真实用量；真实用量看 inputTokens/outputTokens）。 */
+export interface UsageBreakdown {
+  systemTokens: number;
+  messageTokens: number;
+  toolResultTokens: number;
+  toolDefinitionTokens: number;
+}
+
+export interface UsageSnapshot {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  estimatedContextTokens: number;
+  contextTokenBudget: number;
+  messagesInContext: number;
+  breakdown: UsageBreakdown;
+}
+
 export interface Session {
   id: string;
   title: string;

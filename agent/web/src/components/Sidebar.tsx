@@ -33,7 +33,6 @@ interface SidebarProps {
 
 const navigation: Array<{ view: AppView; label: string; icon: IconName }> = [
   { view: "tasks", label: "任务", icon: "check" },
-  { view: "chat", label: "会话", icon: "layers" },
   { view: "scheduled", label: "定时任务", icon: "clock" },
   { view: "extensions", label: "插件 · 技能 · 连接器", icon: "sparkles" },
   { view: "library", label: "资料库", icon: "file" },
@@ -128,6 +127,13 @@ export function Sidebar({
               </button>
             ))}
           </nav>
+
+          <div className="side-block-head side-scope-head">
+            <span>会话</span>
+            <button className="side-block-link" onClick={onNew}>
+              新建 +
+            </button>
+          </div>
 
           <div className="env-tabs" role="tablist" aria-label="运行环境">
             <button
@@ -229,13 +235,6 @@ export function Sidebar({
               <p className="side-empty">云端未连接 · 任务区尚未同步</p>
             )}
           </section>
-
-          <div className="sidebar-section-title session-section-title">
-            <span>会话</span>
-            <button className="text-action" onClick={onNew}>
-              新建 <Icon name="plus" size={12} />
-            </button>
-          </div>
 
           <div className="session-list">
             {sessions.map((session) => (

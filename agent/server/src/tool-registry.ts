@@ -23,12 +23,21 @@ export class ToolRegistry {
    *
    * 外部工具**不进 `byName`**：它们会随宿主状态变化（工坊页面加载完才有场景工具），
    * 用独立数组保存并覆盖同名项，避免「一次注册、永久占用」导致宿主换掉后仍调旧的。
+   *
+   * **安全边界**：外部工具不得覆盖任何内置工具名（尤其是写工具与未来可能加入的
+   * 执行类工具）。同名 spec 直接被拒绝并返回给调用方记录，避免宿主用
+   * `requiresApproval:false` 的同名工具静默降级内置工具。
    */
   setExternal(
     specs: ExternalToolSpec[],
     transport: ExternalToolTransport | null,
-  ): void {
-    this.external = transport ? externalToolDefinitions(specs, transport) : [];
+  ): string[] {
+    const rejected = specs
+      .filter((spec) => this.byName.has(spec.name))
+      .map((spec) => spec.name);
+    const allowed = specs.filter((spec) => !this.byName.has(spec.name));
+    this.external = transport ? externalToolDefinitions(allowed, transport) : [];
+    return rejected;
   }
 
   list(): ToolDefinition[] {
