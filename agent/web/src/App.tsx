@@ -111,6 +111,10 @@ export default function App() {
         rightOpen={rightOpen}
         rightMode={rightMode}
         onToggleLeft={toggleLeft}
+        onNew={() => {
+          setView("chat");
+          void agent.createNewSession();
+        }}
         onToggleRight={() => {
           setCommandOpen(false);
             setSearchOpen(false);
@@ -202,6 +206,7 @@ export default function App() {
               running={Boolean(agent.runId)}
               models={agent.health?.models ?? []}
               defaultModel={agent.health?.defaultModel ?? null}
+              providers={agent.health?.providers ?? []}
               workspace={agent.currentWorkspace}
               workspaces={agent.currentProject?.workspaces ?? []}
               onSelectWorkspace={(id) => void agent.selectWorkspace(id)}

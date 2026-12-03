@@ -376,6 +376,22 @@ async function route(
       model: { name: defaultModel.name, demo: defaultModel.isDemo },
       defaultModel: kernel.defaultModelName,
       models: kernel.modelsInfo(),
+      provider: {
+        id: config.model.provider,
+        label: config.model.provider === "openai" ? "OpenAI 兼容" : "本地演示",
+      },
+      providers: [
+        {
+          id: "openai",
+          label: "OpenAI 兼容",
+          active: config.model.provider === "openai",
+        },
+        {
+          id: "fake",
+          label: "本地演示",
+          active: config.model.provider === "fake",
+        },
+      ],
       workspace: path.basename(config.workspaceRoot),
       uptimeMs: Date.now() - startedAt,
     });

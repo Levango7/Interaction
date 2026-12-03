@@ -816,7 +816,163 @@
   white-space: nowrap;
 }
 
-/* ---------- 窄屏 Composer：两行错开，不再挤成碎行 ---------- */
+/* ---------- 模型与思考强度：一个三层上拉框 ---------- */
+.model-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.model-trigger span {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-trigger em {
+  font-style: normal;
+  color: var(--muted-2);
+}
+
+.model-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: min(300px, calc(100vw - 36px));
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow);
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.model-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.model-section-title {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--muted-2);
+}
+
+.model-provider-list,
+.model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.model-provider,
+.model-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 8px;
+  font-size: 11.5px;
+  text-align: left;
+}
+
+.model-provider:not(:disabled):hover,
+.model-option:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+}
+
+.model-provider[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.model-provider em,
+.model-option em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--muted-2);
+}
+
+.model-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-option.is-active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.model-search {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  padding: 5px 8px;
+  outline: 0;
+}
+
+.model-search:focus {
+  border-color: var(--line-strong);
+}
+
+.model-empty {
+  font-size: 10.5px;
+  color: var(--muted-2);
+  padding: 4px 8px;
+}
+
+/* ---------- 移动端：没有工作区概念，也放不下右侧栏/指令行/上下文统计 ---------- */
+@media (max-width: 760px) {
+  .topbar-launchers,
+  .topbar-right .topbar-side-toggle {
+    display: none;
+  }
+
+  .inspector {
+    display: none;
+  }
+
+  .composer-workspace,
+  .permission-select,
+  .permission-note,
+  .context-wrap,
+  .composer-context-hint {
+    display: none;
+  }
+
+  section[aria-label="项目"] {
+    display: none;
+  }
+
+  .model-popover,
+  .context-popover {
+    right: 0;
+  }
+
+  /* 移动端只显示模型名，思考强度进面板看，避免尾部出现悬空的「·」 */
+  .model-trigger em {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
   .composer-toolbar {
     flex-direction: column;

@@ -28,6 +28,7 @@ function renderTopbar(overrides: Partial<TopbarProps> = {}) {
     rightMode: "workbench",
     onToggleLeft: vi.fn(),
     onToggleRight: vi.fn(),
+    onNew: vi.fn(),
     onCommand: vi.fn(),
     onWorkPanel: vi.fn(),
     onFunction: vi.fn(),
@@ -39,10 +40,13 @@ function renderTopbar(overrides: Partial<TopbarProps> = {}) {
 }
 
 describe("全局顶栏", () => {
-  it("顶栏左侧是品牌与左栏开关（搜索已收进侧栏，避免重复入口）", async () => {
+  it("顶栏左侧是品牌、新建对话与左栏开关（搜索已收进侧栏，避免重复入口）", async () => {
     const props = renderTopbar();
     expect(screen.getByText("Prism Agent")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /搜索项目/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "新建对话" }));
+    expect(props.onNew).toHaveBeenCalledTimes(1);
 
     await userEvent.click(screen.getByRole("button", { name: "收起左侧栏" }));
     expect(props.onToggleLeft).toHaveBeenCalledTimes(1);
@@ -86,6 +90,7 @@ describe("全局顶栏", () => {
         rightMode="workbench"
         onToggleLeft={vi.fn()}
         onToggleRight={vi.fn()}
+        onNew={vi.fn()}
         onCommand={vi.fn()}
         onWorkPanel={vi.fn()}
         onFunction={vi.fn()}

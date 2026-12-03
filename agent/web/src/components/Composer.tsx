@@ -13,6 +13,7 @@ interface ComposerProps {
   running: boolean;
   models: ModelOption[];
   defaultModel: string | null;
+  providers?: Array<{ id: string; label: string; active: boolean }>;
   workspace: Workspace | null;
   workspaces: Workspace[];
   onSelectWorkspace: (id: string) => void;
@@ -47,6 +48,7 @@ export function Composer({
   running,
   models,
   defaultModel,
+  providers = [],
   workspace,
   workspaces,
   onSelectWorkspace,
@@ -64,11 +66,19 @@ export function Composer({
   const [contextOpen, setContextOpen] = useState(false);
   const [contextStats, setContextStats] = useState<UsageSnapshot | null>(null);
   const [contextLoading, setContextLoading] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [modelQuery, setModelQuery] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contextRef = useRef<HTMLDivElement | null>(null);
+  const modelRef = useRef<HTMLDivElement | null>(null);
+
+  const effortLabel = EFFORT_OPTIONS.find((option) => option.value === effort)?.label ?? effort;
+  const filteredModels = models.filter((option) =>
+    option.name.toLowerCase().includes(modelQuery.trim().toLowerCase()),
+  );
 
   const refreshContext = useCallback(
     async (limit: number) => {
@@ -86,6 +96,25 @@ export function Composer({
   useEffect(() => {
     void refreshContext(contextLimit);
   }, [contextLimit, refreshContext]);
+
+  /* 模型面板：点外部 / Esc 关闭。 */
+  useEffect(() => {
+    if (!modelOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (modelRef.current && !modelRef.current.contains(event.target as Node)) {
+        setModelOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setModelOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [modelOpen]);
 
   /* 面板打开时只挂关闭手势，数据由上面的 effect 负责，避免重复请求。 */
   useEffect(() => {
@@ -451,37 +480,101 @@ export function Composer({
               )}
             </div>
 
-            <label className="composer-select" title="大模型">
-              <Icon name="sparkles" size={13} />
-              <select
-                value={model}
-                onChange={(event) => setModel(event.target.value)}
-                aria-label="大模型"
+            <div className="model-wrap" ref={modelRef}>
+              <button
+                type="button"
+                className="composer-tool model-trigger"
+                aria-label="模型与思考强度"
+                aria-expanded={modelOpen}
+                title="模型与思考强度"
+                onClick={() => setModelOpen((open) => !open)}
               >
-                {models.length === 0 && <option value="">未配置</option>}
-                {models.map((option) => (
-                  <option key={option.name} value={option.name}>
-                    {option.name}
-                    {option.demo ? " (demo)" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="effort-control" title="思考强度">
-              <Icon name="gauge" size={13} />
-              <div className="effort-segments" role="group" aria-label="思考强度">
-                {EFFORT_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={effort === option.value ? "is-active" : ""}
-                    onClick={() => setEffort(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+                <Icon name="sparkles" size={13} />
+                <span>
+                  {model || "未配置"}
+                  <em> · {effortLabel}</em>
+                </span>
+              </button>
+              {modelOpen && (
+                <div className="model-popover" role="dialog" aria-label="模型与思考强度">
+                  <div className="model-section">
+                    <span className="model-section-title">供应商</span>
+                    <div className="model-provider-list">
+                      {providers.map((provider) => (
+                        <button
+                          key={provider.id}
+                          type="button"
+                          className="model-provider"
+                          aria-pressed={provider.active}
+                          disabled={!provider.active}
+                          title={
+                            provider.active
+                              ? provider.label
+                              : provider.label + "（未配置）"
+                          }
+                        >
+                          <span>{provider.label}</span>
+                          <em>{provider.active ? "使用中" : "未配置"}</em>
+                        </button>
+                      ))}
+                      {providers.length === 0 && (
+                        <span className="model-empty">供应商信息未上报</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="model-section">
+                    <span className="model-section-title">模型</span>
+                    <input
+                      className="model-search"
+                      value={modelQuery}
+                      onChange={(event) => setModelQuery(event.target.value)}
+                      placeholder="搜索模型"
+                      aria-label="搜索模型"
+                      spellCheck={false}
+                    />
+                    <div className="model-list" role="listbox" aria-label="模型列表">
+                      {filteredModels.map((option) => (
+                        <button
+                          key={option.name}
+                          type="button"
+                          role="option"
+                          aria-selected={model === option.name}
+                          className={
+                            "model-option" +
+                            (model === option.name ? " is-active" : "")
+                          }
+                          onClick={() => {
+                            setModel(option.name);
+                            setModelOpen(false);
+                          }}
+                        >
+                          <span>{option.name}</span>
+                          {option.demo && <em>demo</em>}
+                          {model === option.name && <Icon name="check" size={13} />}
+                        </button>
+                      ))}
+                      {filteredModels.length === 0 && (
+                        <span className="model-empty">没有匹配的模型</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="model-section">
+                    <span className="model-section-title">思考强度</span>
+                    <div className="segmented" role="group" aria-label="思考强度">
+                      {EFFORT_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={effort === option.value}
+                          onClick={() => setEffort(option.value)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {running ? (

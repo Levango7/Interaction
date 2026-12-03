@@ -284,19 +284,22 @@ The web workspace has its own Vitest suite (jsdom + Testing Library):
 
 ```bash
 cd agent
-npm run test -w web            # 48 test cases over 6 files
+npm run test -w web            # 49 test cases over 6 files
 npm run typecheck:test -w web # tests are type-checked separately (tsconfig.test.json)
 ```
 
 It covers the UI pieces that a visual pass cannot prove:
 
 - `web/tests/composer.test.tsx` — no meta row above the composer; the permission
-  control defaults to `ask` and its hint changes with the mode; an empty message
-  cannot be sent; model / reasoning effort / context limit / permission mode all
-  travel with the send; the context popover shows token estimates and the breakdown
-  (messages / tool results / system prompt / tool definitions) and can switch the
-  assembly limit; Enter sends and Shift+Enter does not; a rejected send keeps the
-  typed text; the running state swaps the send button for stop.
+  control defaults to `ask` and its hint changes with the mode; provider, model
+  (searchable) and reasoning effort live in **one** three-section popover; an empty
+  message cannot be sent; model / reasoning effort / context limit / permission mode
+  all travel with the send; the context popover shows token estimates and the
+  breakdown (messages / tool results / system prompt / tool definitions) and can
+  switch the assembly limit; Enter sends and Shift+Enter does not; a rejected send
+  keeps the typed text; the running state swaps the send button for stop. On
+  ≤760 px the workspace selector, permission control, context stats, command-line
+  launcher and the right panel are hidden (approval is still enforced by the kernel).
 - `web/tests/topbar.test.tsx` — the global top bar carries brand + left toggle on the
   left and command / work panel / function panel + right toggle on the right (its
   rendered height comes from CSS; jsdom has no layout engine, so the test asserts

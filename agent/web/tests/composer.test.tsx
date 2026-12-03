@@ -73,10 +73,6 @@ function input(): HTMLTextAreaElement {
   return screen.getByPlaceholderText("描述任务，或引用当前工作区文件…") as HTMLTextAreaElement;
 }
 
-function effortGroup(): HTMLElement {
-  return screen.getByRole("group", { name: "思考强度" });
-}
-
 describe("Composer 输入区", () => {
   it("不再在输入框上方占两行元信息（本地 + 附件说明）", () => {
     renderComposer();
@@ -115,14 +111,48 @@ describe("Composer 输入区", () => {
     });
   });
 
+  it("模型、供应商与思考强度在同一个上拉框里（三层）", async () => {
+    renderComposer({
+      providers: [
+        { id: "fake", label: "本地演示", active: true },
+        { id: "openai", label: "OpenAI 兼容", active: false },
+      ],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    const dialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
+    expect(within(dialog).getByText("供应商")).toBeInTheDocument();
+    expect(within(dialog).getByText("模型")).toBeInTheDocument();
+    expect(within(dialog).getByText("思考强度")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: /本地演示/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(dialog).getByRole("button", { name: /OpenAI 兼容/ }),
+    ).toBeDisabled();
+
+    await userEvent.type(within(dialog).getByLabelText("搜索模型"), "gpt");
+    expect(within(dialog).queryByText("prism-demo")).toBeNull();
+    expect(
+      within(dialog).getByRole("option", { name: /gpt-4.1-mini/ }),
+    ).toBeInTheDocument();
+  });
+
   it("改了思考强度、上下文容量、模型与审批策略后，按新值发送", async () => {
     const { onSend } = renderComposer();
     await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
-    const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "40" }));
+    const contextDialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
+    await userEvent.click(within(contextDialog).getByRole("button", { name: "40" }));
     await userEvent.keyboard("{Escape}");
-    await userEvent.selectOptions(screen.getByLabelText("大模型"), "gpt-4.1-mini");
-    await userEvent.click(within(effortGroup()).getByRole("button", { name: "高" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    let modelDialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
+    await userEvent.click(within(modelDialog).getByRole("option", { name: /gpt-4.1-mini/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    modelDialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
+    await userEvent.click(within(modelDialog).getByRole("button", { name: "高" }));
+    await userEvent.keyboard("{Escape}");
+
     await userEvent.selectOptions(screen.getByLabelText("审批策略"), "read-only");
 
     await userEvent.type(input(), "只读巡检");
