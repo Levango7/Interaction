@@ -12,12 +12,13 @@ name: Prism Agent
 # ③ agent/ 是独立 npm workspace（有独立 package-lock.json），装依赖与跑测试自成一体。
 #
 # 门禁面（每条都要自带「它有射程」的断言）：
-#   - typecheck（server / server 的 tests / web）—— 类型错在合并前就红
-#   - test（server）—— 内核行为回归
+#   - typecheck（server / server 的 tests / web / web 的 tests）—— 类型错在合并前就红
+#   - test（server / web）—— 内核行为回归 + 界面交互回归
+#   - lint（agent 全量，ESLint flat config）—— 未定义变量、Hook 调用位置、死引用等
 #   - build（server + web）—— 产物可构建
-# 已知缺口（**如实登记，不假装有**）：agent/ 目前**没有 eslint 配置**，
-# 因此本腿不含 lint；`web/` 也**没有任何前端测试**。两者都记在
-# docs/prism/ROADMAP.md 的 PR-003 / PR-015 里。
+#
+# 存量欠账如实登记：lint 目前是 **0 error / 8 warning**，8 条 warning 逐条列在
+# agent/README.md 的「Lint 欠账」一节里（规则降级而非静默豁免，等对应批次开时清账）。
 
 on:
   push:
@@ -53,8 +54,20 @@ jobs:
         run: npm run typecheck -w web
         working-directory: agent
 
+      - name: Typecheck web tests
+        run: npm run typecheck:test -w web
+        working-directory: agent
+
+      - name: Lint agent
+        run: npm run lint
+        working-directory: agent
+
       - name: Test kernel
         run: npm run test -w server
+        working-directory: agent
+
+      - name: Test web
+        run: npm run test -w web
         working-directory: agent
 
       - name: Build server and web

@@ -242,6 +242,11 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
 - Mimosa scan coverage is still incomplete in this environment; this is not a claim that
   the project is vulnerability-free.
 
+Delivery status is tracked in `../docs/demand-ledger.md`, not here: the kernel baseline is
+`DL-O26` (ROADMAP PR-001; the PR-017③ "frontend tests start" criterion is met by the web
+suite below) and the scene bridge is `DL-O31`. This file documents behaviour; it is not a
+status board.
+
 ## Tests
 
 ```bash
@@ -271,10 +276,100 @@ Run them with `npm test` (server workspace). The tests are type-checked separate
 `npm run typecheck:test -w server` (`tsconfig.test.json`), because the build tsconfig
 excludes `tests/`.
 
-CI: `.github/workflows/prism.yml` runs `typecheck` (server / server tests / web), the
-server test suite and a full build on every push and pull request. **Known gaps, stated
-plainly**: `agent/` has no ESLint configuration yet, so the leg does not lint, and `web/`
-still has no frontend tests.
+### Web tests
+
+The web workspace has its own Vitest suite (jsdom + Testing Library):
+
+```bash
+cd agent
+npm run test -w web            # 33 test cases over 4 files
+npm run typecheck:test -w web # tests are type-checked separately (tsconfig.test.json)
+```
+
+It covers the four Tier-1 UI pieces that a visual pass cannot prove:
+
+- `web/tests/composer.test.tsx` — the local/cloud scope badge lives on the composer's
+  meta row; the permission control defaults to `ask` and its hint changes with the
+  mode; an empty message cannot be sent; model / reasoning effort / context limit /
+  permission mode all travel with the send; Enter sends and Shift+Enter does not; a
+  rejected send keeps the typed text; the running state swaps the send button for
+  stop; the permission hint sits immediately to the right of the permission control.
+- `web/tests/topbar.test.tsx` — the global top bar carries brand + search + left
+  toggle on the left and command / work panel / function panel + right toggle on the
+  right (its rendered height comes from CSS; jsdom has no layout engine, so the test
+  asserts structure and state, not pixels); the panel entries carry the right
+  sidebar's selected state; the session name
+  is renameable and a rejected rename falls back to the old name.
+- `web/tests/function-panel.test.tsx` — six function tiles, of which exactly one
+  (files → library) is wired up; the other five are honest placeholders that do
+  nothing when clicked.
+- `web/tests/settings-view.test.tsx` — the standalone settings page renders the four
+  groups (general / features / agent / data) with 4 + 5 + 10 + 5 = 24 items;
+  unavailable entries are not buttons; the version comes from the kernel health
+  check; "copy diagnostics" writes to the clipboard and does not report success when
+  the clipboard rejects.
+
+### Lint
+
+```bash
+cd agent
+npm run lint
+```
+
+`agent/eslint.config.mjs` is a flat config that is **completely separate** from the
+repository root's `.eslintrc.cjs` (that one belongs to the legacy product line).
+It lints the whole `agent/` workspace: ESLint 10 + typescript-eslint 8 +
+`eslint-plugin-react-hooks` 7. Rules that catch real bugs stay at `error`
+(`ban-ts-comment`, `react-hooks/rules-of-hooks`, `no-irregular-whitespace`,
+`no-fallthrough`, …); `no-undef` stays on for `.js/.mjs/.cjs` scripts and is
+deliberately off for TS/TSX, where the `tsc` legs cover it. Style and preference
+rules are `warn`. Only the two classic React Hooks rules are enabled — the v7
+React-Compiler-era rules are deliberately left out until the existing UI code has
+been reworked, because they would drown the signal.
+
+Current state: **0 errors, 8 warnings** (`npm run lint` exits 0). The eight warnings
+are real debt and are registered here rather than hidden — G1 is not decided yet, so
+the existing product sources under `agent/server/src` and `agent/web/src` must not
+be touched (see `docs/prism/CONTRACT.md` §1.3). They are downgraded to warnings with
+a named ledger in `agent/eslint.config.mjs`:
+
+| Location | Rule | What it is |
+| --- | --- | --- |
+| `agent/scripts/xinchuang-merge.mjs:101` | `@typescript-eslint/no-unused-vars` | `nodeOk` computed but never used |
+| `agent/server/src/index.ts:268` | `no-useless-assignment` | `decoded` is reassigned before use |
+| `agent/server/src/index.ts:753` | `prefer-const` | `heartbeat` is never reassigned |
+| `agent/server/src/kernel.ts:7` | `@typescript-eslint/no-unused-vars` | `Approval` type import is unused |
+| `agent/web/src/App.tsx:51` | `react-hooks/exhaustive-deps` | effect misses `agent` in its dependency list |
+| `agent/web/src/components/ToolCard.tsx:37` | `no-useless-assignment` | `parsed` is reassigned before use |
+| `agent/web/src/lib/useAgent.ts:35` | `@typescript-eslint/no-unused-vars` | `Workspace` type import is unused |
+| `agent/web/src/lib/useAgent.ts:513` | `react-hooks/exhaustive-deps` | effect misses `detail` in its dependency list |
+
+Each row is cleared by the batch that owns the file, not by suppressing the rule.
+
+### CI
+
+`.github/workflows/prism.yml` runs on every push and pull request:
+
+- typecheck: server, server tests, web, web tests
+- lint: `npm run lint` over the whole `agent/` workspace
+- tests: server suite and web suite
+- build: server + web
+
+### Version single source
+
+The kernel version is read at startup (`agent/server/src/config.ts`) from the first
+readable candidate in a fixed order: the module directory's `package.json` (the
+desktop single-file bundle's sidecar), `agent/server/package.json` (tsx and `tsc`
+builds), then `agent/package.json`. The repository root's `package.json` is
+deliberately **not** a candidate — that is the legacy product line's version.
+
+Every failure path (unreadable file, malformed JSON, missing or blank `version`)
+skips that candidate; if every candidate fails, the kernel falls back to
+`FALLBACK_VERSION = "0.1.0"`. That constant is a second copy of the version and must
+be changed together with `agent/server/package.json` — `tests/version.test.ts` pins
+both the fallback and the candidate order. The desktop host stamps the same value
+into its sidecar manifest (`desktop/scripts/prebuild.mjs`), so `GET /api/health`
+reports the version that is actually shipped in all three run forms.
 
 ## Desktop host
 

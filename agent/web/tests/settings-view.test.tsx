@@ -1,0 +1,175 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SettingsView } from "../src/components/SettingsView.js";
+import type { Health, Session } from "../src/lib/types.js";
+
+const health: Health = {
+  name: "prism-agent",
+  version: "0.1.0",
+  model: { name: "prism-demo", demo: true },
+  defaultModel: "prism-demo",
+  models: [{ name: "prism-demo", demo: true }],
+  workspace: "F:/Nexus/Interaction/agent/workspace",
+  uptimeMs: 1234,
+};
+
+const session: Session = {
+  id: "s-1",
+  title: "重构内核",
+  status: "running",
+  model: "prism-demo",
+  projectId: "p-1",
+  workspaceId: "ws-a",
+  workspace: "默认工作区",
+  scope: "local",
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+type SettingsProps = ComponentProps<typeof SettingsView>;
+
+function renderSettings(overrides: Partial<SettingsProps> = {}) {
+  const props: SettingsProps = {
+    health,
+    session,
+    connection: "live",
+    onOpenView: vi.fn(),
+    onOpenCommand: vi.fn(),
+    onOpenUser: vi.fn(),
+    onRefreshSession: vi.fn(),
+    ...overrides,
+  };
+  render(<SettingsView {...props} />);
+  return props;
+}
+
+function groups(): HTMLElement[] {
+  return Array.from(document.querySelectorAll(".settings-group")) as HTMLElement[];
+}
+
+function items(): HTMLElement[] {
+  return Array.from(document.querySelectorAll(".settings-item")) as HTMLElement[];
+}
+
+function findItem(name: string): HTMLElement {
+  const item = items().find(
+    (element) => element.querySelector("strong")?.textContent === name,
+  );
+  if (!item) throw new Error("settings item not found: " + name);
+  return item;
+}
+
+function stubClipboard(writeText: () => Promise<void>): void {
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(navigator, "clipboard");
+});
+
+describe("设置独立页面", () => {
+  it("按通用、功能、Agent、数据四组铺开，合计 24 项", () => {
+    renderSettings();
+    expect(groups()).toHaveLength(4);
+    expect(groups().map((group) => group.querySelector("h2")?.textContent)).toEqual([
+      "通用",
+      "功能",
+      "Agent",
+      "数据",
+    ]);
+    expect(
+      groups().map((group) => group.querySelector(".settings-group-count")?.textContent),
+    ).toEqual(["4", "5", "10", "5"]);
+    expect(items()).toHaveLength(24);
+  });
+
+  it("未接入的能力明确标注，不做成看起来能点的按钮", () => {
+    renderSettings();
+    const browser = findItem("浏览器");
+    expect(browser.className).toContain("is-unavailable");
+    expect(browser.getAttribute("aria-disabled")).toBe("true");
+    expect(browser.tagName).toBe("DIV");
+    expect(screen.queryByRole("button", { name: /浏览器/ })).toBeNull();
+
+    const memory = findItem("记忆");
+    expect(memory.className).toContain("is-unavailable");
+  });
+
+  it("版本取自内核健康检查，页脚同时报出会话状态", () => {
+    renderSettings();
+    expect(findItem("版本更新").textContent).toContain("v0.1.0");
+    expect(document.body.textContent).toContain("本地内核版本 0.1.0");
+    expect(document.body.textContent).toContain("运行中");
+  });
+
+  it("内核未连接时版本显示为未连接", () => {
+    renderSettings({ health: null, session: null });
+    expect(findItem("版本更新").textContent).toContain("未连接");
+    expect(document.body.textContent).toContain("本地内核版本 —");
+  });
+
+  it("刷新会话按钮回调上层", async () => {
+    const props = renderSettings();
+    await userEvent.click(screen.getByRole("button", { name: /刷新会话/ }));
+    expect(props.onRefreshSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("指令行入口打开指令行", async () => {
+    const props = renderSettings();
+    await userEvent.click(findItem("指令行"));
+    expect(props.onOpenCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("远程控制与定时任务分别跳到对应页面", async () => {
+    const props = renderSettings();
+    await userEvent.click(findItem("远程控制"));
+    expect(props.onOpenView).toHaveBeenCalledWith("remote");
+
+    await userEvent.click(findItem("定时任务"));
+    expect(props.onOpenView).toHaveBeenCalledWith("scheduled");
+  });
+
+  it("用户入口打开用户面板", async () => {
+    const props = renderSettings();
+    await userEvent.click(findItem("用户"));
+    expect(props.onOpenUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("复制诊断写进剪贴板并给出反馈", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    stubClipboard(writeText);
+    renderSettings();
+
+    await userEvent.click(screen.getByRole("button", { name: "复制诊断" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "已复制" })).toBeInTheDocument();
+    });
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(writeText.mock.calls[0]?.[0] as string) as {
+      kernel: Health | null;
+      session: { id: string; status: string; model: string } | null;
+      connection: string;
+    };
+    expect(payload.kernel?.version).toBe("0.1.0");
+    expect(payload.session?.status).toBe("running");
+    expect(payload.connection).toBe("live");
+  });
+
+  it("剪贴板不可用时不谎报成功", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    stubClipboard(writeText);
+    renderSettings();
+
+    await userEvent.click(screen.getByRole("button", { name: "复制诊断" }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByRole("button", { name: "复制诊断" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "已复制" })).toBeNull();
+  });
+});

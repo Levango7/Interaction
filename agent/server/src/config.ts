@@ -1,8 +1,18 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const serverRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const repoRoot = path.resolve(serverRoot, "..", "..");
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * 版本号的最后兜底常量。正常路径下版本来自 agent/server/package.json；
+ * 这个常量只在「所有候选文件都读不到」时使用（例如内核被单文件打包后
+ * 旁车文件缺失）。它必须与 agent/server/package.json 保持一致 —— 由
+ * tests/version.test.ts 钉住，改版本时两处一起改。
+ */
+export const FALLBACK_VERSION = "0.1.0";
 
 function envString(name: string): string | undefined {
   const value = process.env[name];
@@ -20,6 +30,69 @@ function envList(name: string, fallback: string[]): string[] {
   const raw = envString(name);
   if (!raw) return fallback;
   return raw.split(",").map((item) => item.trim()).filter(Boolean);
+}
+
+/** 从 package.json 原文里取出合法版本号；内容损坏或缺字段一律视为「没有版本」。 */
+export function parsePackageVersion(raw: string): string | null {
+  try {
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    if (typeof parsed.version !== "string") return null;
+    const version = parsed.version.trim();
+    return version ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 读取 package.json 原文；读取失败抛错，由 resolveVersionFrom 统一兜住。 */
+function readPackageText(file: string): string {
+  return fs.readFileSync(file, "utf8");
+}
+
+/** 读取器类型：便于测试注入确定性的内容，不必在磁盘上造文件。 */
+export type PackageTextReader = (file: string) => string;
+
+/**
+ * 版本候选路径，按优先级排列：
+ *   ① moduleDir/package.json —— 桌面单文件包（desktop/resources/kernel/package.json，
+ *      由 desktop/scripts/prebuild.mjs 注入 version）
+ *   ② serverRoot/package.json —— tsx 直跑与 tsc 构建产物都落在这里
+ *   ③ serverRoot/../package.json —— agent workspace 根
+ * 刻意**不**包含仓库根 package.json：那是旧产品线的版本号，与内核无关。
+ */
+export function versionCandidates(): string[] {
+  return [
+    path.join(moduleDir, "package.json"),
+    path.join(serverRoot, "package.json"),
+    path.join(serverRoot, "..", "package.json"),
+  ];
+}
+
+/**
+ * 按候选顺序取第一个能读出合法 version 的文件。
+ * 读取失败、内容损坏、缺 version 字段都只是「跳过这个候选」——
+ * **任何失败都不得阻止内核启动**，全部候选失效时退回常量。
+ */
+export function resolveVersionFrom(
+  candidates: string[],
+  read: PackageTextReader = readPackageText,
+): string {
+  for (const file of candidates) {
+    let raw: string;
+    try {
+      raw = read(file);
+    } catch {
+      continue;
+    }
+    const version = parsePackageVersion(raw);
+    if (version) return version;
+  }
+  return FALLBACK_VERSION;
+}
+
+/** 内核版本号的唯一入口：三种运行形态（tsx / 构建产物 / 桌面单文件包）结果一致。 */
+export function resolveVersion(): string {
+  return resolveVersionFrom(versionCandidates());
 }
 
 export interface AppConfig {
@@ -122,6 +195,6 @@ export function loadConfig(): AppConfig {
         }
       : {}),
     bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
-    version: "0.1.0",
+    version: resolveVersion(),
   };
 }

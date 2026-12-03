@@ -74,6 +74,16 @@ if (!fs.existsSync(path.join(webDist, "index.html"))) {
 const esbuildPath = require.resolve("esbuild");
 const { build } = await import(pathToFileUrl(esbuildPath));
 
+/* 版本号必须在**清空目标目录之前**读好并校验：否则校验失败时
+ * resources/kernel/ 只剩 index.js、没有旁车 package.json，桌面端启动
+ * 会静默退回兜底常量，而构建在半成品状态结束。 */
+const kernelVersion = JSON.parse(
+  fs.readFileSync(path.join(agentRoot, "server", "package.json"), "utf8"),
+).version;
+if (typeof kernelVersion !== "string" || !kernelVersion.trim()) {
+  throw new Error("agent/server/package.json 缺少合法的 version 字段");
+}
+
 const kernelTarget = path.join(desktopRoot, "resources", "kernel");
 fs.rmSync(kernelTarget, { recursive: true, force: true });
 fs.mkdirSync(kernelTarget, { recursive: true });
@@ -94,10 +104,21 @@ await build({
   },
   logLevel: "warning",
 });
+/* 桌面单文件包的旁车 package.json 必须带上同一个 version —— 内核运行时按
+ * 「模块目录 → server 根 → workspace 根」的顺序找 version（见
+ * agent/server/src/config.ts），这个旁车文件正好命中第一优先级，于是三种
+ * 运行形态（tsx / 构建产物 / 桌面单文件包）对外报的版本号完全一致。
+ * 先写临时文件再 rename：中途崩溃不会留下半截 JSON。 */
+const manifestTmp = path.join(kernelTarget, "package.json.tmp");
 fs.writeFileSync(
-  path.join(kernelTarget, "package.json"),
-  JSON.stringify({ type: "module", name: "prism-agent-kernel", private: true }, null, 2) + "\n",
+  manifestTmp,
+  JSON.stringify(
+    { type: "module", name: "prism-agent-kernel", version: kernelVersion, private: true },
+    null,
+    2,
+  ) + "\n",
 );
+fs.renameSync(manifestTmp, path.join(kernelTarget, "package.json"));
 log("kernel → resources/kernel/index.js (" + Math.round(fs.statSync(path.join(kernelTarget, "index.js")).size / 1024) + " KB)");
 
 /* ---------- ④ 界面 ---------- */
