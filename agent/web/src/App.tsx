@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Composer } from "./components/Composer.js";
 import { ChatTimeline } from "./components/ChatTimeline.js";
+import { ApprovalCard } from "./components/ApprovalCard.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { ExtensionsView } from "./components/ExtensionsView.js";
 import { Icon } from "./components/Icon.js";
@@ -201,6 +202,17 @@ export default function App() {
               taskCount={agent.tasks.length}
               onSuggestion={(prompt) => void agent.send(prompt, { permissionMode })}
             />
+            {agent.pendingApprovals.length > 0 && (
+              <div className="inline-approvals" aria-label="待审批">
+                {agent.pendingApprovals.map((approval) => (
+                  <ApprovalCard
+                    key={approval.id}
+                    approval={approval}
+                    onDecision={(id, decision) => void agent.approve(id, decision)}
+                  />
+                ))}
+              </div>
+            )}
             <Composer
               disabled={!agent.activeId}
               running={Boolean(agent.runId)}
@@ -264,7 +276,7 @@ export default function App() {
       <Inspector
         session={agent.activeSession}
         plan={agent.plan}
-        approvals={agent.detail?.approvals ?? []}
+        approvals={[]}
         health={agent.health}
         projectName={agent.currentProject?.name ?? null}
         workspace={agent.currentWorkspace}

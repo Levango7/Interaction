@@ -816,6 +816,23 @@
   white-space: nowrap;
 }
 
+/* 待审批卡片直接贴在输入框上方：移动端右侧栏不可见时也能审批 */
+.inline-approvals {
+  width: 100%;
+  max-width: min(1280px, 100%);
+  margin: 0 auto 10px;
+  padding: 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .inline-approvals {
+    padding: 0 12px;
+  }
+}
+
 /* ---------- 模型与思考强度：一个三层上拉框 ---------- */
 .model-wrap {
   position: relative;
