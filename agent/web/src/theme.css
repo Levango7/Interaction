@@ -1,0 +1,234 @@
+/* ===== Prism 主题层 =====
+ * 由 lib/theme.ts 在启动时把偏好写到 <html> 的四个属性：
+ *   data-theme      light | dark
+ *   data-accent     amber | sky | celadon | rose | violet
+ *   data-wallpaper  none | aurora | grid | dots | paper
+ *   data-density    cozy | compact
+ * 本文件只做覆盖，不改 styles.css 的结构；调色板 / 壁纸 / 密度全部在这里。
+ */
+
+:root {
+  /* 底色与壁纸拆成两层：壁纸叠在底色之上，互不覆盖 */
+  --prism-bg:
+    radial-gradient(1000px 640px at 18% -8%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%),
+    radial-gradient(900px 700px at 88% 8%, rgba(127, 185, 232, 0.08), transparent 58%),
+    linear-gradient(160deg, #19130f 0%, #15110e 55%, #120f0c 100%);
+  --prism-wallpaper: none;
+}
+
+body {
+  background: var(--prism-wallpaper), var(--prism-bg);
+  background-attachment: fixed;
+}
+
+/* ---------- 主题色 ---------- */
+:root[data-accent="amber"] {
+  --accent: #f0b24a;
+  --accent-2: #ffd27f;
+  --accent-ink: #3c2510;
+}
+
+:root[data-accent="sky"] {
+  --accent: #66b3e8;
+  --accent-2: #a6d8ff;
+  --accent-ink: #0b2436;
+}
+
+:root[data-accent="celadon"] {
+  --accent: #74c7a4;
+  --accent-2: #b0e8ce;
+  --accent-ink: #0c2e24;
+}
+
+:root[data-accent="rose"] {
+  --accent: #ea8f9f;
+  --accent-2: #f8c1cb;
+  --accent-ink: #3a121b;
+}
+
+:root[data-accent="violet"] {
+  --accent: #ab8ee6;
+  --accent-2: #cfb8f7;
+  --accent-ink: #221338;
+}
+
+:root[data-accent] {
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* ---------- 亮色模式 ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f3ec;
+  --bg-2: #efe8de;
+  --panel: rgba(255, 253, 249, 0.82);
+  --panel-solid: #fffdf9;
+  --panel-2: rgba(247, 241, 233, 0.9);
+  --line: rgba(64, 46, 28, 0.11);
+  --line-strong: rgba(64, 46, 28, 0.2);
+  --text: #241c14;
+  --muted: #6b5b4b;
+  --muted-2: #8a7866;
+  --shadow: 0 22px 55px rgba(80, 60, 40, 0.15);
+  --prism-bg:
+    radial-gradient(1000px 640px at 14% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%),
+    radial-gradient(900px 700px at 90% 2%, rgba(127, 185, 232, 0.12), transparent 60%),
+    linear-gradient(160deg, #fbf8f2 0%, #f4eee5 55%, #efe8de 100%);
+}
+
+/* 亮色下这些块在 styles.css 里是硬编码深色，必须逐个覆写 */
+:root[data-theme="light"] .topbar {
+  background: rgba(250, 247, 242, 0.88);
+}
+
+:root[data-theme="light"] .sidebar {
+  background: linear-gradient(180deg, rgba(255, 252, 247, 0.92), rgba(246, 240, 232, 0.94));
+}
+
+:root[data-theme="light"] .inspector {
+  background: linear-gradient(180deg, rgba(255, 252, 247, 0.9), rgba(247, 241, 233, 0.94));
+}
+
+:root[data-theme="light"] .composer {
+  background: linear-gradient(170deg, rgba(255, 253, 249, 0.98), rgba(248, 243, 236, 0.98));
+  box-shadow: 0 16px 40px rgba(90, 70, 50, 0.12);
+}
+
+:root[data-theme="light"] .composer-shell {
+  background: linear-gradient(180deg, rgba(247, 242, 235, 0), rgba(247, 242, 235, 0.9) 34%);
+}
+
+:root[data-theme="light"] .command-panel {
+  background: linear-gradient(160deg, rgba(255, 253, 249, 0.99), rgba(245, 239, 231, 0.99));
+}
+
+:root[data-theme="light"] .utility-panel {
+  background: linear-gradient(160deg, rgba(255, 253, 249, 0.98), rgba(246, 240, 232, 0.99));
+}
+
+:root[data-theme="light"] .user-attachment {
+  background: rgba(64, 46, 28, 0.05);
+}
+
+:root[data-theme="light"] select option {
+  background: #fbf8f3;
+  color: #241c14;
+}
+
+:root[data-theme="light"] .assistant-body pre,
+:root[data-theme="light"] .tool-detail pre,
+:root[data-theme="light"] .approval-args pre {
+  background: #efe8de;
+  color: #2a2118;
+}
+
+/* 亮色下这些文案原本是浅色字（深底专用），必须压深 */
+:root[data-theme="light"] .demo-banner {
+  color: #6b5638;
+}
+
+:root[data-theme="light"] .demo-banner code {
+  color: color-mix(in srgb, var(--accent) 55%, #241c14);
+}
+
+:root[data-theme="light"] .error-banner {
+  color: #8f2f26;
+}
+
+:root[data-theme="light"] .composer-error,
+:root[data-theme="light"] .view-error {
+  color: #a33a2c;
+}
+
+:root[data-theme="light"] .user-attachment summary {
+  color: #6b5638;
+}
+
+/* 下拉框的自绘背景是硬编码深色（UA 的 option 我们已单独处理） */
+:root[data-theme="light"] .workspace-select-row select,
+:root[data-theme="light"] .task-status-select {
+  background: #f3ece2;
+  color: #5e4d3c;
+}
+
+:root[data-theme="light"] .permission-select {
+  color: color-mix(in srgb, var(--accent) 55%, #241c14);
+}
+
+:root[data-theme="light"] .permission-select.is-read-only {
+  color: #24587a;
+}
+
+:root[data-theme="light"] ::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: #241c14;
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(80, 60, 40, 0.18);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* ---------- 壁纸 ---------- */
+:root[data-wallpaper="none"] {
+  --prism-wallpaper: none;
+}
+
+:root[data-wallpaper="aurora"] {
+  --prism-wallpaper:
+    radial-gradient(1100px 700px at 12% -8%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    radial-gradient(900px 600px at 92% 6%, color-mix(in srgb, var(--blue) 10%, transparent), transparent 60%);
+}
+
+:root[data-wallpaper="grid"] {
+  --prism-wallpaper:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--text) 4%, transparent) 0 1px, transparent 1px 30px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--text) 4%, transparent) 0 1px, transparent 1px 30px);
+}
+
+:root[data-wallpaper="dots"] {
+  --prism-wallpaper:
+    radial-gradient(color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1.6px) 0 0 / 22px 22px;
+}
+
+:root[data-wallpaper="paper"] {
+  --prism-wallpaper:
+    repeating-linear-gradient(116deg, color-mix(in srgb, var(--text) 3.2%, transparent) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(24deg, color-mix(in srgb, var(--text) 2.4%, transparent) 0 1px, transparent 1px 7px);
+}
+
+/* ---------- 布局密度 ---------- */
+:root[data-density="compact"] .settings-item {
+  padding: 7px 9px;
+  gap: 8px;
+}
+
+:root[data-density="compact"] .settings-item-copy strong {
+  font-size: 11px;
+}
+
+:root[data-density="compact"] .side-nav-item {
+  padding: 5px 8px;
+}
+
+:root[data-density="compact"] .session-item {
+  padding: 7px 9px;
+}
+
+:root[data-density="compact"] .inspector-card {
+  padding: 10px;
+}
+
+:root[data-density="compact"] .composer {
+  padding: 10px 12px 9px;
+}
+
+:root[data-density="compact"] .task-row {
+  padding: 7px 9px;
+}
+
+:root[data-density="compact"] .assistant-body {
+  line-height: 1.45;
+}

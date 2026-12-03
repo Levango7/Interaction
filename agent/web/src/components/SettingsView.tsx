@@ -3,6 +3,18 @@ import type { Health, Session } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { desktopApi } from "../lib/desktop.js";
 import { compactPath, statusLabel } from "../lib/format.js";
+import {
+  ACCENTS,
+  DENSITIES,
+  THEME_MODES,
+  WALLPAPERS,
+  applyTheme,
+  loadTheme,
+  saveTheme,
+  type DensityId,
+  type ThemePrefs,
+  type WallpaperId,
+} from "../lib/theme.js";
 import { Icon, type IconName } from "./Icon.js";
 
 interface SettingsViewProps {
@@ -20,9 +32,11 @@ interface SettingsItem {
   name: string;
   desc: string;
   icon: IconName;
-  status: string;
+  status?: string;
   action?: () => void;
   ready?: boolean;
+  /** 行内控件：有 control 的行不是导航项，直接改主题。 */
+  control?: "mode" | "accent" | "wallpaper" | "density";
 }
 
 interface SettingsGroup {
@@ -30,6 +44,33 @@ interface SettingsGroup {
   title: string;
   hint: string;
   items: SettingsItem[];
+}
+
+function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onSelect,
+}: {
+  label: string;
+  options: { id: T; label: string }[];
+  value: T;
+  onSelect: (id: T) => void;
+}) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={value === option.id}
+          onClick={() => onSelect(option.id)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function SettingsView({
@@ -48,6 +89,18 @@ export function SettingsView({
     hasKey: boolean;
   } | null>(null);
   const desktop = desktopApi();
+  const [theme, setTheme] = useState<ThemePrefs>(() => loadTheme());
+
+  const updateTheme = (patch: Partial<ThemePrefs>) => {
+    const next = { ...theme, ...patch };
+    setTheme(next);
+    saveTheme(next);
+  };
+
+  /* 主题改动立刻落到 <html>；单独挂载设置页（不经 main.tsx）时也保持一致。 */
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -95,16 +148,30 @@ export function SettingsView({
         {
           id: "appearance",
           name: "外观",
-          desc: "深色界面 · 跟随窗口尺寸",
+          desc: "亮色 / 暗色 / 跟随系统",
           icon: "edit",
-          status: "深色",
+          control: "mode",
         },
         {
           id: "theme",
-          name: "主题",
-          desc: "Prism 琥珀主题",
+          name: "主题色",
+          desc: "强调色与高亮",
           icon: "sparkles",
-          status: "默认",
+          control: "accent",
+        },
+        {
+          id: "wallpaper",
+          name: "壁纸",
+          desc: "背景纹理与氛围",
+          icon: "layers",
+          control: "wallpaper",
+        },
+        {
+          id: "layout",
+          name: "布局",
+          desc: "界面密度",
+          icon: "grid",
+          control: "density",
         },
         {
           id: "mode",
@@ -231,6 +298,54 @@ export function SettingsView({
     },
   ];
 
+  const renderControl = (control: NonNullable<SettingsItem["control"]>) => {
+    if (control === "mode") {
+      return (
+        <Segmented
+          label="外观模式"
+          options={THEME_MODES}
+          value={theme.mode}
+          onSelect={(id) => updateTheme({ mode: id })}
+        />
+      );
+    }
+    if (control === "accent") {
+      return (
+        <div className="swatches" role="group" aria-label="主题色">
+          {ACCENTS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={"swatch swatch-" + item.id}
+              aria-label={item.label}
+              title={item.label}
+              aria-pressed={theme.accent === item.id}
+              onClick={() => updateTheme({ accent: item.id })}
+            />
+          ))}
+        </div>
+      );
+    }
+    if (control === "wallpaper") {
+      return (
+        <Segmented
+          label="壁纸"
+          options={WALLPAPERS}
+          value={theme.wallpaper}
+          onSelect={(id: WallpaperId) => updateTheme({ wallpaper: id })}
+        />
+      );
+    }
+    return (
+      <Segmented
+        label="界面密度"
+        options={DENSITIES}
+        value={theme.density}
+        onSelect={(id: DensityId) => updateTheme({ density: id })}
+      />
+    );
+  };
+
   return (
     <section className="content-view">
       <header className="view-head settings-page-head">
@@ -263,16 +378,17 @@ export function SettingsView({
             </header>
             <div className="settings-items">
               {group.items.map((item) => {
-                /* 有 action 才是真入口；没有 action 的一律是只读展示。
-                   仅「无 action」的项才套 is-unavailable（未接入/未配置）——
-                   否则像「远程控制 / MCP」这种有去向但未配置的项会被误置灰，
-                   看起来不能点，和实际行为相反。 */
+                /* 三种行：action = 真入口；control = 行内主题控件；其余 = 只读展示。
+                   is-unavailable 只作用于只读且未接入/未配置的项 —— 有去向但未配置
+                   的项（远程控制 / MCP）保持可点外观，避免「看着不能点其实能点」。 */
                 const unavailable = item.status === "未接入" || item.status === "未配置";
-                const readonlyStatus = !item.action && !unavailable;
+                const readonlyStatus = !item.action && !item.control && !unavailable;
                 const className =
                   "settings-item" +
-                  (item.action ? " is-action" : " is-readonly") +
-                  (unavailable && !item.action ? " is-unavailable" : "");
+                  (item.action ? " is-action" : "") +
+                  (item.control ? " is-control" : "") +
+                  (readonlyStatus ? " is-readonly" : "") +
+                  (unavailable && !item.action && !item.control ? " is-unavailable" : "");
                 const content = (
                   <>
                     <span className="settings-item-icon">
@@ -282,23 +398,38 @@ export function SettingsView({
                       <strong>{item.name}</strong>
                       <span>{item.desc}</span>
                     </span>
-                    <em className={item.ready ? "is-ready" : ""}>
-                      {item.status}
-                      {readonlyStatus ? " · 只读" : ""}
-                    </em>
+                    {item.control ? null : (
+                      <em className={item.ready ? "is-ready" : ""}>
+                        {item.status ?? ""}
+                        {readonlyStatus ? " · 只读" : ""}
+                      </em>
+                    )}
                     {item.action && <Icon name="chevron" size={13} />}
                   </>
                 );
-                return item.action ? (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={className}
-                    onClick={item.action}
-                  >
-                    {content}
-                  </button>
-                ) : (
+                if (item.action) {
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={className}
+                      onClick={item.action}
+                    >
+                      {content}
+                    </button>
+                  );
+                }
+                if (item.control) {
+                  return (
+                    <div key={item.id} className={className}>
+                      {content}
+                      <span className="settings-item-control">
+                        {renderControl(item.control)}
+                      </span>
+                    </div>
+                  );
+                }
+                return (
                   <div
                     key={item.id}
                     className={className}

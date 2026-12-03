@@ -70,10 +70,16 @@ function stubClipboard(writeText: () => Promise<void>): void {
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, "clipboard");
+  localStorage.clear();
+  const root = document.documentElement;
+  delete root.dataset.theme;
+  delete root.dataset.accent;
+  delete root.dataset.wallpaper;
+  delete root.dataset.density;
 });
 
 describe("设置独立页面", () => {
-  it("按通用、功能、Agent、数据四组铺开，合计 24 项", () => {
+  it("按通用、功能、Agent、数据四组铺开，合计 26 项", () => {
     renderSettings();
     expect(groups()).toHaveLength(4);
     expect(groups().map((group) => group.querySelector("h2")?.textContent)).toEqual([
@@ -84,8 +90,8 @@ describe("设置独立页面", () => {
     ]);
     expect(
       groups().map((group) => group.querySelector(".settings-group-count")?.textContent),
-    ).toEqual(["4", "5", "10", "5"]);
-    expect(items()).toHaveLength(24);
+    ).toEqual(["6", "5", "10", "5"]);
+    expect(items()).toHaveLength(26);
   });
 
   it("未接入的能力明确标注，不做成看起来能点的按钮", () => {
@@ -102,9 +108,9 @@ describe("设置独立页面", () => {
 
   it("没有动作的设置项明确标为只读，不再像可点的按钮", () => {
     renderSettings();
-    /* 这四项曾经 status 正常、外观与可点项一样，但点击没有任何反应。
-       现在：div（不是按钮）+ is-readonly + 状态胶囊带「只读」+ title 解释。 */
-    for (const name of ["外观", "主题", "模式", "版本更新"]) {
+    /* 「模式 / 版本更新」没有行为：div（不是按钮）+ is-readonly +
+       状态胶囊带「只读」+ title 解释。外观/主题色/壁纸/布局已变成真控件。 */
+    for (const name of ["模式", "版本更新"]) {
       const item = findItem(name);
       expect(item.tagName).toBe("DIV");
       expect(item.className).toContain("is-readonly");
@@ -117,6 +123,46 @@ describe("设置独立页面", () => {
     }
     /* 浏览器态的大模型只读（没有桌面宿主可打开模型配置） */
     expect(findItem("大模型").textContent).toContain("只读");
+  });
+
+  it("外观 / 主题色 / 壁纸 / 布局是直接生效并持久化的真控件", async () => {
+    renderSettings();
+    const root = document.documentElement;
+
+    await userEvent.click(screen.getByRole("button", { name: "亮色" }));
+    expect(root.dataset.theme).toBe("light");
+
+    await userEvent.click(screen.getByRole("button", { name: "天青" }));
+    expect(root.dataset.accent).toBe("sky");
+
+    await userEvent.click(screen.getByRole("button", { name: "网格" }));
+    expect(root.dataset.wallpaper).toBe("grid");
+
+    await userEvent.click(screen.getByRole("button", { name: "紧凑" }));
+    expect(root.dataset.density).toBe("compact");
+
+    const saved = JSON.parse(localStorage.getItem("prism.theme.v1") ?? "{}") as Record<
+      string,
+      string
+    >;
+    expect(saved).toMatchObject({
+      mode: "light",
+      accent: "sky",
+      wallpaper: "grid",
+      density: "compact",
+    });
+  });
+
+  it("主题控件行不是导航项：无 chevron、无 aria-disabled、不是 button 行", () => {
+    renderSettings();
+    for (const name of ["外观", "主题色", "壁纸", "布局"]) {
+      const item = findItem(name);
+      expect(item.tagName).toBe("DIV");
+      expect(item.className).toContain("is-control");
+      expect(item.className).not.toContain("is-action");
+      expect(item.getAttribute("aria-disabled")).toBeNull();
+      expect(item.querySelectorAll("svg")).toHaveLength(1);
+    }
   });
 
   it("有去向但未配置的项仍可点，不因未配置而置灰", () => {
