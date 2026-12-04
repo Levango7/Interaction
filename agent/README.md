@@ -284,7 +284,7 @@ The web workspace has its own Vitest suite (jsdom + Testing Library):
 
 ```bash
 cd agent
-npm run test -w web            # 51 test cases over 7 files
+npm run test -w web            # 48 test cases over 7 files
 npm run typecheck:test -w web # tests are type-checked separately (tsconfig.test.json)
 ```
 
@@ -316,11 +316,9 @@ It covers the UI pieces that a visual pass cannot prove:
   nothing when clicked.
 - `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own
   left navigation: four section headings (基础设置 / Agent 能力 / 数据与统计 / 其他)
-  and 21 category pages, plus a settings-wide search; theme controls (light/dark/system,
+  and 24 category pages, plus a settings-wide search; theme controls (light/dark/system,
   five accents, five wallpapers, two densities) apply immediately and persist;
-  unavailable entries are not buttons; the version comes from the kernel health check;
-  "copy diagnostics" writes to the clipboard and does not report success when the
-  clipboard rejects.
+  unavailable entries are not buttons; the version comes from the kernel health check.
 - `web/tests/theme.test.ts` — tolerant theme parsing, system-mode resolution, the
   four `data-*` attributes, and save/load round-trips.
 - `web/tests/command-palette.test.tsx` — the terminal-style command line forwards the

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Health, Session } from "../lib/types.js";
+import type { Health } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { desktopApi } from "../lib/desktop.js";
 import { compactPath } from "../lib/format.js";
@@ -19,12 +19,9 @@ import { Icon, type IconName } from "./Icon.js";
 
 interface SettingsViewProps {
   health: Health | null;
-  session: Session | null;
-  connection: "connecting" | "live" | "offline";
   onOpenView: (view: AppView) => void;
   onOpenCommand: () => void;
   onOpenUser: () => void;
-  onRefreshSession: () => void;
   onBack: () => void;
 }
 
@@ -83,15 +80,11 @@ function Segmented<T extends string>({
 
 export function SettingsView({
   health,
-  session,
-  connection,
   onOpenView,
   onOpenCommand,
   onOpenUser,
-  onRefreshSession,
   onBack,
 }: SettingsViewProps) {
-  const [copied, setCopied] = useState(false);
   const [activeCategoryId, setActiveCategoryId] = useState("general");
   const [query, setQuery] = useState("");
   const [desktopModel, setDesktopModel] = useState<{
@@ -123,24 +116,6 @@ export function SettingsView({
       cancelled = true;
     };
   }, [desktop]);
-
-  const copyDiagnostics = async () => {
-    const payload = {
-      kernel: health,
-      session: session
-        ? { id: session.id, status: session.status, model: session.model }
-        : null,
-      connection,
-      at: new Date().toISOString(),
-    };
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   const groups: SettingsDataGroup[] = [
     {
@@ -190,6 +165,13 @@ export function SettingsView({
           desc: "工作模式；编程/设计模式未接入",
           icon: "layers",
           status: "工作",
+        },
+        {
+          id: "shortcuts",
+          name: "键盘快捷键",
+          desc: "Ctrl K 搜索 · Ctrl N 新建会话 · Esc 关闭面板",
+          icon: "terminal",
+          status: "内置",
         },
       ],
     },
@@ -312,7 +294,7 @@ export function SettingsView({
   /* 26 个设置项按「基础设置 / Agent 能力 / 数据与统计 / 其他」重组为 21 个分类页；
      分组标题与分类名对齐主流桌面应用的设置结构，而不是只给四个大分组。 */
   const catalog: SettingsCategory[] = [
-    { id: "general", section: "基础设置", title: "常规", itemIds: ["user", "mode"] },
+    { id: "general", section: "基础设置", title: "常规", itemIds: ["user"] },
     {
       id: "appearance",
       section: "基础设置",
@@ -323,11 +305,19 @@ export function SettingsView({
     { id: "browser", section: "基础设置", title: "浏览器控制", itemIds: ["browser"] },
     { id: "device", section: "基础设置", title: "电脑控制", itemIds: ["device"] },
     { id: "remote", section: "基础设置", title: "远程设备", itemIds: ["remote"] },
+    { id: "automation", section: "基础设置", title: "自动化", itemIds: ["schedules"] },
+    {
+      id: "shortcuts",
+      section: "基础设置",
+      title: "键盘快捷键",
+      itemIds: ["shortcuts"],
+    },
+    { id: "persona", section: "Agent 能力", title: "个性化", itemIds: ["mode"] },
     {
       id: "behavior",
       section: "Agent 能力",
       title: "行为与工具",
-      itemIds: ["tools", "schedules"],
+      itemIds: ["tools"],
     },
     { id: "memory", section: "Agent 能力", title: "记忆", itemIds: ["memory"] },
     { id: "subagent", section: "Agent 能力", title: "子智能体", itemIds: ["subagent"] },
@@ -336,12 +326,12 @@ export function SettingsView({
     { id: "skills", section: "Agent 能力", title: "技能", itemIds: ["skills"] },
     { id: "command", section: "Agent 能力", title: "命令", itemIds: ["command"] },
     { id: "hooks", section: "Agent 能力", title: "钩子", itemIds: ["hooks"] },
+    { id: "vector", section: "Agent 能力", title: "向量搜索", itemIds: ["vector"] },
     { id: "sync", section: "数据与统计", title: "数据同步", itemIds: ["sync"] },
     { id: "usage", section: "数据与统计", title: "使用统计", itemIds: ["usage"] },
     { id: "projects", section: "数据与统计", title: "项目管理", itemIds: ["local"] },
     { id: "worktrees", section: "数据与统计", title: "Worktrees", itemIds: ["worktree"] },
     { id: "archive", section: "数据与统计", title: "归档", itemIds: ["archive"] },
-    { id: "vector", section: "其他", title: "向量搜索", itemIds: ["vector"] },
     { id: "version", section: "其他", title: "版本", itemIds: ["version"] },
   ];
   const sections: SettingsCategory["section"][] = [
@@ -488,16 +478,6 @@ export function SettingsView({
                 {matched.reduce((sum, entry) => sum + entry.items.length, 0)} 项匹配
               </p>
             )}
-          </div>
-          <div className="settings-head-actions">
-            <button className="button" onClick={onRefreshSession}>
-              <Icon name="refresh" size={15} />
-              刷新会话
-            </button>
-            <button className="button" onClick={() => void copyDiagnostics()}>
-              <Icon name="copy" size={15} />
-              {copied ? "已复制" : "复制诊断"}
-            </button>
           </div>
         </header>
 

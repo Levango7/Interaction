@@ -104,14 +104,9 @@ export default function App() {
     return (
       <SettingsView
         health={agent.health}
-        session={agent.activeSession}
-        connection={agent.connection}
         onOpenView={setView}
         onOpenCommand={() => setCommandOpen(true)}
         onOpenUser={() => setUtility("user")}
-        onRefreshSession={() => {
-          if (agent.activeId) void agent.selectSession(agent.activeId);
-        }}
         onBack={() => setView("chat")}
       />
     );

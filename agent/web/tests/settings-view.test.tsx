@@ -1,9 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen, within } from "@testing-library/react";import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/components/SettingsView.js";
-import type { Health, Session } from "../src/lib/types.js";
+import type { Health } from "../src/lib/types.js";
 
 const health: Health = {
   name: "prism-agent",
@@ -15,30 +14,14 @@ const health: Health = {
   uptimeMs: 1234,
 };
 
-const session: Session = {
-  id: "s-1",
-  title: "重构内核",
-  status: "running",
-  model: "prism-demo",
-  projectId: "p-1",
-  workspaceId: "ws-a",
-  workspace: "默认工作区",
-  scope: "local",
-  createdAt: 0,
-  updatedAt: 0,
-};
-
 type SettingsProps = ComponentProps<typeof SettingsView>;
 
 function renderSettings(overrides: Partial<SettingsProps> = {}) {
   const props: SettingsProps = {
     health,
-    session,
-    connection: "live",
     onOpenView: vi.fn(),
     onOpenCommand: vi.fn(),
     onOpenUser: vi.fn(),
-    onRefreshSession: vi.fn(),
     onBack: vi.fn(),
     ...overrides,
   };
@@ -71,15 +54,7 @@ function findItem(name: string): HTMLElement {
   return item;
 }
 
-function stubClipboard(writeText: () => Promise<void>): void {
-  Object.defineProperty(navigator, "clipboard", {
-    value: { writeText },
-    configurable: true,
-  });
-}
-
 afterEach(() => {
-  Reflect.deleteProperty(navigator, "clipboard");
   localStorage.clear();
   const root = document.documentElement;
   delete root.dataset.theme;
@@ -100,7 +75,7 @@ describe("设置独立页面", () => {
     expect(screen.getByRole("button", { name: /返回工作区/ })).toBeInTheDocument();
     expect(groups()).toHaveLength(1);
     expect(document.querySelector(".settings-group h2")).toBeNull();
-    expect(items()).toHaveLength(2);
+    expect(items()).toHaveLength(1);
 
     await openGroup("外观");
     expect(items()).toHaveLength(4);
@@ -143,8 +118,8 @@ describe("设置独立页面", () => {
 
   it("没有动作的设置项明确标为只读，不再像可点的按钮", async () => {
     renderSettings();
-    /* 「模式 / 版本更新」没有行为：div（不是按钮）+ is-readonly +
-       状态胶囊带「只读」+ title 解释。外观/主题色/壁纸/布局已变成真控件。 */
+    await openGroup("个性化");
+    /* 「模式」没有行为：div（不是按钮）+ is-readonly + 状态胶囊带「只读」+ title 解释。 */
     const mode = findItem("模式");
     expect(mode.tagName).toBe("DIV");
     expect(mode.className).toContain("is-readonly");
@@ -229,16 +204,10 @@ describe("设置独立页面", () => {
   });
 
   it("内核未连接时版本显示为未连接", async () => {
-    renderSettings({ health: null, session: null });
+    renderSettings({ health: null });
     await openGroup("版本");
     expect(findItem("版本更新").textContent).toContain("未连接");
     expect(document.body.textContent).toContain("版本 —");
-  });
-
-  it("刷新会话按钮回调上层", async () => {
-    const props = renderSettings();
-    await userEvent.click(screen.getByRole("button", { name: /刷新会话/ }));
-    expect(props.onRefreshSession).toHaveBeenCalledTimes(1);
   });
 
   it("指令行入口打开指令行", async () => {
@@ -254,7 +223,7 @@ describe("设置独立页面", () => {
     await userEvent.click(findItem("远程控制"));
     expect(props.onOpenView).toHaveBeenCalledWith("remote");
 
-    await openGroup("行为与工具");
+    await openGroup("自动化");
     await userEvent.click(findItem("定时任务"));
     expect(props.onOpenView).toHaveBeenCalledWith("scheduled");
   });
@@ -263,38 +232,5 @@ describe("设置独立页面", () => {
     const props = renderSettings();
     await userEvent.click(findItem("用户"));
     expect(props.onOpenUser).toHaveBeenCalledTimes(1);
-  });
-
-  it("复制诊断写进剪贴板并给出反馈", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    stubClipboard(writeText);
-    renderSettings();
-
-    await userEvent.click(screen.getByRole("button", { name: "复制诊断" }));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "已复制" })).toBeInTheDocument();
-    });
-    expect(writeText).toHaveBeenCalledTimes(1);
-    const payload = JSON.parse(writeText.mock.calls[0]?.[0] as string) as {
-      kernel: Health | null;
-      session: { id: string; status: string; model: string } | null;
-      connection: string;
-    };
-    expect(payload.kernel?.version).toBe("0.1.0");
-    expect(payload.session?.status).toBe("running");
-    expect(payload.connection).toBe("live");
-  });
-
-  it("剪贴板不可用时不谎报成功", async () => {
-    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
-    stubClipboard(writeText);
-    renderSettings();
-
-    await userEvent.click(screen.getByRole("button", { name: "复制诊断" }));
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledTimes(1);
-    });
-    expect(screen.getByRole("button", { name: "复制诊断" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "已复制" })).toBeNull();
   });
 });

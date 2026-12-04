@@ -874,7 +874,7 @@
   height: 100dvh;
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
 }
 

@@ -59,39 +59,51 @@ body {
 /* ---------- 亮色模式 ---------- */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f7f3ec;
-  --bg-2: #efe8de;
-  --panel: rgba(255, 253, 249, 0.82);
-  --panel-solid: #fffdf9;
-  --panel-2: rgba(247, 241, 233, 0.9);
-  --line: rgba(64, 46, 28, 0.11);
-  --line-strong: rgba(64, 46, 28, 0.2);
-  --text: #241c14;
-  --muted: #6b5b4b;
-  --muted-2: #8a7866;
-  --shadow: 0 22px 55px rgba(80, 60, 40, 0.15);
+  --bg: #f2ece2;
+  --bg-2: #e9e0d3;
+  --panel: rgba(255, 253, 249, 0.88);
+  --panel-solid: #fffdf8;
+  --panel-2: rgba(246, 239, 229, 0.92);
+  --line: rgba(74, 54, 34, 0.15);
+  --line-strong: rgba(74, 54, 34, 0.26);
+  --text: #2a2118;
+  --muted: #5f4d3b;
+  --muted-2: #7b6a57;
+  --shadow: 0 18px 44px rgba(80, 60, 40, 0.12);
   --prism-bg:
-    radial-gradient(1000px 640px at 14% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%),
-    radial-gradient(900px 700px at 90% 2%, rgba(127, 185, 232, 0.12), transparent 60%),
-    linear-gradient(160deg, #fbf8f2 0%, #f4eee5 55%, #efe8de 100%);
+    radial-gradient(1000px 640px at 14% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    radial-gradient(900px 700px at 90% 2%, rgba(127, 185, 232, 0.1), transparent 60%),
+    linear-gradient(160deg, #f7f1e7 0%, #efe7da 55%, #e9dfd0 100%);
 }
 
 /* 亮色下这些块在 styles.css 里是硬编码深色，必须逐个覆写 */
 :root[data-theme="light"] .topbar {
-  background: rgba(250, 247, 242, 0.88);
+  background: rgba(250, 246, 239, 0.9);
 }
 
 :root[data-theme="light"] .sidebar {
-  background: linear-gradient(180deg, rgba(255, 252, 247, 0.92), rgba(246, 240, 232, 0.94));
+  background: linear-gradient(180deg, rgba(252, 248, 241, 0.9), rgba(244, 237, 227, 0.94));
 }
 
 :root[data-theme="light"] .inspector {
-  background: linear-gradient(180deg, rgba(255, 252, 247, 0.9), rgba(247, 241, 233, 0.94));
+  background: linear-gradient(180deg, rgba(252, 248, 241, 0.9), rgba(246, 239, 230, 0.94));
 }
 
 :root[data-theme="light"] .composer {
-  background: linear-gradient(170deg, rgba(255, 253, 249, 0.98), rgba(248, 243, 236, 0.98));
+  background: linear-gradient(170deg, rgba(255, 252, 246, 0.98), rgba(246, 239, 230, 0.98));
   box-shadow: 0 16px 40px rgba(90, 70, 50, 0.12);
+}
+
+/* 设置页卡片：亮色下需要可见的边界与很轻的投影，否则一片白 */
+:root[data-theme="light"] .settings-group {
+  background: rgba(255, 253, 248, 0.9);
+  box-shadow:
+    0 1px 2px rgba(80, 60, 40, 0.06),
+    0 10px 28px rgba(80, 60, 40, 0.04);
+}
+
+:root[data-theme="light"] .settings-item {
+  background: rgba(247, 241, 232, 0.5);
 }
 
 :root[data-theme="light"] .composer-shell {
