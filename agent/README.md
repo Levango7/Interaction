@@ -299,7 +299,9 @@ It covers the UI pieces that a visual pass cannot prove:
   switch the assembly limit; Enter sends and Shift+Enter does not; a rejected send
   keeps the typed text; the running state swaps the send button for stop. On
   ≤760 px the workspace selector, permission control, context stats, command-line
-  launcher and the right panel are hidden (approval is still enforced by the kernel).
+  launcher and the right panel are hidden (approval is still enforced by the kernel);
+  the remaining toolbar items (attachments, screenshot, model, send) stay on **one**
+  row.
 - `web/tests/topbar.test.tsx` — the global top bar carries brand + new-chat + left toggle
   on the left and command / work panel / function panel + new-chat + right toggle on the
   right (its rendered height comes from CSS; jsdom has no layout engine, so the test
@@ -312,11 +314,12 @@ It covers the UI pieces that a visual pass cannot prove:
   (files → library) is wired up; the other five are honest placeholders that do
   nothing when clicked.
 - `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own
-  left navigation (back to workspace, search, four categories) and one category shown
-  at a time; theme controls (light/dark/system, five accents, five wallpapers, two
-  densities) apply immediately and persist; unavailable entries are not buttons; the
-  version comes from the kernel health check; "copy diagnostics" writes to the
-  clipboard and does not report success when the clipboard rejects.
+  left navigation: four section headings (基础设置 / Agent 能力 / 数据与统计 / 其他)
+  and 21 category pages, plus a settings-wide search; theme controls (light/dark/system,
+  five accents, five wallpapers, two densities) apply immediately and persist;
+  unavailable entries are not buttons; the version comes from the kernel health check;
+  "copy diagnostics" writes to the clipboard and does not report success when the
+  clipboard rejects.
 - `web/tests/theme.test.ts` — tolerant theme parsing, system-mode resolution, the
   four `data-*` attributes, and save/load round-trips.
 - `web/tests/command-palette.test.tsx` — the terminal-style command line forwards the

@@ -898,6 +898,19 @@
   overflow-y: auto;
 }
 
+.settings-nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-nav-title {
+  padding: 9px 9px 4px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--muted-2);
+}
+
 .settings-nav button {
   display: flex;
   align-items: center;
@@ -1052,6 +1065,16 @@
     flex-direction: row;
     overflow-x: auto;
     overflow-y: hidden;
+  }
+
+  .settings-nav-section {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .settings-nav-title {
+    padding: 0 6px;
+    white-space: nowrap;
   }
 
   .settings-nav button {
@@ -1231,25 +1254,33 @@
 }
 @media (max-width: 760px) {
   .composer-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
   }
 
   .composer-left-tools {
     order: 1;
-    justify-content: flex-start;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
   }
 
   .composer-right-tools {
     order: 2;
-    margin-left: 0;
-    justify-content: flex-end;
+    margin-left: auto;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
   }
 
   .permission-note,
   .composer-context-hint {
     display: none;
+  }
+
+  .model-trigger span {
+    max-width: 92px;
   }
 
   .context-popover {

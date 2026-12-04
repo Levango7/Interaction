@@ -40,11 +40,18 @@ interface SettingsItem {
   control?: "mode" | "accent" | "wallpaper" | "density";
 }
 
-interface SettingsGroup {
+interface SettingsDataGroup {
   id: string;
   title: string;
   hint: string;
   items: SettingsItem[];
+}
+
+interface SettingsCategory {
+  id: string;
+  section: "基础设置" | "Agent 能力" | "数据与统计" | "其他";
+  title: string;
+  itemIds: string[];
 }
 
 function Segmented<T extends string>({
@@ -85,7 +92,7 @@ export function SettingsView({
   onBack,
 }: SettingsViewProps) {
   const [copied, setCopied] = useState(false);
-  const [activeGroup, setActiveGroup] = useState("general");
+  const [activeCategoryId, setActiveCategoryId] = useState("general");
   const [query, setQuery] = useState("");
   const [desktopModel, setDesktopModel] = useState<{
     base: string;
@@ -135,7 +142,7 @@ export function SettingsView({
     }
   };
 
-  const groups: SettingsGroup[] = [
+  const groups: SettingsDataGroup[] = [
     {
       id: "general",
       title: "通用",
@@ -302,6 +309,55 @@ export function SettingsView({
     },
   ];
 
+  /* 26 个设置项按「基础设置 / Agent 能力 / 数据与统计 / 其他」重组为 21 个分类页；
+     分组标题与分类名对齐主流桌面应用的设置结构，而不是只给四个大分组。 */
+  const catalog: SettingsCategory[] = [
+    { id: "general", section: "基础设置", title: "常规", itemIds: ["user", "mode"] },
+    {
+      id: "appearance",
+      section: "基础设置",
+      title: "外观",
+      itemIds: ["appearance", "theme", "wallpaper", "layout"],
+    },
+    { id: "model", section: "基础设置", title: "模型设置", itemIds: ["model"] },
+    { id: "browser", section: "基础设置", title: "浏览器控制", itemIds: ["browser"] },
+    { id: "device", section: "基础设置", title: "电脑控制", itemIds: ["device"] },
+    { id: "remote", section: "基础设置", title: "远程设备", itemIds: ["remote"] },
+    {
+      id: "behavior",
+      section: "Agent 能力",
+      title: "行为与工具",
+      itemIds: ["tools", "schedules"],
+    },
+    { id: "memory", section: "Agent 能力", title: "记忆", itemIds: ["memory"] },
+    { id: "subagent", section: "Agent 能力", title: "子智能体", itemIds: ["subagent"] },
+    { id: "plugins", section: "Agent 能力", title: "插件", itemIds: ["plugins"] },
+    { id: "mcp", section: "Agent 能力", title: "MCP 服务器", itemIds: ["mcp"] },
+    { id: "skills", section: "Agent 能力", title: "技能", itemIds: ["skills"] },
+    { id: "command", section: "Agent 能力", title: "命令", itemIds: ["command"] },
+    { id: "hooks", section: "Agent 能力", title: "钩子", itemIds: ["hooks"] },
+    { id: "sync", section: "数据与统计", title: "数据同步", itemIds: ["sync"] },
+    { id: "usage", section: "数据与统计", title: "使用统计", itemIds: ["usage"] },
+    { id: "projects", section: "数据与统计", title: "项目管理", itemIds: ["local"] },
+    { id: "worktrees", section: "数据与统计", title: "Worktrees", itemIds: ["worktree"] },
+    { id: "archive", section: "数据与统计", title: "归档", itemIds: ["archive"] },
+    { id: "vector", section: "其他", title: "向量搜索", itemIds: ["vector"] },
+    { id: "version", section: "其他", title: "版本", itemIds: ["version"] },
+  ];
+  const sections: SettingsCategory["section"][] = [
+    "基础设置",
+    "Agent 能力",
+    "数据与统计",
+    "其他",
+  ];
+  const itemIndex = new Map<string, SettingsItem>(
+    groups.flatMap((group) =>
+      group.items.map((item) => [item.id, item] as const),
+    ),
+  );
+  const activeCategory = (catalog.find((item) => item.id === activeCategoryId) ??
+    catalog[0])!;
+
   const renderControl = (control: NonNullable<SettingsItem["control"]>) => {
     if (control === "mode") {
       return (
@@ -350,19 +406,29 @@ export function SettingsView({
     );
   };
 
-  const visibleGroups = query.trim()
-    ? groups
-        .map((group) => ({
-          ...group,
-          items: group.items.filter((item) =>
-            (item.name + " " + item.desc)
-              .toLowerCase()
-              .includes(query.trim().toLowerCase()),
-          ),
+  const matched = query.trim()
+    ? catalog
+        .map((category) => ({
+          category,
+          items: category.itemIds
+            .map((id) => itemIndex.get(id))
+            .filter((item): item is SettingsItem => Boolean(item))
+            .filter((item) =>
+              (item.name + " " + item.desc)
+                .toLowerCase()
+                .includes(query.trim().toLowerCase()),
+            ),
         }))
-        .filter((group) => group.items.length > 0)
-    : groups.filter((group) => group.id === activeGroup);
-  const activeTitle = groups.find((group) => group.id === activeGroup)?.title ?? "设置";
+        .filter((entry) => entry.items.length > 0)
+    : [
+        {
+          category: activeCategory,
+          items: activeCategory.itemIds
+            .map((id) => itemIndex.get(id))
+            .filter((item): item is SettingsItem => Boolean(item)),
+        },
+      ];
+  const activeTitle = activeCategory.title;
 
   return (
     <div className="settings-page">
@@ -380,20 +446,33 @@ export function SettingsView({
           />
         </label>
         <nav className="settings-nav" aria-label="设置分类">
-          {groups.map((group) => (
-            <button
-              key={group.id}
-              type="button"
-              aria-current={!query && activeGroup === group.id ? "page" : undefined}
-              onClick={() => {
-                setActiveGroup(group.id);
-                setQuery("");
-              }}
-            >
-              <span>{group.title}</span>
-              <em>{group.items.length}</em>
-            </button>
-          ))}
+          {sections.map((section) => {
+            const list = catalog.filter((category) => category.section === section);
+            if (list.length === 0) return null;
+            return (
+              <div className="settings-nav-section" key={section}>
+                <span className="settings-nav-title">{section}</span>
+                {list.map((category) => (
+                  <button
+                    key={category.id}
+                    type="button"
+                    aria-current={
+                      !query && activeCategoryId === category.id ? "page" : undefined
+                    }
+                    onClick={() => {
+                      setActiveCategoryId(category.id);
+                      setQuery("");
+                    }}
+                  >
+                    <span>{category.title}</span>
+                    {category.itemIds.length > 1 && (
+                      <em>{category.itemIds.length}</em>
+                    )}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
         </nav>
         <div className="settings-side-foot">
           <span>版本 {health?.version ?? "—"}</span>
@@ -406,7 +485,7 @@ export function SettingsView({
             <h1>{query.trim() ? "搜索结果" : activeTitle}</h1>
             {query.trim() && (
               <p>
-                {visibleGroups.reduce((sum, group) => sum + group.items.length, 0)} 项匹配
+                {matched.reduce((sum, entry) => sum + entry.items.length, 0)} 项匹配
               </p>
             )}
           </div>
@@ -423,18 +502,18 @@ export function SettingsView({
         </header>
 
         <div className="settings-groups">
-          {visibleGroups.map((group) => (
-          <section className="settings-group" key={group.id}>
+          {matched.map(({ category, items: categoryItems }) => (
+          <section className="settings-group" key={category.id}>
             {query.trim() && (
               <header className="settings-group-head">
                 <div>
-                  <h2>{group.title}</h2>
+                  <h2>{category.title}</h2>
                 </div>
-                <span className="settings-group-count">{group.items.length}</span>
+                <span className="settings-group-count">{categoryItems.length}</span>
               </header>
             )}
             <div className="settings-items">
-              {group.items.map((item) => {
+              {categoryItems.map((item) => {
                 /* 三种行：action = 真入口；control = 行内主题控件；其余 = 只读展示。
                    is-unavailable 只作用于只读且未接入/未配置的项 —— 有去向但未配置
                    的项（远程控制 / MCP）保持可点外观，避免「看着不能点其实能点」。 */
@@ -506,7 +585,7 @@ export function SettingsView({
         ))}
       </div>
 
-      {visibleGroups.length === 0 && (
+      {matched.length === 0 && (
         <p className="settings-empty">没有匹配的设置。</p>
       )}
       </main>
