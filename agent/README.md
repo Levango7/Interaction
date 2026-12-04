@@ -302,11 +302,12 @@ It covers the UI pieces that a visual pass cannot prove:
   launcher and the right panel are hidden (approval is still enforced by the kernel);
   the remaining toolbar items (attachments, screenshot, model, send) stay on **one**
   row.
-- `web/tests/topbar.test.tsx` — the global top bar carries brand + new-chat + left toggle
-  on the left and command / work panel / function panel + new-chat + right toggle on the
-  right (its rendered height comes from CSS; jsdom has no layout engine, so the test
-  asserts structure and state, not pixels); no duplicate search entry (search lives in
-  the sidebar); the panel entries carry the right sidebar's selected state; the session
+- `web/tests/topbar.test.tsx` — the global top bar carries brand + left toggle on the
+  left and work-panel / function-panel + right toggle on the right (its rendered height
+  comes from CSS; jsdom has no layout engine, so the test asserts structure and state,
+  not pixels); there is no search entry, no command-line launcher and no new-chat
+  button in the top bar (search, new session and the settings entry live in the
+  sidebar); the panel entries carry the right sidebar's selected state; the session
   name no longer lives in the top bar.
 - `web/tests/session-title.test.tsx` — the chat-level session title is renameable and a
   rejected rename falls back to the old name.

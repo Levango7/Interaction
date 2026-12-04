@@ -21,6 +21,7 @@ interface SidebarProps {
   view: AppView;
   notificationCount: number;
   onSelect: (id: string) => void;
+  onNew: () => void;
   onNewTask: () => void;
   onSearch: () => void;
   onClose: () => void;
@@ -78,6 +79,7 @@ export function Sidebar({
   view,
   notificationCount,
   onSelect,
+  onNew,
   onNewTask,
   onSearch,
   onClose,
@@ -101,12 +103,6 @@ export function Sidebar({
               <Icon name="search" size={14} />
               <span>搜索项目、任务、会话…</span>
               <kbd>Ctrl K</kbd>
-            </button>
-            <button className="sidebar-new-task" onClick={onNewTask}>
-              <span className="sidebar-new-task-icon">
-                <Icon name="plus" size={14} />
-              </span>
-              <span>新建任务</span>
             </button>
           </div>
 
@@ -251,6 +247,18 @@ export function Sidebar({
           </section>
 
           <div className="session-list">
+            <button
+              type="button"
+              className="side-row new-session-row"
+              onClick={() => {
+                onNew();
+                onView("chat");
+                onClose();
+              }}
+            >
+              <Icon name="plus" size={13} className="row-icon" />
+              <span className="name">新建会话</span>
+            </button>
             {sessions.map((session) => (
               <SessionRow
                 key={session.id}

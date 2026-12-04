@@ -130,19 +130,10 @@ export default function App() {
         rightOpen={rightOpen}
         rightMode={rightMode}
         onToggleLeft={toggleLeft}
-        onNew={() => {
-          setView("chat");
-          void agent.createNewSession();
-        }}
         onToggleRight={() => {
           setCommandOpen(false);
             setSearchOpen(false);
           toggleRight();
-        }}
-        onCommand={() => {
-          setUtility(null);
-            setSearchOpen(false);
-          setCommandOpen(true);
         }}
         onWorkPanel={showWorkPanel}
         onFunction={() => {
@@ -164,6 +155,10 @@ export default function App() {
         view={view}
         notificationCount={notificationCount}
         onSelect={(id) => void agent.selectSession(id)}
+        onNew={() => {
+          setView("chat");
+          void agent.createNewSession();
+        }}
         onNewTask={() => {
           setView("tasks");
           window.requestAnimationFrame(() =>

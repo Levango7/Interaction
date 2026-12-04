@@ -833,6 +833,42 @@
   }
 }
 
+.permission-select {
+  border-radius: 10px;
+}
+
+/* 侧栏紧凑：减少段与段之间的空白，新建会话作为列表首行 */
+.sidebar-scroll {
+  gap: 8px;
+}
+
+.side-scope-head {
+  margin: 8px 0 3px;
+}
+
+.env-tabs {
+  margin-bottom: 6px;
+}
+
+.side-block {
+  gap: 2px;
+}
+
+.side-nav {
+  padding: 2px 0;
+}
+
+.new-session-row {
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  background: transparent;
+}
+
+.new-session-row:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
 /* ---------- 全屏设置页（独立于工作区） ---------- */
 .settings-page {
   height: 100dvh;

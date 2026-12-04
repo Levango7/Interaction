@@ -7,8 +7,6 @@ interface TopbarProps {
   rightMode?: "workbench" | "functions";
   onToggleLeft: () => void;
   onToggleRight: () => void;
-  onNew: () => void;
-  onCommand: () => void;
   onWorkPanel: () => void;
   onFunction: () => void;
 }
@@ -19,8 +17,6 @@ export function Topbar({
   rightMode = "workbench",
   onToggleLeft,
   onToggleRight,
-  onNew,
-  onCommand,
   onWorkPanel,
   onFunction,
 }: TopbarProps) {
@@ -53,15 +49,6 @@ export function Topbar({
         <div className="topbar-launchers" role="group" aria-label="工作入口">
           <button
             className="topbar-launcher"
-            onClick={onCommand}
-            title="指令行"
-            aria-label="打开指令行"
-          >
-            <Icon name="terminal" size={15} />
-            <span>指令行</span>
-          </button>
-          <button
-            className="topbar-launcher"
             onClick={onWorkPanel}
             title="工作面板"
             aria-label="打开工作面板"
@@ -81,14 +68,6 @@ export function Topbar({
             <span>功能面板</span>
           </button>
         </div>
-        <button
-          className="icon-button topbar-new"
-          onClick={onNew}
-          aria-label="新建对话"
-          title="新建对话"
-        >
-          <Icon name="plus" size={18} />
-        </button>
         <button
           className="icon-button topbar-side-toggle"
           onClick={onToggleRight}

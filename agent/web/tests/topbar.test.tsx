@@ -13,8 +13,6 @@ function renderTopbar(overrides: Partial<TopbarProps> = {}) {
     rightMode: "workbench",
     onToggleLeft: vi.fn(),
     onToggleRight: vi.fn(),
-    onNew: vi.fn(),
-    onCommand: vi.fn(),
     onWorkPanel: vi.fn(),
     onFunction: vi.fn(),
     ...overrides,
@@ -24,13 +22,11 @@ function renderTopbar(overrides: Partial<TopbarProps> = {}) {
 }
 
 describe("全局顶栏", () => {
-  it("顶栏左侧是品牌、新建对话与左栏开关（搜索已收进侧栏，避免重复入口）", async () => {
+  it("顶栏左侧是品牌与左栏开关（搜索/新建都在侧栏，避免重复入口）", async () => {
     const props = renderTopbar();
     expect(screen.getByText("Prism Agent")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /搜索项目/ })).toBeNull();
-
-    await userEvent.click(screen.getByRole("button", { name: "新建对话" }));
-    expect(props.onNew).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "新建对话" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "收起左侧栏" }));
     expect(props.onToggleLeft).toHaveBeenCalledTimes(1);
@@ -49,12 +45,9 @@ describe("全局顶栏", () => {
     expect(props.onToggleRight).toHaveBeenCalledTimes(1);
   });
 
-  it("右上三个入口分别是指令行、工作面板、功能面板", async () => {
+  it("右上两个入口是工作面板与功能面板", async () => {
     const props = renderTopbar();
     const group = screen.getByRole("group", { name: "工作入口" });
-
-    await userEvent.click(screen.getByRole("button", { name: "打开指令行" }));
-    expect(props.onCommand).toHaveBeenCalledTimes(1);
 
     await userEvent.click(screen.getByRole("button", { name: "打开工作面板" }));
     expect(props.onWorkPanel).toHaveBeenCalledTimes(1);
@@ -62,7 +55,8 @@ describe("全局顶栏", () => {
     await userEvent.click(screen.getByRole("button", { name: "打开功能面板" }));
     expect(props.onFunction).toHaveBeenCalledTimes(1);
 
-    expect(group).toContainElement(screen.getByRole("button", { name: "打开指令行" }));
+    expect(group).toContainElement(screen.getByRole("button", { name: "打开工作面板" }));
+    expect(screen.queryByRole("button", { name: "打开指令行" })).toBeNull();
   });
 
   it("工作面板与功能面板的选中态跟随右侧栏模式", () => {
@@ -73,8 +67,6 @@ describe("全局顶栏", () => {
         rightMode="workbench"
         onToggleLeft={vi.fn()}
         onToggleRight={vi.fn()}
-        onNew={vi.fn()}
-        onCommand={vi.fn()}
         onWorkPanel={vi.fn()}
         onFunction={vi.fn()}
       />,
@@ -86,10 +78,6 @@ describe("全局顶栏", () => {
     expect(screen.getByRole("button", { name: "打开功能面板" })).toHaveAttribute(
       "aria-pressed",
       "false",
-    );
-    // 指令行不是右侧栏模式，不带选中态。
-    expect(screen.getByRole("button", { name: "打开指令行" })).not.toHaveAttribute(
-      "aria-pressed",
     );
     unmount();
 
