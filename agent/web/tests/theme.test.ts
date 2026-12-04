@@ -15,6 +15,13 @@ function resetThemeAttributes(): void {
   delete root.dataset.accent;
   delete root.dataset.wallpaper;
   delete root.dataset.density;
+  delete root.dataset.fontCjk;
+  delete root.dataset.fontLatin;
+  delete root.dataset.fontSize;
+  delete root.dataset.codeFont;
+  delete root.dataset.codeSize;
+  delete root.dataset.motion;
+  delete root.dataset.sendKey;
 }
 
 afterEach(() => {
@@ -31,11 +38,47 @@ describe("主题模型", () => {
     expect(
       parseTheme(JSON.stringify({ mode: "light", accent: "sky", wallpaper: "grid" })),
     ).toEqual({
+      ...DEFAULT_THEME,
       mode: "light",
       accent: "sky",
       wallpaper: "grid",
-      density: DEFAULT_THEME.density,
     });
+  });
+
+  it("字体 / 代码 / 动效 / 发送键非法值回落默认，合法值保留", () => {
+    const parsed = parseTheme(
+      JSON.stringify({
+        fontCjk: "song",
+        fontLatin: "georgia",
+        fontSize: "large",
+        codeFont: "consolas",
+        codeSize: "large",
+        motion: "reduced",
+        sendKey: "ctrl-enter",
+      }),
+    );
+    expect(parsed).toMatchObject({
+      fontCjk: "song",
+      fontLatin: "georgia",
+      fontSize: "large",
+      codeFont: "consolas",
+      codeSize: "large",
+      motion: "reduced",
+      sendKey: "ctrl-enter",
+    });
+    expect(
+      parseTheme(
+        JSON.stringify({
+          fontCjk: "comic",
+          fontLatin: "nope",
+          fontSize: "huge",
+          codeFont: "lucida",
+          codeSize: "tiny",
+          motion: "spin",
+          sendKey: "space",
+        }),
+      ),
+    ).toEqual(DEFAULT_THEME);
   });
 
   it("resolveMode：显式亮/暗原样，system 按系统偏好解析", () => {
@@ -45,9 +88,22 @@ describe("主题模型", () => {
     expect(resolveMode("system", false)).toBe("light");
   });
 
-  it("applyTheme 只写四个 data 属性", () => {
+  it("applyTheme 写全部 data 属性", () => {
     applyTheme(
-      { mode: "system", accent: "violet", wallpaper: "dots", density: "compact" },
+      {
+        ...DEFAULT_THEME,
+        mode: "system",
+        accent: "violet",
+        wallpaper: "dots",
+        density: "compact",
+        fontCjk: "kai",
+        fontLatin: "mono",
+        fontSize: "xlarge",
+        codeFont: "courier",
+        codeSize: "small",
+        motion: "reduced",
+        sendKey: "ctrl-enter",
+      },
       document.documentElement,
       false,
     );
@@ -56,16 +112,27 @@ describe("主题模型", () => {
     expect(root.dataset.accent).toBe("violet");
     expect(root.dataset.wallpaper).toBe("dots");
     expect(root.dataset.density).toBe("compact");
+    expect(root.dataset.fontCjk).toBe("kai");
+    expect(root.dataset.fontLatin).toBe("mono");
+    expect(root.dataset.fontSize).toBe("xlarge");
+    expect(root.dataset.codeFont).toBe("courier");
+    expect(root.dataset.codeSize).toBe("small");
+    expect(root.dataset.motion).toBe("reduced");
+    expect(root.dataset.sendKey).toBe("ctrl-enter");
   });
 
   it("save / load 往返一致，坏存储回落默认且不抛错", () => {
-    saveTheme({ mode: "light", accent: "rose", wallpaper: "paper", density: "compact" });
-    expect(loadTheme()).toEqual({
-      mode: "light",
-      accent: "rose",
-      wallpaper: "paper",
-      density: "compact",
-    });
+    const prefs = {
+      ...DEFAULT_THEME,
+      mode: "light" as const,
+      accent: "rose" as const,
+      wallpaper: "paper" as const,
+      density: "compact" as const,
+      fontCjk: "hei" as const,
+      sendKey: "ctrl-enter" as const,
+    };
+    saveTheme(prefs);
+    expect(loadTheme()).toEqual(prefs);
 
     localStorage.setItem(THEME_STORAGE_KEY, "{broken");
     expect(loadTheme()).toEqual(DEFAULT_THEME);

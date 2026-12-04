@@ -1,24 +1,58 @@
 import { useEffect, useState } from "react";
-import type { Health } from "../lib/types.js";
+import type { Health, ProjectWithWorkspaces, Workspace } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { desktopApi } from "../lib/desktop.js";
 import { compactPath } from "../lib/format.js";
 import {
   ACCENTS,
+  CODE_FONTS,
+  CODE_SIZES,
   DENSITIES,
+  FONT_CJK,
+  FONT_LATIN,
+  FONT_SIZES,
+  MOTIONS,
+  SEND_KEYS,
   THEME_MODES,
   WALLPAPERS,
   applyTheme,
   loadTheme,
   saveTheme,
+  type CodeFontId,
+  type CodeSizeId,
   type DensityId,
+  type FontCjkId,
+  type FontLatinId,
+  type FontSizeId,
+  type MotionId,
+  type SendKeyId,
   type ThemePrefs,
   type WallpaperId,
 } from "../lib/theme.js";
+import {
+  AGENT_MODES,
+  applyMode,
+  loadMode,
+  saveMode,
+  type AgentModeId,
+} from "../lib/mode.js";
 import { Icon, type IconName } from "./Icon.js";
 
 interface SettingsViewProps {
   health: Health | null;
+  projects?: ProjectWithWorkspaces[];
+  currentProject?: ProjectWithWorkspaces | null;
+  currentWorkspace?: Workspace | null;
+  onSelectWorkspace?: (workspaceId: string) => void;
+  onCreateWorkspace?: (
+    name: string,
+    root: string,
+    isDefault?: boolean,
+  ) => Promise<Workspace | null>;
+  onCreateProject?: (
+    name: string,
+    root?: string,
+  ) => Promise<{ id: string; name: string } | null>;
   onOpenView: (view: AppView) => void;
   onOpenCommand: () => void;
   onOpenUser: () => void;
@@ -33,8 +67,23 @@ interface SettingsItem {
   status?: string;
   action?: () => void;
   ready?: boolean;
-  /** 行内控件：有 control 的行不是导航项，直接改主题。 */
-  control?: "mode" | "accent" | "wallpaper" | "density";
+  /** 行内控件：有 control 的行不是导航项，直接改设置。 */
+  control?:
+    | "mode"
+    | "accent"
+    | "wallpaper"
+    | "density"
+    | "font-cjk"
+    | "font-latin"
+    | "font-size"
+    | "code-font"
+    | "code-size"
+    | "motion"
+    | "send-key"
+    | "agent-mode"
+    | "workspace-select"
+    | "workspace-create"
+    | "project-create";
 }
 
 interface SettingsDataGroup {
@@ -80,6 +129,11 @@ function Segmented<T extends string>({
 
 export function SettingsView({
   health,
+  currentProject = null,
+  currentWorkspace = null,
+  onSelectWorkspace,
+  onCreateWorkspace,
+  onCreateProject,
   onOpenView,
   onOpenCommand,
   onOpenUser,
@@ -94,11 +148,80 @@ export function SettingsView({
   } | null>(null);
   const desktop = desktopApi();
   const [theme, setTheme] = useState<ThemePrefs>(() => loadTheme());
+  const [agentMode, setAgentMode] = useState<AgentModeId>(() => loadMode());
+  const [wsName, setWsName] = useState("");
+  const [wsRoot, setWsRoot] = useState("");
+  const [wsDefault, setWsDefault] = useState(false);
+  const [projName, setProjName] = useState("");
+  const [projRoot, setProjRoot] = useState("");
+  const [formNote, setFormNote] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const [formBusy, setFormBusy] = useState(false);
 
   const updateTheme = (patch: Partial<ThemePrefs>) => {
     const next = { ...theme, ...patch };
     setTheme(next);
     saveTheme(next);
+  };
+
+  const updateAgentMode = (mode: AgentModeId) => {
+    setAgentMode(mode);
+    saveMode(mode);
+    applyMode(mode);
+  };
+
+  const submitWorkspace = async () => {
+    if (!onCreateWorkspace) {
+      setFormNote({ kind: "error", text: "需要连接内核后才能创建工作区" });
+      return;
+    }
+    const name = wsName.trim();
+    const root = wsRoot.trim();
+    if (!name || !root) {
+      setFormNote({ kind: "error", text: "名称与路径都要填写" });
+      return;
+    }
+    setFormBusy(true);
+    try {
+      const created = await onCreateWorkspace(name, root, wsDefault);
+      if (created) {
+        setWsName("");
+        setWsRoot("");
+        setWsDefault(false);
+        setFormNote({ kind: "ok", text: "已创建工作区：" + created.name });
+      } else {
+        setFormNote({ kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
+      }
+    } finally {
+      setFormBusy(false);
+    }
+  };
+
+  const submitProject = async () => {
+    if (!onCreateProject) {
+      setFormNote({ kind: "error", text: "需要连接内核后才能创建项目" });
+      return;
+    }
+    const name = projName.trim();
+    if (!name) {
+      setFormNote({ kind: "error", text: "项目名称不能为空" });
+      return;
+    }
+    setFormBusy(true);
+    try {
+      const created = await onCreateProject(name, projRoot.trim() || undefined);
+      if (created) {
+        setProjName("");
+        setProjRoot("");
+        setFormNote({ kind: "ok", text: "已创建项目：" + created.name });
+      } else {
+        setFormNote({ kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
+      }
+    } finally {
+      setFormBusy(false);
+    }
   };
 
   /* 主题改动立刻落到 <html>；单独挂载设置页（不经 main.tsx）时也保持一致。 */
@@ -160,11 +283,60 @@ export function SettingsView({
           control: "density",
         },
         {
+          id: "font-cjk",
+          name: "中文字体",
+          desc: "系统默认 / 黑体 / 宋体 / 楷体",
+          icon: "edit",
+          control: "font-cjk",
+        },
+        {
+          id: "font-latin",
+          name: "英文字体",
+          desc: "系统默认 / 无衬线 / 人文衬线 / 等宽",
+          icon: "edit",
+          control: "font-latin",
+        },
+        {
+          id: "font-size",
+          name: "字号",
+          desc: "小 / 标准 / 大 / 特大（整页缩放）",
+          icon: "edit",
+          control: "font-size",
+        },
+        {
+          id: "code-font",
+          name: "代码字体",
+          desc: "代码块与终端使用的等宽字体",
+          icon: "terminal",
+          control: "code-font",
+        },
+        {
+          id: "code-size",
+          name: "代码字号",
+          desc: "代码块字号：小 / 标准 / 大",
+          icon: "terminal",
+          control: "code-size",
+        },
+        {
+          id: "motion",
+          name: "动效",
+          desc: "标准 / 精简（关闭过渡与动画）",
+          icon: "zap",
+          control: "motion",
+        },
+        {
+          id: "send-key",
+          name: "发送键",
+          desc: "Enter 直接发送，或 Ctrl+Enter 发送",
+          icon: "chevron",
+          control: "send-key",
+        },
+        {
           id: "mode",
           name: "模式",
-          desc: "工作模式；编程/设计模式未接入",
+          desc: "编程 / 工作 / 设计共用同一内核；模式影响系统提示词与输入提示",
           icon: "layers",
-          status: "工作",
+          control: "agent-mode",
         },
         {
           id: "shortcuts",
@@ -265,6 +437,57 @@ export function SettingsView({
       ],
     },
     {
+      id: "workspace",
+      title: "工作空间",
+      hint: "项目、工作区与路径",
+      items: [
+        {
+          id: "workspace-current",
+          name: "当前工作区",
+          desc: currentWorkspace
+            ? compactPath(currentWorkspace.root, 44)
+            : "未配置工作区",
+          icon: "folder",
+          status: currentWorkspace?.name ?? "未配置",
+        },
+        {
+          id: "workspace-switch",
+          name: "切换工作区",
+          desc: currentProject
+            ? "在当前项目的 " +
+              String(currentProject.workspaces.length) +
+              " 个工作区之间切换"
+            : "连接内核后可用",
+          icon: "grid",
+          control: "workspace-select",
+        },
+        {
+          id: "workspace-create",
+          name: "新建工作区",
+          desc: "为当前项目登记一个新的根目录",
+          icon: "folder",
+          control: "workspace-create",
+        },
+        {
+          id: "project-create",
+          name: "新建项目",
+          desc: "项目聚合多个工作区；路径可留空使用默认目录",
+          icon: "sparkles",
+          control: "project-create",
+        },
+        {
+          id: "workspace-root",
+          name: "内核工作区根",
+          desc: compactPath(
+            health?.workspaceRoot ?? health?.workspace ?? "未连接内核",
+            44,
+          ),
+          icon: "file",
+          status: "启动配置",
+        },
+      ],
+    },
+    {
       id: "data",
       title: "数据",
       hint: "同步、用量、存储与版本",
@@ -299,8 +522,32 @@ export function SettingsView({
       id: "appearance",
       section: "基础设置",
       title: "外观",
-      itemIds: ["appearance", "theme", "wallpaper", "layout"],
+      itemIds: [
+        "appearance",
+        "theme",
+        "wallpaper",
+        "layout",
+        "font-cjk",
+        "font-latin",
+        "font-size",
+        "code-font",
+        "code-size",
+        "motion",
+      ],
     },
+    {
+      id: "workspaces",
+      section: "基础设置",
+      title: "工作空间",
+      itemIds: [
+        "workspace-current",
+        "workspace-switch",
+        "workspace-create",
+        "project-create",
+        "workspace-root",
+      ],
+    },
+    { id: "chat", section: "基础设置", title: "对话", itemIds: ["send-key"] },
     { id: "model", section: "基础设置", title: "模型设置", itemIds: ["model"] },
     { id: "browser", section: "基础设置", title: "浏览器控制", itemIds: ["browser"] },
     { id: "device", section: "基础设置", title: "电脑控制", itemIds: ["device"] },
@@ -386,14 +633,207 @@ export function SettingsView({
         />
       );
     }
-    return (
-      <Segmented
-        label="界面密度"
-        options={DENSITIES}
-        value={theme.density}
-        onSelect={(id: DensityId) => updateTheme({ density: id })}
-      />
-    );
+    if (control === "density") {
+      return (
+        <Segmented
+          label="界面密度"
+          options={DENSITIES}
+          value={theme.density}
+          onSelect={(id: DensityId) => updateTheme({ density: id })}
+        />
+      );
+    }
+    if (control === "font-cjk") {
+      return (
+        <Segmented
+          label="中文字体"
+          options={FONT_CJK}
+          value={theme.fontCjk}
+          onSelect={(id: FontCjkId) => updateTheme({ fontCjk: id })}
+        />
+      );
+    }
+    if (control === "font-latin") {
+      return (
+        <Segmented
+          label="英文字体"
+          options={FONT_LATIN}
+          value={theme.fontLatin}
+          onSelect={(id: FontLatinId) => updateTheme({ fontLatin: id })}
+        />
+      );
+    }
+    if (control === "font-size") {
+      return (
+        <Segmented
+          label="字号"
+          options={FONT_SIZES}
+          value={theme.fontSize}
+          onSelect={(id: FontSizeId) => updateTheme({ fontSize: id })}
+        />
+      );
+    }
+    if (control === "code-font") {
+      return (
+        <Segmented
+          label="代码字体"
+          options={CODE_FONTS}
+          value={theme.codeFont}
+          onSelect={(id: CodeFontId) => updateTheme({ codeFont: id })}
+        />
+      );
+    }
+    if (control === "code-size") {
+      return (
+        <Segmented
+          label="代码字号"
+          options={CODE_SIZES}
+          value={theme.codeSize}
+          onSelect={(id: CodeSizeId) => updateTheme({ codeSize: id })}
+        />
+      );
+    }
+    if (control === "motion") {
+      return (
+        <Segmented
+          label="动效"
+          options={MOTIONS}
+          value={theme.motion}
+          onSelect={(id: MotionId) => updateTheme({ motion: id })}
+        />
+      );
+    }
+    if (control === "send-key") {
+      return (
+        <Segmented
+          label="发送键"
+          options={SEND_KEYS}
+          value={theme.sendKey}
+          onSelect={(id: SendKeyId) => updateTheme({ sendKey: id })}
+        />
+      );
+    }
+    if (control === "agent-mode") {
+      return (
+        <Segmented
+          label="Agent 模式"
+          options={AGENT_MODES.map((item) => ({ id: item.id, label: item.label }))}
+          value={agentMode}
+          onSelect={(id: AgentModeId) => updateAgentMode(id)}
+        />
+      );
+    }
+    if (control === "workspace-select") {
+      const options = currentProject?.workspaces ?? [];
+      return (
+        <div className="settings-form">
+          <select
+            className="settings-select"
+            aria-label="切换工作区"
+            value={currentWorkspace?.id ?? ""}
+            disabled={!onSelectWorkspace || options.length === 0}
+            onChange={(event) => {
+              if (event.target.value) onSelectWorkspace?.(event.target.value);
+            }}
+          >
+            {options.length === 0 && <option value="">未配置工作区</option>}
+            {options.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {item.root}
+              </option>
+            ))}
+          </select>
+        </div>
+      );
+    }
+    if (control === "workspace-create") {
+      return (
+        <form
+          className="settings-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitWorkspace();
+          }}
+        >
+          <input
+            aria-label="工作区名称"
+            placeholder="名称"
+            value={wsName}
+            disabled={formBusy}
+            onChange={(event) => setWsName(event.target.value)}
+          />
+          <input
+            aria-label="工作区路径"
+            placeholder={"F:\\work\\project"}
+            value={wsRoot}
+            disabled={formBusy}
+            onChange={(event) => setWsRoot(event.target.value)}
+          />
+          <label className="settings-form-check">
+            <input
+              type="checkbox"
+              checked={wsDefault}
+              disabled={formBusy}
+              onChange={(event) => setWsDefault(event.target.checked)}
+            />
+            设为默认
+          </label>
+          <button type="submit" disabled={formBusy}>
+            新建
+          </button>
+          {formNote && (
+            <span
+              className={
+                "settings-form-note " +
+                (formNote.kind === "ok" ? "is-ok" : "is-error")
+              }
+            >
+              {formNote.text}
+            </span>
+          )}
+        </form>
+      );
+    }
+    if (control === "project-create") {
+      return (
+        <form
+          className="settings-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitProject();
+          }}
+        >
+          <input
+            aria-label="项目名称"
+            placeholder="项目名称"
+            value={projName}
+            disabled={formBusy}
+            onChange={(event) => setProjName(event.target.value)}
+          />
+          <input
+            aria-label="项目路径"
+            placeholder="路径可留空"
+            value={projRoot}
+            disabled={formBusy}
+            onChange={(event) => setProjRoot(event.target.value)}
+          />
+          <button type="submit" disabled={formBusy}>
+            创建
+          </button>
+          {formNote && (
+            <span
+              className={
+                "settings-form-note " +
+                (formNote.kind === "ok" ? "is-ok" : "is-error")
+              }
+            >
+              {formNote.text}
+            </span>
+          )}
+        </form>
+      );
+    }
+    return null;
   };
 
   const matched = query.trim()

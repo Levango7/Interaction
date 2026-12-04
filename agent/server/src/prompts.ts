@@ -28,3 +28,30 @@ export function buildSystemPrompt(input: {
   }
   return lines.join("\n");
 }
+
+export type AgentMode = "code" | "work" | "design";
+
+/**
+ * 模式指令：追加在系统提示词之后。
+ * 三种模式共用同一内核（唯一 agent loop），差异只在这一小段与界面语义上。
+ */
+export function modeInstruction(mode: AgentMode): string {
+  if (mode === "code") {
+    return [
+      "Active mode: code.",
+      "Prioritize repository changes: inspect the real files, make scoped edits, run the available checks, and report exact results.",
+      "Prefer code blocks with file paths; do not speculate about APIs without reading them.",
+    ].join("\n");
+  }
+  if (mode === "design") {
+    return [
+      "Active mode: design.",
+      "Prioritize UI/UX structure: name concrete regions, spacing, typography and interaction states.",
+      "Describe measurable layout facts (sizes, breakpoints) instead of vague impressions; keep changes reversible.",
+    ].join("\n");
+  }
+  return [
+    "Active mode: work.",
+    "Prioritize knowledge work and deliverables: clarify the goal, keep the plan short, and finish with the concrete output.",
+  ].join("\n");
+}

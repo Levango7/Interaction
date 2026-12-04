@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadMode } from "./mode.js";
 import {
   ApiError,
   createProject,
@@ -523,7 +524,10 @@ export function useAgent() {
       setActivity("Agent 正在思考");
       try {
         const requestedSession = activeId;
-        const result = await sendMessage(activeId, text, options);
+        const result = await sendMessage(activeId, text, {
+          mode: loadMode(),
+          ...options,
+        });
         if (activeIdRef.current === requestedSession) {
           setRunId(result.runId);
         }

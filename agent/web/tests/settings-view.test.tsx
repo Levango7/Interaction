@@ -61,6 +61,14 @@ afterEach(() => {
   delete root.dataset.accent;
   delete root.dataset.wallpaper;
   delete root.dataset.density;
+  delete root.dataset.fontCjk;
+  delete root.dataset.fontLatin;
+  delete root.dataset.fontSize;
+  delete root.dataset.codeFont;
+  delete root.dataset.codeSize;
+  delete root.dataset.motion;
+  delete root.dataset.sendKey;
+  delete root.dataset.agentMode;
 });
 
 describe("设置独立页面", () => {
@@ -78,7 +86,7 @@ describe("设置独立页面", () => {
     expect(items()).toHaveLength(1);
 
     await openGroup("外观");
-    expect(items()).toHaveLength(4);
+    expect(items()).toHaveLength(10);
 
     await openGroup("版本");
     expect(items()).toHaveLength(1);
@@ -118,17 +126,6 @@ describe("设置独立页面", () => {
 
   it("没有动作的设置项明确标为只读，不再像可点的按钮", async () => {
     renderSettings();
-    await openGroup("个性化");
-    /* 「模式」没有行为：div（不是按钮）+ is-readonly + 状态胶囊带「只读」+ title 解释。 */
-    const mode = findItem("模式");
-    expect(mode.tagName).toBe("DIV");
-    expect(mode.className).toContain("is-readonly");
-    expect(mode.className).not.toContain("is-action");
-    expect(mode.getAttribute("aria-disabled")).toBe("true");
-    expect(mode.getAttribute("title")).toContain("只读");
-    expect(mode.textContent).toContain("只读");
-    expect(mode.querySelectorAll("svg")).toHaveLength(1);
-
     await openGroup("版本");
     const version = findItem("版本更新");
     expect(version.className).toContain("is-readonly");
@@ -137,6 +134,123 @@ describe("设置独立页面", () => {
     await openGroup("模型设置");
     /* 浏览器态的大模型只读（没有桌面宿主可打开模型配置） */
     expect(findItem("大模型").textContent).toContain("只读");
+  });
+
+  it("模式是编程/工作/设计的真控件：切换即持久化并写到 <html>", async () => {
+    renderSettings();
+    await openGroup("个性化");
+    const mode = findItem("模式");
+    expect(mode.className).toContain("is-control");
+    expect(mode.className).not.toContain("is-readonly");
+
+    await userEvent.click(screen.getByRole("button", { name: "编程" }));
+    expect(document.documentElement.dataset.agentMode).toBe("code");
+    expect(localStorage.getItem("prism.mode.v1")).toBe("code");
+
+    await userEvent.click(screen.getByRole("button", { name: "设计" }));
+    expect(document.documentElement.dataset.agentMode).toBe("design");
+    expect(localStorage.getItem("prism.mode.v1")).toBe("design");
+  });
+
+  it("中英字体 / 字号 / 代码样式 / 动效 / 发送键都是真控件", async () => {
+    renderSettings();
+    await openGroup("外观");
+    const root = document.documentElement;
+
+    await userEvent.click(screen.getByRole("button", { name: "宋体" }));
+    expect(root.dataset.fontCjk).toBe("song");
+
+    await userEvent.click(screen.getByRole("button", { name: "人文衬线" }));
+    expect(root.dataset.fontLatin).toBe("georgia");
+
+    await userEvent.click(
+      within(findItem("字号")).getByRole("button", { name: "特大" }),
+    );
+    expect(root.dataset.fontSize).toBe("xlarge");
+
+    await userEvent.click(screen.getByRole("button", { name: "Consolas" }));
+    expect(root.dataset.codeFont).toBe("consolas");
+
+    await userEvent.click(
+      within(findItem("代码字号")).getByRole("button", { name: "大" }),
+    );
+    expect(root.dataset.codeSize).toBe("large");
+
+    await userEvent.click(screen.getByRole("button", { name: "精简" }));
+    expect(root.dataset.motion).toBe("reduced");
+
+    await openGroup("对话");
+    await userEvent.click(
+      within(findItem("发送键")).getByRole("button", {
+        name: "Ctrl+Enter 发送",
+      }),
+    );
+    expect(root.dataset.sendKey).toBe("ctrl-enter");
+
+    const saved = JSON.parse(localStorage.getItem("prism.theme.v1") ?? "{}") as Record<
+      string,
+      string
+    >;
+    expect(saved).toMatchObject({
+      fontCjk: "song",
+      fontLatin: "georgia",
+      fontSize: "xlarge",
+      codeFont: "consolas",
+      codeSize: "large",
+      motion: "reduced",
+      sendKey: "ctrl-enter",
+    });
+  });
+
+  it("工作空间：显示当前工作区、可切换、可新建工作区与项目", async () => {
+    const workspace = {
+      id: "w1",
+      projectId: "p1",
+      name: "主工作区",
+      root: "F:/work/demo",
+      isDefault: true,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const second = {
+      ...workspace,
+      id: "w2",
+      name: "副工作区",
+      root: "F:/work/alt",
+      isDefault: false,
+    };
+    const project = {
+      id: "p1",
+      name: "Demo",
+      createdAt: 1,
+      updatedAt: 1,
+      workspaces: [workspace, second],
+    };
+    const onSelectWorkspace = vi.fn();
+    const onCreateWorkspace = vi.fn(async () => second);
+    const onCreateProject = vi.fn(async () => ({ id: "p2", name: "新项目" }));
+    renderSettings({
+      currentProject: project,
+      currentWorkspace: workspace,
+      onSelectWorkspace,
+      onCreateWorkspace,
+      onCreateProject,
+    });
+
+    await openGroup("工作空间");
+    expect(findItem("当前工作区").textContent).toContain("主工作区");
+
+    await userEvent.selectOptions(screen.getByLabelText("切换工作区"), "w2");
+    expect(onSelectWorkspace).toHaveBeenCalledWith("w2");
+
+    await userEvent.type(screen.getByLabelText("工作区名称"), "资料");
+    await userEvent.type(screen.getByLabelText("工作区路径"), "F:/work/docs");
+    await userEvent.click(screen.getByRole("button", { name: "新建" }));
+    expect(onCreateWorkspace).toHaveBeenCalledWith("资料", "F:/work/docs", false);
+
+    await userEvent.type(screen.getByLabelText("项目名称"), "新项目");
+    await userEvent.click(screen.getByRole("button", { name: "创建" }));
+    expect(onCreateProject).toHaveBeenCalledWith("新项目", undefined);
   });
 
   it("外观 / 主题色 / 壁纸 / 布局是直接生效并持久化的真控件", async () => {

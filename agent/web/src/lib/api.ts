@@ -213,6 +213,7 @@ export interface SendOptions {
   reasoningEffort?: "low" | "medium" | "high";
   contextLimit?: number;
   permissionMode?: "ask" | "read-only";
+  mode?: "code" | "work" | "design";
 }
 
 export function sendMessage(

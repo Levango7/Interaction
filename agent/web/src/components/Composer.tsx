@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SendOptions } from "../lib/api.js";
+import { loadMode, modePlaceholder } from "../lib/mode.js";
+import { loadTheme } from "../lib/theme.js";
 import type { UsageSnapshot, Workspace } from "../lib/types.js";
 import { Icon } from "./Icon.js";
 
@@ -271,15 +273,17 @@ export function Composer({
           ref={textareaRef}
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          placeholder="描述任务，或引用当前工作区文件…"
+          placeholder={modePlaceholder(loadMode())}
           rows={1}
           disabled={disabled}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              void submit();
-            }
+            if (event.key !== "Enter" || event.shiftKey) return;
+            const withModifier = event.ctrlKey || event.metaKey;
+            const sendKey = loadTheme().sendKey;
+            if (sendKey === "ctrl-enter" && !withModifier) return;
+            event.preventDefault();
+            void submit();
           }}
         />
 

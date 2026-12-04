@@ -399,6 +399,7 @@ async function route(
         },
       ],
       workspace: path.basename(config.workspaceRoot),
+      workspaceRoot: config.workspaceRoot,
       shell: { enabled: Boolean(config.shellExecutor) },
       uptimeMs: Date.now() - startedAt,
     });
@@ -752,6 +753,9 @@ async function route(
         : {}),
       ...(body.permissionMode === "ask" || body.permissionMode === "read-only"
         ? { permissionMode: body.permissionMode }
+        : {}),
+      ...(body.mode === "code" || body.mode === "work" || body.mode === "design"
+        ? { mode: body.mode }
         : {}),
     });
     sendOk(response, result, 202);

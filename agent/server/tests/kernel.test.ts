@@ -108,6 +108,52 @@ describe("agent kernel", () => {
     );
   });
 
+  it("passes the selected agent mode into the system prompt", async () => {
+    let system: string | undefined;
+    const capturing: ModelClient = {
+      name: "capture",
+      isDemo: true,
+      async complete(request) {
+        const first = request.messages[0];
+        system =
+          first && first.role === "system" ? String(first.content) : undefined;
+        return { content: "ok", toolCalls: [] };
+      },
+    };
+    const customKernel = new AgentKernel({
+      store,
+      bus: new EventBus(),
+      tools: new ToolRegistry(),
+      model: capturing,
+      workspaceRoot: path.join(root, "workspace"),
+      systemPrompt: "base prompt",
+      maxSteps: 6,
+      maxContextMessages: 40,
+    });
+    const id = session();
+
+    await customKernel.startRun(id, "hello", { mode: "code" });
+    await waitFor(() =>
+      store.getSession(id)?.status === "idle" ? true : undefined,
+    );
+    assert.match(system ?? "", /base prompt/);
+    assert.match(system ?? "", /Active mode: code\./);
+
+    await customKernel.startRun(id, "hello again", { mode: "design" });
+    await waitFor(() =>
+      store.getSession(id)?.status === "idle" ? true : undefined,
+    );
+    assert.match(system ?? "", /Active mode: design\./);
+  });
+
+  it("rejects an unknown agent mode", async () => {
+    const id = session();
+    await assert.rejects(
+      kernel.startRun(id, "hello", { mode: "chaos" as never }),
+      /invalid agent mode/,
+    );
+  });
+
   it("renames a session with normalized whitespace", () => {
     const id = session();
     kernel.renameSession(id, "  My   Session  ");

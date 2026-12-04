@@ -14,6 +14,7 @@ import type {
   SessionStatus,
   UsageSnapshot,
 } from "./types.js";
+import { modeInstruction, type AgentMode } from "./prompts.js";
 
 export class KernelError extends Error {
   readonly status: number;
@@ -36,6 +37,7 @@ interface RunState {
   contextLimit: number;
   permissionMode: "ask" | "read-only";
   workspaceRoot: string;
+  mode: AgentMode;
 }
 
 export interface RunOptions {
@@ -43,6 +45,7 @@ export interface RunOptions {
   reasoningEffort?: "low" | "medium" | "high";
   contextLimit?: number;
   permissionMode?: "ask" | "read-only";
+  mode?: AgentMode;
 }
 
 const MAX_ASSISTANT_CHARS = 200_000;
@@ -213,6 +216,10 @@ export class AgentKernel {
     if (permissionMode !== "ask" && permissionMode !== "read-only") {
       throw new KernelError("invalid permission mode", 400, "invalid_permission_mode");
     }
+    const mode = options.mode ?? "work";
+    if (mode !== "code" && mode !== "work" && mode !== "design") {
+      throw new KernelError("invalid agent mode", 400, "invalid_mode");
+    }
     const session = this.store.getSession(sessionId);
     if (!session) throw new KernelError("session not found", 404, "not_found");
     if (session.status === "running" || session.status === "waiting_approval") {
@@ -254,6 +261,7 @@ export class AgentKernel {
       contextLimit,
       permissionMode,
       workspaceRoot: session.workspace,
+      mode,
     };
     this.runs.set(runId, run);
     this.setStatus(sessionId, "running");
@@ -310,6 +318,7 @@ export class AgentKernel {
         contextLimit: this.maxContextMessages,
         permissionMode: "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
+        mode: "work",
       };
       this.runs.set(run.id, run);
     }
@@ -401,7 +410,11 @@ export class AgentKernel {
           this.models.get(run.modelName) ??
           this.models.get(this.defaultModelName);
         if (!activeModel) throw new Error("model is unavailable");
-        const messages = this.buildModelMessages(run.sessionId, run.contextLimit);
+        const messages = this.buildModelMessages(
+          run.sessionId,
+          run.contextLimit,
+          run.mode,
+        );
         const response = await activeModel.complete({
           messages,
           tools: this.tools.list().map((tool) => ({
@@ -717,7 +730,11 @@ export class AgentKernel {
   private buildModelMessages(
     sessionId: string,
     contextLimit: number,
+    mode?: AgentMode,
   ): ModelMessage[] {
+    const systemPrompt = mode
+      ? this.systemPrompt + "\n\n" + modeInstruction(mode)
+      : this.systemPrompt;
     const history = this.store.listMessages(sessionId, contextLimit);
     const firstRelevant = history.findIndex(
       (message) => message.role === "user" || message.role === "assistant",
@@ -744,7 +761,7 @@ export class AgentKernel {
     }
 
     const systemTokens =
-      estimateTokens(this.systemPrompt) + MESSAGE_OVERHEAD_TOKENS;
+      estimateTokens(systemPrompt) + MESSAGE_OVERHEAD_TOKENS;
     let budget = Math.max(0, this.contextTokenBudget - systemTokens);
     const kept: ChatMessage[][] = [];
     for (let index = units.length - 1; index >= 0; index -= 1) {
@@ -769,7 +786,7 @@ export class AgentKernel {
     }
 
     const messages: ModelMessage[] = [
-      { role: "system", content: this.systemPrompt },
+      { role: "system", content: systemPrompt },
     ];
     for (const unit of kept) {
       for (const message of unit) {

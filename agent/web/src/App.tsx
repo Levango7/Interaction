@@ -104,6 +104,14 @@ export default function App() {
     return (
       <SettingsView
         health={agent.health}
+        projects={agent.projects}
+        currentProject={agent.currentProject}
+        currentWorkspace={agent.currentWorkspace}
+        onSelectWorkspace={(workspaceId) => void agent.selectWorkspace(workspaceId)}
+        onCreateWorkspace={(name, root, isDefault) =>
+          agent.createNewWorkspace(name, root, isDefault)
+        }
+        onCreateProject={(name, root) => agent.createNewProject(name, root)}
         onOpenView={setView}
         onOpenCommand={() => setCommandOpen(true)}
         onOpenUser={() => setUtility("user")}

@@ -205,6 +205,25 @@ describe("Composer 输入区", () => {
     expect(onSend.mock.calls[0]?.[0]).toBe("第一行");
   });
 
+  it("发送键设置生效：Ctrl+Enter 模式下单独 Enter 不发送", async () => {
+    localStorage.setItem(
+      "prism.theme.v1",
+      JSON.stringify({ sendKey: "ctrl-enter" }),
+    );
+    try {
+      const { onSend } = renderComposer();
+      await userEvent.type(input(), "命令内容");
+      await userEvent.keyboard("{Enter}");
+      expect(onSend).not.toHaveBeenCalled();
+
+      await userEvent.keyboard("{Control>}{Enter}{/Control}");
+      expect(onSend).toHaveBeenCalledTimes(1);
+      expect(onSend.mock.calls[0]?.[0]).toBe("命令内容");
+    } finally {
+      localStorage.clear();
+    }
+  });
+
   it("内核拒绝这次发送时，输入内容保留不丢", async () => {
     const onSend = vi.fn().mockResolvedValue(false);
     renderComposer({ onSend });

@@ -316,7 +316,8 @@ It covers the UI pieces that a visual pass cannot prove:
   message cannot be sent; model / reasoning effort / context limit / permission mode
   all travel with the send; the context popover shows token estimates and the
   breakdown (messages / tool results / system prompt / tool definitions) and can
-  switch the assembly limit; Enter sends and Shift+Enter does not; a rejected send
+  switch the assembly limit; Enter sends (Ctrl+Enter sends when the send-key
+  preference is set to Ctrl+Enter) and Shift+Enter does not; a rejected send
   keeps the typed text; the running state swaps the send button for stop. On
   ≤760 px the workspace selector, permission control, context stats, command-line
   launcher and the right panel are hidden (approval is still enforced by the kernel);
@@ -335,11 +336,17 @@ It covers the UI pieces that a visual pass cannot prove:
   (files → library) is wired up; the other five are honest placeholders that do
   nothing when clicked.- `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own
   left navigation: four section headings (基础设置 / Agent 能力 / 数据与统计 / 其他)
-  and 24 category pages, plus a settings-wide search; theme controls (light/dark/system,
-  five accents, five wallpapers, two densities) apply immediately and persist;
-  unavailable entries are not buttons; the version comes from the kernel health check.
-- `web/tests/theme.test.ts` — tolerant theme parsing, system-mode resolution, the
-  four `data-*` attributes, and save/load round-trips.
+  and 26 category pages, plus a settings-wide search; theme controls (light/dark/system,
+  five accents, five wallpapers, two densities, CJK/Latin font stacks, four UI sizes,
+  code font + code size, motion level, send-key) apply immediately and persist;
+  the agent mode control (编程 / 工作 / 设计) persists to `prism.mode.v1` and writes
+  `data-agent-mode`; the workspace page shows the current workspace, switches
+  workspaces and creates new workspaces/projects against the kernel API; unavailable
+  entries are not buttons; the version comes from the kernel health check.
+- `web/tests/theme.test.ts` — tolerant theme parsing, system-mode resolution, all
+  `data-*` attributes, and save/load round-trips.
+- `web/tests/mode.test.ts` — agent mode parsing, persistence, the `data-agent-mode`
+  attribute and mode-specific composer placeholders.
 - `web/tests/command-palette.test.tsx` — the terminal-style command line forwards the
   typed line to the current session (it does **not** execute local commands by itself);
   when `/api/health` reports `shell.enabled`, lines are sent with a `$ ` prefix so the

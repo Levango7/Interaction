@@ -244,3 +244,155 @@ body {
 :root[data-density="compact"] .assistant-body {
   line-height: 1.45;
 }
+
+/* ---------- 字体：英文 / 中文 / 字号 ----------
+ * styles.css 的 :root 已定义 --font；这里用属性选择器覆盖 --prism-font-*，
+ * --font 在引用处按变量解析，因此无需改任何组件。 */
+:root {
+  --prism-font-latin: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --prism-font-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --prism-font-code: "Cascadia Code", "SFMono-Regular", ui-monospace, monospace;
+  --prism-code-size: 12px;
+  --font: var(--prism-font-latin), var(--prism-font-cjk), system-ui, sans-serif;
+  --mono: var(--prism-font-code);
+}
+
+:root[data-font-latin="arial"] {
+  --prism-font-latin: Arial, "Helvetica Neue", sans-serif;
+}
+
+:root[data-font-latin="georgia"] {
+  --prism-font-latin: Georgia, "Times New Roman", serif;
+}
+
+:root[data-font-latin="mono"] {
+  --prism-font-latin: "Cascadia Code", Consolas, "Courier New", monospace;
+}
+
+:root[data-font-cjk="hei"] {
+  --prism-font-cjk: SimHei, "Microsoft YaHei", sans-serif;
+}
+
+:root[data-font-cjk="song"] {
+  --prism-font-cjk: SimSun, "Songti SC", "Noto Serif CJK SC", serif;
+}
+
+:root[data-font-cjk="kai"] {
+  --prism-font-cjk: KaiTi, "Kaiti SC", STKaiti, serif;
+}
+
+/* 字号：整页缩放（Chromium/Electron 支持 CSS zoom），只动显示，不改排版单位。 */
+:root[data-font-size="small"] {
+  zoom: 0.94;
+}
+
+:root[data-font-size="large"] {
+  zoom: 1.06;
+}
+
+:root[data-font-size="xlarge"] {
+  zoom: 1.13;
+}
+
+/* ---------- 代码样式 ---------- */
+:root[data-code-font="consolas"] {
+  --prism-font-code: Consolas, "Courier New", monospace;
+}
+
+:root[data-code-font="courier"] {
+  --prism-font-code: "Courier New", Courier, monospace;
+}
+
+:root[data-code-size="small"] {
+  --prism-code-size: 11px;
+}
+
+:root[data-code-size="large"] {
+  --prism-code-size: 14px;
+}
+
+pre,
+.assistant-body pre code,
+.tool-detail pre,
+.approval-args pre,
+.user-attachment pre,
+.demo-banner code {
+  font-size: var(--prism-code-size);
+}
+
+/* ---------- 动效 ---------- */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ---------- 设置行内表单（工作区 / 项目） ---------- */
+.settings-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.settings-form input,
+.settings-form select,
+.settings-item-control select.settings-select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--text);
+  padding: 5px 8px;
+  font-size: 11px;
+  max-width: 230px;
+}
+
+.settings-form button {
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  padding: 5px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.settings-form button:hover {
+  border-color: var(--accent);
+}
+
+.settings-form button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.settings-form-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.settings-form-check input {
+  accent-color: var(--accent);
+}
+
+.settings-form-note {
+  font-size: 10.5px;
+  color: var(--muted-2);
+  max-width: 230px;
+  text-align: right;
+}
+
+.settings-form-note.is-error {
+  color: var(--bad);
+}
+
+.settings-form-note.is-ok {
+  color: var(--good);
+}
