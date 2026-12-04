@@ -21,7 +21,6 @@ interface SidebarProps {
   view: AppView;
   notificationCount: number;
   onSelect: (id: string) => void;
-  onNew: () => void;
   onNewTask: () => void;
   onSearch: () => void;
   onClose: () => void;
@@ -79,7 +78,6 @@ export function Sidebar({
   view,
   notificationCount,
   onSelect,
-  onNew,
   onNewTask,
   onSearch,
   onClose,
@@ -130,9 +128,6 @@ export function Sidebar({
 
           <div className="side-block-head side-scope-head">
             <span>会话</span>
-            <button className="side-block-link" onClick={onNew}>
-              新建 +
-            </button>
           </div>
 
           <div className="env-tabs" role="tablist" aria-label="运行环境">
@@ -160,9 +155,20 @@ export function Sidebar({
             <div className="side-block-head">
               <span>项目</span>
               {scope === "local" && (
-                <button className="side-block-link" onClick={() => onView("projects")}>
-                  管理
-                </button>
+                <details className="side-menu">
+                  <summary className="side-block-link">管理</summary>
+                  <div className="side-menu-pop">
+                    <button type="button" onClick={() => onView("projects")}>
+                      新建项目
+                    </button>
+                    <button type="button" onClick={() => onView("projects")}>
+                      新建工作区
+                    </button>
+                    <button type="button" onClick={() => onView("projects")}>
+                      打开项目管理
+                    </button>
+                  </div>
+                </details>
               )}
             </div>
             {scope === "local" ? (
@@ -211,9 +217,17 @@ export function Sidebar({
             <div className="side-block-head">
               <span>最近任务</span>
               {scope === "local" && (
-                <button className="side-block-link" onClick={() => onView("tasks")}>
-                  全部
-                </button>
+                <details className="side-menu">
+                  <summary className="side-block-link">管理</summary>
+                  <div className="side-menu-pop">
+                    <button type="button" onClick={onNewTask}>
+                      新建任务
+                    </button>
+                    <button type="button" onClick={() => onView("tasks")}>
+                      查看全部任务
+                    </button>
+                  </div>
+                </details>
               )}
             </div>
             {scope === "local" ? (

@@ -116,8 +116,7 @@ export function Inspector({
           <section className="inspector-card approval-stack">
             <header className="inspector-card-head">
               <div>
-                <span className="eyebrow">待处理</span>
-                <h3>需要你确认</h3>
+                  <h3>需要你确认</h3>
               </div>
               <span className="attention-dot" />
             </header>
@@ -134,7 +133,6 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">待办</span>
               <h3>Todo 列表</h3>
             </div>
             <span className="plan-count">{todos.length}</span>
@@ -161,7 +159,6 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">进程</span>
               <h3>后台进程</h3>
             </div>
             <span className="plan-count">{processes.length}</span>
@@ -192,7 +189,6 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">代理</span>
               <h3>子代理</h3>
             </div>
             <span className="plan-count">0</span>
@@ -203,7 +199,6 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">产物</span>
               <h3>交付物</h3>
             </div>
             <span className="plan-count">0</span>
@@ -214,7 +209,6 @@ export function Inspector({
         <section className="inspector-card compact-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">能力</span>
               <h3>检索 · 记忆 · Skill · MCP</h3>
             </div>
           </header>
@@ -245,7 +239,6 @@ export function Inspector({
         <section className="inspector-card">
           <header className="inspector-card-head">
             <div>
-              <span className="eyebrow">上下文</span>
               <h3>运行上下文</h3>
             </div>
           </header>

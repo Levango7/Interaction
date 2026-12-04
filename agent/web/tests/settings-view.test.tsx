@@ -39,10 +39,20 @@ function renderSettings(overrides: Partial<SettingsProps> = {}) {
     onOpenCommand: vi.fn(),
     onOpenUser: vi.fn(),
     onRefreshSession: vi.fn(),
+    onBack: vi.fn(),
     ...overrides,
   };
   render(<SettingsView {...props} />);
   return props;
+}
+
+async function openGroup(title: string): Promise<void> {
+  const nav = screen.getByRole("navigation", { name: "设置分类" });
+  const button = Array.from(nav.querySelectorAll("button")).find(
+    (item) => item.querySelector("span")?.textContent === title,
+  );
+  if (!button) throw new Error("settings nav not found: " + title);
+  await userEvent.click(button);
 }
 
 function groups(): HTMLElement[] {
@@ -79,48 +89,74 @@ afterEach(() => {
 });
 
 describe("设置独立页面", () => {
-  it("按通用、功能、Agent、数据四组铺开，合计 26 项", () => {
+  it("是全屏独立页：左侧四个分类，默认只显示通用组", async () => {
     renderSettings();
-    expect(groups()).toHaveLength(4);
-    expect(groups().map((group) => group.querySelector("h2")?.textContent)).toEqual([
-      "通用",
-      "功能",
-      "Agent",
-      "数据",
+    const nav = screen.getByRole("navigation", { name: "设置分类" });
+    expect(Array.from(nav.querySelectorAll("button")).map((item) => item.textContent)).toEqual([
+      "通用6",
+      "功能5",
+      "Agent10",
+      "数据5",
     ]);
-    expect(
-      groups().map((group) => group.querySelector(".settings-group-count")?.textContent),
-    ).toEqual(["6", "5", "10", "5"]);
-    expect(items()).toHaveLength(26);
+    expect(screen.getByRole("button", { name: /返回工作区/ })).toBeInTheDocument();
+    expect(groups()).toHaveLength(1);
+    expect(document.querySelector(".settings-group h2")).toBeNull();
+    expect(items()).toHaveLength(6);
+
+    await userEvent.click(Array.from(nav.querySelectorAll("button"))[1] as HTMLElement);
+    expect(items()).toHaveLength(5);
   });
 
-  it("未接入的能力明确标注，不做成看起来能点的按钮", () => {
+  it("搜索跨分组过滤，并显示结果计数", async () => {
     renderSettings();
+    await userEvent.type(screen.getByLabelText("搜索设置"), "壁纸");
+    expect(screen.getByRole("heading", { name: "搜索结果" })).toBeInTheDocument();
+    expect(screen.getByText("1 项匹配")).toBeInTheDocument();
+    expect(items()).toHaveLength(1);
+    expect(items()[0]?.textContent).toContain("壁纸");
+  });
+
+  it("返回工作区回调上层；页面上没有多余的偏好/分组副标题", async () => {
+    const props = renderSettings();
+    expect(screen.queryByText("偏好")).toBeNull();
+    expect(screen.queryByText("用户、外观与工作模式")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /返回工作区/ }));
+    expect(props.onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("未接入的能力明确标注，不做成看起来能点的按钮", async () => {
+    renderSettings();
+    await openGroup("功能");
     const browser = findItem("浏览器");
     expect(browser.className).toContain("is-unavailable");
     expect(browser.getAttribute("aria-disabled")).toBe("true");
     expect(browser.tagName).toBe("DIV");
     expect(screen.queryByRole("button", { name: /浏览器/ })).toBeNull();
 
+    await openGroup("Agent");
     const memory = findItem("记忆");
     expect(memory.className).toContain("is-unavailable");
   });
 
-  it("没有动作的设置项明确标为只读，不再像可点的按钮", () => {
+  it("没有动作的设置项明确标为只读，不再像可点的按钮", async () => {
     renderSettings();
     /* 「模式 / 版本更新」没有行为：div（不是按钮）+ is-readonly +
        状态胶囊带「只读」+ title 解释。外观/主题色/壁纸/布局已变成真控件。 */
-    for (const name of ["模式", "版本更新"]) {
-      const item = findItem(name);
-      expect(item.tagName).toBe("DIV");
-      expect(item.className).toContain("is-readonly");
-      expect(item.className).not.toContain("is-action");
-      expect(item.getAttribute("aria-disabled")).toBe("true");
-      expect(item.getAttribute("title")).toContain("只读");
-      expect(item.textContent).toContain("只读");
-      /* 只有左侧图标，没有可点入口的箭头（第二个 svg） */
-      expect(item.querySelectorAll("svg")).toHaveLength(1);
-    }
+    const mode = findItem("模式");
+    expect(mode.tagName).toBe("DIV");
+    expect(mode.className).toContain("is-readonly");
+    expect(mode.className).not.toContain("is-action");
+    expect(mode.getAttribute("aria-disabled")).toBe("true");
+    expect(mode.getAttribute("title")).toContain("只读");
+    expect(mode.textContent).toContain("只读");
+    expect(mode.querySelectorAll("svg")).toHaveLength(1);
+
+    await openGroup("数据");
+    const version = findItem("版本更新");
+    expect(version.className).toContain("is-readonly");
+    expect(version.textContent).toContain("只读");
+
+    await openGroup("Agent");
     /* 浏览器态的大模型只读（没有桌面宿主可打开模型配置） */
     expect(findItem("大模型").textContent).toContain("只读");
   });
@@ -165,27 +201,33 @@ describe("设置独立页面", () => {
     }
   });
 
-  it("有去向但未配置的项仍可点，不因未配置而置灰", () => {
+  it("有去向但未配置的项仍可点，不因未配置而置灰", async () => {
     renderSettings();
-    for (const name of ["远程控制", "MCP"]) {
-      const item = findItem(name);
-      expect(item.tagName).toBe("BUTTON");
-      expect(item.className).toContain("is-action");
-      expect(item.className).not.toContain("is-unavailable");
-    }
+    await openGroup("功能");
+    const remote = findItem("远程控制");
+    expect(remote.tagName).toBe("BUTTON");
+    expect(remote.className).toContain("is-action");
+    expect(remote.className).not.toContain("is-unavailable");
+
+    await openGroup("Agent");
+    const mcp = findItem("MCP");
+    expect(mcp.tagName).toBe("BUTTON");
+    expect(mcp.className).toContain("is-action");
+    expect(mcp.className).not.toContain("is-unavailable");
   });
 
-  it("版本取自内核健康检查，页脚同时报出会话状态", () => {
+  it("版本取自内核健康检查", async () => {
     renderSettings();
+    await openGroup("数据");
     expect(findItem("版本更新").textContent).toContain("v0.1.0");
-    expect(document.body.textContent).toContain("本地内核版本 0.1.0");
-    expect(document.body.textContent).toContain("运行中");
+    expect(document.body.textContent).toContain("版本 0.1.0");
   });
 
-  it("内核未连接时版本显示为未连接", () => {
+  it("内核未连接时版本显示为未连接", async () => {
     renderSettings({ health: null, session: null });
+    await openGroup("数据");
     expect(findItem("版本更新").textContent).toContain("未连接");
-    expect(document.body.textContent).toContain("本地内核版本 —");
+    expect(document.body.textContent).toContain("版本 —");
   });
 
   it("刷新会话按钮回调上层", async () => {
@@ -196,12 +238,14 @@ describe("设置独立页面", () => {
 
   it("指令行入口打开指令行", async () => {
     const props = renderSettings();
+    await openGroup("功能");
     await userEvent.click(findItem("指令行"));
     expect(props.onOpenCommand).toHaveBeenCalledTimes(1);
   });
 
   it("远程控制与定时任务分别跳到对应页面", async () => {
     const props = renderSettings();
+    await openGroup("功能");
     await userEvent.click(findItem("远程控制"));
     expect(props.onOpenView).toHaveBeenCalledWith("remote");
 

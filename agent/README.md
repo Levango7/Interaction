@@ -284,7 +284,7 @@ The web workspace has its own Vitest suite (jsdom + Testing Library):
 
 ```bash
 cd agent
-npm run test -w web            # 49 test cases over 6 files
+npm run test -w web            # 51 test cases over 7 files
 npm run typecheck:test -w web # tests are type-checked separately (tsconfig.test.json)
 ```
 
@@ -300,21 +300,23 @@ It covers the UI pieces that a visual pass cannot prove:
   keeps the typed text; the running state swaps the send button for stop. On
   ≤760 px the workspace selector, permission control, context stats, command-line
   launcher and the right panel are hidden (approval is still enforced by the kernel).
-- `web/tests/topbar.test.tsx` — the global top bar carries brand + left toggle on the
-  left and command / work panel / function panel + right toggle on the right (its
-  rendered height comes from CSS; jsdom has no layout engine, so the test asserts
-  structure and state, not pixels); no duplicate search entry (search lives in the
-  sidebar); the panel entries carry the right sidebar's selected state; the session
-  name is renameable and a rejected rename falls back to the old name.
+- `web/tests/topbar.test.tsx` — the global top bar carries brand + new-chat + left toggle
+  on the left and command / work panel / function panel + new-chat + right toggle on the
+  right (its rendered height comes from CSS; jsdom has no layout engine, so the test
+  asserts structure and state, not pixels); no duplicate search entry (search lives in
+  the sidebar); the panel entries carry the right sidebar's selected state; the session
+  name no longer lives in the top bar.
+- `web/tests/session-title.test.tsx` — the chat-level session title is renameable and a
+  rejected rename falls back to the old name.
 - `web/tests/function-panel.test.tsx` — six function tiles, of which exactly one
   (files → library) is wired up; the other five are honest placeholders that do
   nothing when clicked.
-- `web/tests/settings-view.test.tsx` — the standalone settings page renders the four
-  groups (general / features / agent / data) with 6 + 5 + 10 + 5 = 26 items; theme
-  controls (light/dark/system, five accents, five wallpapers, two densities) apply
-  immediately and persist; unavailable entries are not buttons; the version comes
-  from the kernel health check; "copy diagnostics" writes to the clipboard and does
-  not report success when the clipboard rejects.
+- `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own
+  left navigation (back to workspace, search, four categories) and one category shown
+  at a time; theme controls (light/dark/system, five accents, five wallpapers, two
+  densities) apply immediately and persist; unavailable entries are not buttons; the
+  version comes from the kernel health check; "copy diagnostics" writes to the
+  clipboard and does not report success when the clipboard rejects.
 - `web/tests/theme.test.ts` — tolerant theme parsing, system-mode resolution, the
   four `data-*` attributes, and save/load round-trips.
 - `web/tests/command-palette.test.tsx` — the terminal-style command line forwards the

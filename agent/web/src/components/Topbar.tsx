@@ -1,10 +1,7 @@
-import type { Session } from "../lib/types.js";
 import { BrandMark } from "./BrandMark.js";
 import { Icon } from "./Icon.js";
-import { SessionTitle } from "./SessionTitle.js";
 
 interface TopbarProps {
-  session: Session | null;
   leftOpen: boolean;
   rightOpen: boolean;
   rightMode?: "workbench" | "functions";
@@ -14,11 +11,9 @@ interface TopbarProps {
   onCommand: () => void;
   onWorkPanel: () => void;
   onFunction: () => void;
-  onRename: (title: string) => Promise<boolean>;
 }
 
 export function Topbar({
-  session,
   leftOpen,
   rightOpen,
   rightMode = "workbench",
@@ -28,23 +23,22 @@ export function Topbar({
   onCommand,
   onWorkPanel,
   onFunction,
-  onRename,
 }: TopbarProps) {
   return (
     <header className="topbar">
       <div className="topbar-zone topbar-left">
+        <button
+          className="icon-button topbar-menu"
+          onClick={onToggleLeft}
+          aria-label="打开导航菜单"
+          title="打开导航菜单"
+        >
+          <BrandMark size={22} />
+        </button>
         <div className="topbar-brand">
           <BrandMark size={26} />
           <span>Prism Agent</span>
         </div>
-        <button
-          className="icon-button topbar-new"
-          onClick={onNew}
-          aria-label="新建对话"
-          title="新建对话"
-        >
-          <Icon name="plus" size={16} />
-        </button>
         <button
           className="icon-button topbar-side-toggle"
           onClick={onToggleLeft}
@@ -53,10 +47,6 @@ export function Topbar({
         >
           <Icon name="chevron" className={leftOpen ? "flip-x" : ""} />
         </button>
-      </div>
-
-      <div className="topbar-center">
-        <SessionTitle session={session} onRename={onRename} />
       </div>
 
       <div className="topbar-zone topbar-right">
@@ -91,6 +81,14 @@ export function Topbar({
             <span>功能面板</span>
           </button>
         </div>
+        <button
+          className="icon-button topbar-new"
+          onClick={onNew}
+          aria-label="新建对话"
+          title="新建对话"
+        >
+          <Icon name="plus" size={18} />
+        </button>
         <button
           className="icon-button topbar-side-toggle"
           onClick={onToggleRight}

@@ -3,26 +3,11 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Topbar } from "../src/components/Topbar.js";
-import type { Session } from "../src/lib/types.js";
-
-const session: Session = {
-  id: "s-1",
-  title: "重构内核",
-  status: "idle",
-  model: "prism-demo",
-  projectId: "p-1",
-  workspaceId: "ws-a",
-  workspace: "默认工作区",
-  scope: "local",
-  createdAt: 0,
-  updatedAt: 0,
-};
 
 type TopbarProps = ComponentProps<typeof Topbar>;
 
 function renderTopbar(overrides: Partial<TopbarProps> = {}) {
   const props: TopbarProps = {
-    session,
     leftOpen: true,
     rightOpen: true,
     rightMode: "workbench",
@@ -32,7 +17,6 @@ function renderTopbar(overrides: Partial<TopbarProps> = {}) {
     onCommand: vi.fn(),
     onWorkPanel: vi.fn(),
     onFunction: vi.fn(),
-    onRename: vi.fn().mockResolvedValue(true),
     ...overrides,
   };
   render(<Topbar {...props} />);
@@ -84,7 +68,6 @@ describe("全局顶栏", () => {
   it("工作面板与功能面板的选中态跟随右侧栏模式", () => {
     const { unmount } = render(
       <Topbar
-        session={session}
         leftOpen
         rightOpen
         rightMode="workbench"
@@ -94,7 +77,6 @@ describe("全局顶栏", () => {
         onCommand={vi.fn()}
         onWorkPanel={vi.fn()}
         onFunction={vi.fn()}
-        onRename={vi.fn().mockResolvedValue(true)}
       />,
     );
     expect(screen.getByRole("button", { name: "打开工作面板" })).toHaveAttribute(
@@ -132,38 +114,5 @@ describe("全局顶栏", () => {
       "aria-pressed",
       "false",
     );
-  });
-
-  it("会话名可点开改名，改名成功后回调新名字", async () => {
-    const props = renderTopbar();
-    await userEvent.click(screen.getByText("重构内核"));
-
-    const field = screen.getByLabelText("会话名称");
-    await userEvent.clear(field);
-    await userEvent.type(field, "新的会话名");
-    await userEvent.keyboard("{Enter}");
-
-    expect(props.onRename).toHaveBeenCalledTimes(1);
-    expect(props.onRename).toHaveBeenCalledWith("新的会话名");
-  });
-
-  it("改名被拒时回到原会话名", async () => {
-    const onRename = vi.fn().mockResolvedValue(false);
-    renderTopbar({ onRename });
-    await userEvent.click(screen.getByText("重构内核"));
-
-    const field = screen.getByLabelText("会话名称");
-    await userEvent.clear(field);
-    await userEvent.type(field, "不该生效");
-    await userEvent.keyboard("{Enter}");
-
-    expect(onRename).toHaveBeenCalledWith("不该生效");
-    expect(screen.queryByLabelText("会话名称")).toBeNull();
-    expect(screen.getByText("重构内核")).toBeInTheDocument();
-  });
-
-  it("没有会话时顶栏显示「新会话」", () => {
-    renderTopbar({ session: null });
-    expect(screen.getByText("新会话")).toBeInTheDocument();
   });
 });

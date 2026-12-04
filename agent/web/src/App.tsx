@@ -10,6 +10,7 @@ import { LibraryView } from "./components/LibraryView.js";
 import { ProjectsView } from "./components/ProjectsView.js";
 import { RemoteView } from "./components/RemoteView.js";
 import { SearchPalette } from "./components/SearchPalette.js";
+import { SessionTitle } from "./components/SessionTitle.js";
 import { SettingsView } from "./components/SettingsView.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { TasksView } from "./components/TasksView.js";
@@ -98,6 +99,24 @@ export default function App() {
   const rightOpen =
     window.innerWidth <= 1240 ? agent.inspectorOpen : !rightCollapsed;
 
+  /* 设置是独立全屏页：不渲染顶栏/侧栏/右栏，避免「设置页里还有会话名」。 */
+  if (view === "settings") {
+    return (
+      <SettingsView
+        health={agent.health}
+        session={agent.activeSession}
+        connection={agent.connection}
+        onOpenView={setView}
+        onOpenCommand={() => setCommandOpen(true)}
+        onOpenUser={() => setUtility("user")}
+        onRefreshSession={() => {
+          if (agent.activeId) void agent.selectSession(agent.activeId);
+        }}
+        onBack={() => setView("chat")}
+      />
+    );
+  }
+
   return (
     <div
       className={
@@ -107,7 +126,6 @@ export default function App() {
       }
     >
       <Topbar
-        session={agent.activeSession}
         leftOpen={leftOpen}
         rightOpen={rightOpen}
         rightMode={rightMode}
@@ -133,7 +151,6 @@ export default function App() {
           setSearchOpen(false);
           showFunctions();
         }}
-        onRename={agent.rename}
       />
       <Sidebar
         localSessions={agent.localSessions}
@@ -147,10 +164,6 @@ export default function App() {
         view={view}
         notificationCount={notificationCount}
         onSelect={(id) => void agent.selectSession(id)}
-        onNew={() => {
-          setView("chat");
-          void agent.createNewSession();
-        }}
         onNewTask={() => {
           setView("tasks");
           window.requestAnimationFrame(() =>
@@ -193,6 +206,9 @@ export default function App() {
 
         {view === "chat" ? (
           <>
+            <div className="chat-session-head">
+              <SessionTitle session={agent.activeSession} onRename={agent.rename} />
+            </div>
             <ChatTimeline
               messages={agent.messages}
               activity={agent.activity}
@@ -253,21 +269,6 @@ export default function App() {
           <ExtensionsView tools={agent.tools} />
         ) : view === "library" ? (
           <LibraryView workspace={agent.currentWorkspace} />
-        ) : view === "settings" ? (
-          <SettingsView
-            health={agent.health}
-            session={agent.activeSession}
-            connection={agent.connection}
-            onOpenView={setView}
-            onOpenCommand={() => {
-              setUtility(null);
-              setCommandOpen(true);
-            }}
-            onOpenUser={() => setUtility("user")}
-            onRefreshSession={() => {
-              if (agent.activeId) void agent.selectSession(agent.activeId);
-            }}
-          />
         ) : (
           <RemoteView />
         )}

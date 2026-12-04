@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Health, Session } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { desktopApi } from "../lib/desktop.js";
-import { compactPath, statusLabel } from "../lib/format.js";
+import { compactPath } from "../lib/format.js";
 import {
   ACCENTS,
   DENSITIES,
@@ -25,6 +25,7 @@ interface SettingsViewProps {
   onOpenCommand: () => void;
   onOpenUser: () => void;
   onRefreshSession: () => void;
+  onBack: () => void;
 }
 
 interface SettingsItem {
@@ -81,8 +82,11 @@ export function SettingsView({
   onOpenCommand,
   onOpenUser,
   onRefreshSession,
+  onBack,
 }: SettingsViewProps) {
   const [copied, setCopied] = useState(false);
+  const [activeGroup, setActiveGroup] = useState("general");
+  const [query, setQuery] = useState("");
   const [desktopModel, setDesktopModel] = useState<{
     base: string;
     model: string;
@@ -346,36 +350,89 @@ export function SettingsView({
     );
   };
 
-  return (
-    <section className="content-view">
-      <header className="view-head settings-page-head">
-        <div>
-          <span className="eyebrow">偏好</span>
-          <h1>设置</h1>
-          <p>设置按通用、功能、Agent 与数据分组；不可用的能力明确标注。</p>
-        </div>
-        <div className="settings-head-actions">
-          <button className="button" onClick={onRefreshSession}>
-            <Icon name="refresh" size={15} />
-            刷新会话
-          </button>
-          <button className="button" onClick={() => void copyDiagnostics()}>
-            <Icon name="copy" size={15} />
-            {copied ? "已复制" : "复制诊断"}
-          </button>
-        </div>
-      </header>
+  const visibleGroups = query.trim()
+    ? groups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) =>
+            (item.name + " " + item.desc)
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
+          ),
+        }))
+        .filter((group) => group.items.length > 0)
+    : groups.filter((group) => group.id === activeGroup);
+  const activeTitle = groups.find((group) => group.id === activeGroup)?.title ?? "设置";
 
-      <div className="settings-groups">
-        {groups.map((group) => (
+  return (
+    <div className="settings-page">
+      <aside className="settings-side">
+        <button className="settings-back" onClick={onBack}>
+          <Icon name="chevron" className="flip-x" size={14} /> 返回工作区
+        </button>
+        <label className="settings-search">
+          <Icon name="search" size={14} />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索设置"
+            aria-label="搜索设置"
+          />
+        </label>
+        <nav className="settings-nav" aria-label="设置分类">
+          {groups.map((group) => (
+            <button
+              key={group.id}
+              type="button"
+              aria-current={!query && activeGroup === group.id ? "page" : undefined}
+              onClick={() => {
+                setActiveGroup(group.id);
+                setQuery("");
+              }}
+            >
+              <span>{group.title}</span>
+              <em>{group.items.length}</em>
+            </button>
+          ))}
+        </nav>
+        <div className="settings-side-foot">
+          <span>版本 {health?.version ?? "—"}</span>
+        </div>
+      </aside>
+
+      <main className="settings-main">
+        <header className="settings-main-head">
+          <div>
+            <h1>{query.trim() ? "搜索结果" : activeTitle}</h1>
+            {query.trim() && (
+              <p>
+                {visibleGroups.reduce((sum, group) => sum + group.items.length, 0)} 项匹配
+              </p>
+            )}
+          </div>
+          <div className="settings-head-actions">
+            <button className="button" onClick={onRefreshSession}>
+              <Icon name="refresh" size={15} />
+              刷新会话
+            </button>
+            <button className="button" onClick={() => void copyDiagnostics()}>
+              <Icon name="copy" size={15} />
+              {copied ? "已复制" : "复制诊断"}
+            </button>
+          </div>
+        </header>
+
+        <div className="settings-groups">
+          {visibleGroups.map((group) => (
           <section className="settings-group" key={group.id}>
-            <header className="settings-group-head">
-              <div>
-                <h2>{group.title}</h2>
-                <p>{group.hint}</p>
-              </div>
-              <span className="settings-group-count">{group.items.length}</span>
-            </header>
+            {query.trim() && (
+              <header className="settings-group-head">
+                <div>
+                  <h2>{group.title}</h2>
+                </div>
+                <span className="settings-group-count">{group.items.length}</span>
+              </header>
+            )}
             <div className="settings-items">
               {group.items.map((item) => {
                 /* 三种行：action = 真入口；control = 行内主题控件；其余 = 只读展示。
@@ -449,10 +506,10 @@ export function SettingsView({
         ))}
       </div>
 
-      <p className="utility-note">
-        本地内核版本 {health?.version ?? "—"}；会话状态{" "}
-        {session ? statusLabel(session.status) : "—"}。远程部署需要 TLS 反向代理与访问令牌。
-      </p>
-    </section>
+      {visibleGroups.length === 0 && (
+        <p className="settings-empty">没有匹配的设置。</p>
+      )}
+      </main>
+    </div>
   );
 }
