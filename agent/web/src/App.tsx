@@ -130,6 +130,11 @@ export default function App() {
             setSearchOpen(false);
           toggleRight();
         }}
+        onCommand={() => {
+          setUtility(null);
+          setSearchOpen(false);
+          setCommandOpen(true);
+        }}
         onWorkPanel={showWorkPanel}
         onFunction={() => {
           setUtility(null);

@@ -210,10 +210,10 @@ describe("设置独立页面", () => {
     expect(document.body.textContent).toContain("版本 —");
   });
 
-  it("指令行入口打开指令行", async () => {
+  it("终端入口打开终端", async () => {
     const props = renderSettings();
     await openGroup("命令");
-    await userEvent.click(findItem("指令行"));
+    await userEvent.click(findItem("终端"));
     expect(props.onOpenCommand).toHaveBeenCalledTimes(1);
   });
 

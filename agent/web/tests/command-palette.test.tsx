@@ -70,6 +70,6 @@ describe("指令行（终端样式，仅转发）", () => {
   it("不再内置任何自定义页面动作或快捷命令", () => {
     render(<CommandPalette {...baseProps} />);
     expect(screen.queryByText(/新建会话|项目与工作区|打开设置/)).toBeNull();
-    expect(screen.getByRole("dialog", { name: "指令行" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "终端" })).toBeInTheDocument();
   });
 });

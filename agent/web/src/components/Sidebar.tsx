@@ -34,7 +34,7 @@ interface SidebarProps {
 const navigation: Array<{ view: AppView; label: string; icon: IconName }> = [
   { view: "tasks", label: "任务", icon: "check" },
   { view: "scheduled", label: "定时任务", icon: "clock" },
-  { view: "extensions", label: "插件 · 技能 · 连接器", icon: "sparkles" },
+  { view: "extensions", label: "插件 · 技能 · MCP", icon: "sparkles" },
   { view: "library", label: "资料库", icon: "file" },
   { view: "remote", label: "远程连接", icon: "globe" },
 ];

@@ -94,12 +94,12 @@ export function CommandPalette({
         className="command-panel terminal-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="指令行"
+        aria-label="终端"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="terminal-head">
           <span className="terminal-title">
-            <Icon name="terminal" size={15} /> 指令行
+            <Icon name="terminal" size={15} /> 终端
           </span>
           <span className="terminal-cwd">{workspaceName ?? "工作区"}</span>
           {history.length > 0 && (
@@ -115,7 +115,7 @@ export function CommandPalette({
               <Icon name="trash" size={14} />
             </button>
           )}
-          <button className="icon-button" onClick={onClose} aria-label="关闭指令行">
+          <button className="icon-button" onClick={onClose} aria-label="关闭终端">
             <Icon name="x" size={15} />
           </button>
         </div>

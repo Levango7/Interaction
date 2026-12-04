@@ -16,6 +16,9 @@ const statusLabels: Record<Task["status"], string> = {
   done: "完成",
 };
 
+const filterKeys = ["all", "todo", "doing", "done"] as const;
+type FilterKey = (typeof filterKeys)[number];
+
 export function TasksView({
   tasks,
   scheduled = false,
@@ -26,9 +29,18 @@ export function TasksView({
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState("");
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState<FilterKey>("all");
   const visible = scheduled
     ? tasks.filter((task) => task.scheduleAt !== null)
     : tasks;
+  const filtered = visible.filter(
+    (task) => filter === "all" || task.status === filter,
+  );
+  const countFor = (key: FilterKey) =>
+    key === "all"
+      ? visible.length
+      : visible.filter((task) => task.status === key).length;
 
   const submit = async () => {
     if (!title.trim() || busy) return;
@@ -39,6 +51,7 @@ export function TasksView({
     if (created) {
       setTitle("");
       setWhen("");
+      setCreating(false);
     }
     setBusy(false);
   };
@@ -47,7 +60,6 @@ export function TasksView({
     <section className="content-view">
       <header className="view-head">
         <div>
-          <span className="eyebrow">{scheduled ? "计划任务" : "任务账本"}</span>
           <h1>{scheduled ? "定时任务" : "任务"}</h1>
           <p>
             {scheduled
@@ -61,31 +73,62 @@ export function TasksView({
         </div>
       </header>
 
-      <div className="task-composer">
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder={scheduled ? "定时任务标题" : "新任务标题"}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void submit();
-          }}
-        />
-        {scheduled && (
-          <input
-            type="datetime-local"
-            value={when}
-            onChange={(event) => setWhen(event.target.value)}
-            aria-label="计划时间"
-          />
-        )}
-        <button className="button primary" onClick={() => void submit()} disabled={busy}>
-          <Icon name="plus" size={14} />
-          添加
+      <div className="task-toolbar">
+        <div className="task-filters" role="group" aria-label="任务筛选">
+          {filterKeys.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={"task-filter" + (filter === key ? " is-active" : "")}
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+            >
+              {key === "all" ? "全部" : statusLabels[key]}
+              <em>{countFor(key)}</em>
+            </button>
+          ))}
+        </div>
+        <button
+          className="button primary"
+          onClick={() => setCreating((value) => !value)}
+        >
+          <Icon name={creating ? "x" : "plus"} size={14} />
+          {creating ? "取消" : "新建任务"}
         </button>
       </div>
 
+      {creating && (
+        <div className="task-composer">
+          <input
+            autoFocus
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={scheduled ? "定时任务标题" : "任务标题"}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void submit();
+            }}
+          />
+          {scheduled && (
+            <input
+              type="datetime-local"
+              value={when}
+              onChange={(event) => setWhen(event.target.value)}
+              aria-label="计划时间"
+            />
+          )}
+          <button
+            className="button primary"
+            onClick={() => void submit()}
+            disabled={busy}
+          >
+            <Icon name="plus" size={14} />
+            添加
+          </button>
+        </div>
+      )}
+
       <div className="task-list">
-        {visible.map((task) => (
+        {filtered.map((task) => (
           <article key={task.id} className={"task-row status-" + task.status}>
             <button
               className="task-check"
@@ -126,15 +169,24 @@ export function TasksView({
             </button>
           </article>
         ))}
-        {visible.length === 0 && (
-          <div className="view-empty">
-            <Icon name={scheduled ? "clock" : "check"} size={22} />
+        {filtered.length === 0 && (
+          <div className="task-empty-card">
+            <span className="task-empty-icon">
+              <Icon name={scheduled ? "clock" : "check"} size={18} />
+            </span>
+            <strong>
+              {filter === "all"
+                ? scheduled
+                  ? "还没有定时任务"
+                  : "还没有任务"
+                : "这个筛选下没有任务"}
+            </strong>
             <p>
               {scheduled
-                ? "还没有定时任务。先添加一个。"
-                : "还没有任务。可以从下面的模板开始。"}
+                ? "点「新建任务」并选择计划时间，任务会按时间排列。"
+                : "点「新建任务」，或从下面挑一个模板开始。"}
             </p>
-            {!scheduled && (
+            {!scheduled && filter === "all" && (
               <div className="task-templates">
                 {[
                   "梳理当前工作区",
@@ -143,8 +195,12 @@ export function TasksView({
                 ].map((template) => (
                   <button
                     key={template}
+                    type="button"
                     className="task-template"
-                    onClick={() => setTitle(template)}
+                    onClick={() => {
+                      setTitle(template);
+                      setCreating(true);
+                    }}
                   >
                     <Icon name="plus" size={12} />
                     {template}
