@@ -7,6 +7,7 @@ const baseProps = {
   open: true,
   hasSession: true,
   workspaceName: "默认工作区",
+  shellEnabled: false,
   onClose: vi.fn(),
   onSend: vi.fn(),
 };
@@ -35,6 +36,15 @@ describe("指令行（终端样式，仅转发）", () => {
   it("明示不执行本机命令", () => {
     render(<CommandPalette {...baseProps} />);
     expect(screen.getAllByText(/不执行本机命令/).length).toBeGreaterThan(0);
+  });
+
+  it("配置本机执行器后，命令以 $ 前缀发送", async () => {
+    const onSend = vi.fn();
+    render(<CommandPalette {...baseProps} shellEnabled onSend={onSend} />);
+    await userEvent.type(screen.getByLabelText("命令"), "echo hi");
+    await userEvent.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledWith("$ echo hi");
+    expect(screen.getAllByText(/本机执行器/).length).toBeGreaterThan(0);
   });
 
   it("可以一键清空历史", async () => {

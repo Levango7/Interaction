@@ -22,5 +22,10 @@ describe("工具注册表的安全边界", () => {
       assert.equal(byName.get(name)?.readOnly, true, name + " 必须标记为只读");
     }
     assert.equal(byName.get("workspace_write")?.readOnly, false);
+    assert.equal(
+      registry.list().some((tool) => tool.name === "shell_run"),
+      false,
+      "未配置本机执行器时不得默认注册 shell_run",
+    );
   });
 });

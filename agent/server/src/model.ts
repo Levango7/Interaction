@@ -295,6 +295,26 @@ export class FakeModel implements ModelClient {
       };
     }
     const text = last.role === "user" ? last.content ?? "" : "";
+    /* 演示内核：只有内核真的注册了 shell_run（配置了本机执行器）时才响应 `$`。
+       没配执行器时保持普通聊天，不会伪造“执行成功”。 */
+    if (
+      text.startsWith("$ ") &&
+      request.tools.some((tool) => tool.name === "shell_run")
+    ) {
+      const command = text.slice(2).trim();
+      if (command) {
+        return {
+          content: "",
+          toolCalls: [
+            {
+              id: "demo-shell",
+              name: "shell_run",
+              arguments: JSON.stringify({ command }),
+            },
+          ],
+        };
+      }
+    }
     const wantsPlan = this.mode === "plan" || text.includes("计划") || text.toLowerCase().includes("plan");
     const wantsWrite =
       this.mode === "write" ||

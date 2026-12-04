@@ -121,6 +121,8 @@ export interface AppConfig {
   /** 宿主提供的外部工具服务地址（宿主自己有场景工具时用）。 */
   externalToolUrl?: string;
   externalToolToken?: string;
+  /** 本机 shell 执行器（独立进程）；两项都配置时才注册 shell_run。 */
+  shellExecutor?: { url: string; token: string };
   bodyLimitBytes: number;
   version: string;
 }
@@ -192,6 +194,14 @@ export function loadConfig(): AppConfig {
       ? {
           externalToolUrl: envString("AGENT_EXTERNAL_TOOL_URL") as string,
           externalToolToken: envString("AGENT_EXTERNAL_TOOL_TOKEN") ?? "",
+        }
+      : {}),
+    ...(envString("AGENT_SHELL_EXECUTOR_URL") && envString("AGENT_SHELL_EXECUTOR_TOKEN")
+      ? {
+          shellExecutor: {
+            url: envString("AGENT_SHELL_EXECUTOR_URL") as string,
+            token: envString("AGENT_SHELL_EXECUTOR_TOKEN") as string,
+          },
         }
       : {}),
     bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),

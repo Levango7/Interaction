@@ -15,6 +15,7 @@ export interface Health {
   models: Array<{ name: string; demo: boolean }>;
   provider?: { id: string; label: string };
   providers?: Array<{ id: string; label: string; active: boolean }>;
+  shell?: { enabled: boolean };
   workspace: string;
   uptimeMs: number;
 }

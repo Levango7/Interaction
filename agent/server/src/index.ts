@@ -11,6 +11,7 @@ import { FakeModel, OpenAIModel } from "./model.js";
 import { buildSystemPrompt } from "./prompts.js";
 import { AgentStore } from "./store.js";
 import { ToolRegistry } from "./tool-registry.js";
+import { createShellTool } from "./shell-tool.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
@@ -30,6 +31,10 @@ if (recovered.running || recovered.waiting) {
 }
 const bus = new EventBus();
 const tools = new ToolRegistry();
+if (config.shellExecutor) {
+  tools.register(createShellTool(config.shellExecutor));
+  console.log("[prism-agent] shell executor enabled: " + config.shellExecutor.url);
+}
 
 /* ---------- 外部工具（宿主提供） ---------- *
  * 场景：宿主（例如桌面端里的工坊页面）自己实现了某项能力 —— 工坊的 29 个场景工具
@@ -92,6 +97,7 @@ const kernel = new AgentKernel({
   systemPrompt: buildSystemPrompt({
     workspaceRoot: config.workspaceRoot,
     modelName: defaultModel.name,
+    shellEnabled: Boolean(config.shellExecutor),
   }),
   maxSteps: config.maxSteps,
   maxContextMessages: config.maxContextMessages,
@@ -393,6 +399,7 @@ async function route(
         },
       ],
       workspace: path.basename(config.workspaceRoot),
+      shell: { enabled: Boolean(config.shellExecutor) },
       uptimeMs: Date.now() - startedAt,
     });
     return;

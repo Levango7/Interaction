@@ -5,6 +5,7 @@ interface CommandPaletteProps {
   open: boolean;
   hasSession: boolean;
   workspaceName: string | null;
+  shellEnabled: boolean;
   onClose: () => void;
   onSend: (text: string) => void;
 }
@@ -45,6 +46,7 @@ export function CommandPalette({
   open,
   hasSession,
   workspaceName,
+  shellEnabled,
   onClose,
   onSend,
 }: CommandPaletteProps) {
@@ -64,7 +66,11 @@ export function CommandPalette({
 
   if (!open) return null;
 
-  const prompt = ">";
+  const prompt = shellEnabled
+    ? typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
+      ? "PS>"
+      : "$"
+    : ">";
   const submit = () => {
     const command = value.trim();
     if (!command || !hasSession) return;
@@ -75,7 +81,7 @@ export function CommandPalette({
     setHistory(next);
     saveHistory(next);
     onClose();
-    onSend(command);
+    onSend(shellEnabled ? "$ " + command : command);
   };
 
   const recall = (delta: number) => {
@@ -143,7 +149,11 @@ export function CommandPalette({
               }
             }}
             placeholder={
-              hasSession ? "输入消息或命令，Enter 发给 Agent" : "先新建或选择会话"
+              hasSession
+                ? shellEnabled
+                  ? "输入命令，Enter 交给 Agent 执行"
+                  : "输入消息或命令，Enter 发给 Agent"
+                : "先新建或选择会话"
             }
             aria-label="命令"
             spellCheck={false}
@@ -155,10 +165,16 @@ export function CommandPalette({
             还没有会话：先在左侧新建或选择一个会话。
           </p>
         )}
-        <p className="terminal-note">
-          当前版本<span className="is-warn">不执行本机命令</span>（安全策略拦截）：
-          Enter 只是把这一行发给当前会话，由 Agent 决定怎么处理。历史只存在本标签页。
-        </p>
+        {shellEnabled ? (
+          <p className="terminal-note">
+            命令通过本机执行器运行；每次执行都会停下来等你审批。历史只存在本标签页。
+          </p>
+        ) : (
+          <p className="terminal-note">
+            当前版本<span className="is-warn">不执行本机命令</span>（未配置本机执行器）：
+            Enter 只是把这一行发给当前会话，由 Agent 决定怎么处理。历史只存在本标签页。
+          </p>
+        )}
         {history.length > 0 && (
           <div className="terminal-history" aria-label="命令历史">
             {history.slice(0, 6).map((item) => (
@@ -179,7 +195,7 @@ export function CommandPalette({
         )}
         <div className="command-foot">
           <span>Enter 发送 · ↑↓ 历史 · Esc 关闭</span>
-          <span>不执行本机命令</span>
+          <span>{shellEnabled ? "本机执行器 · 需审批" : "不执行本机命令"}</span>
         </div>
       </section>
     </div>

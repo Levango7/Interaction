@@ -211,12 +211,31 @@ ignore unknown event types.
 | `workspace_read` | no | Read a UTF-8 file up to 200 KB |
 | `workspace_write` | **yes** | Create/overwrite a file up to 200 KB |
 | `plan_set` | no | Replace the visible plan (max 20 steps) |
+| `shell_run` | **yes** | Run one command through a **separately started local executor** (opt-in; see below) |
 
 All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes
 and known secret paths (`.env*`, `.git`, `.ssh`, keys, credentials) are rejected.
-**There is no shell/command execution tool**: a `shell_run` prototype was blocked by the
-local security gate (arbitrary command execution cannot be statically cleared), so the
-command line only forwards text to the current session.
+
+**Shell is opt-in and out-of-process.** The kernel contains **no process-spawning code**;
+`shell_run` is registered only when `AGENT_SHELL_EXECUTOR_URL` and
+`AGENT_SHELL_EXECUTOR_TOKEN` point at a local executor the user started themselves. The
+executor is loopback-only, requires a Bearer token, and restricts `cwd` to its configured
+root. Every `shell_run` call still stops at the approval gate. Without those env vars the
+terminal only forwards text to the current session.
+
+### Shell executor (optional, separate process)
+
+The executor is not shipped in this repository. Contract:
+
+```text
+POST /run   Authorization: Bearer <AGENT_SHELL_EXECUTOR_TOKEN>
+            body: { "command": "...", "cwd": "<absolute path>" }
+response: 200 { "exitCode": number|null, "stdout": "...", "stderr": "...", "timedOut": bool }
+```
+
+The kernel never spawns processes itself; `/api/health` reports `shell.enabled`, and the
+terminal shows the `PS>` / `$` prompt and the “本机执行器 · 需审批” note only when it is
+enabled.
 
 **Data flow warning:** workspace files read by tools are stored in SQLite and sent to the
 configured model endpoint as context. Point `AGENT_WORKSPACE` at a dedicated directory, not
@@ -231,7 +250,8 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
   API-only for now.
 - There is no cloud runtime: cloud sessions and remote connections are explicit empty
   states. Scheduled tasks are registered but not auto-executed yet.
-- No shell tool (blocked by the local security gate), MCP client, plugin/skill registry, web search, memory system, subagent
+- Shell execution requires a separately started local executor (not shipped here); without
+  it there is no command execution. No MCP client, plugin/skill registry, web search, memory system, subagent
   orchestration, diff/undo or multi-user isolation yet. Those areas are visible in the UI
   as unavailable, not as working controls.
 - Token accounting is **working but coarse**: the model-reported `usage` is surfaced, and the
@@ -284,7 +304,7 @@ The web workspace has its own Vitest suite (jsdom + Testing Library):
 
 ```bash
 cd agent
-npm run test -w web            # 48 test cases over 7 files
+npm run test -w web            # 49 test cases over 7 files
 npm run typecheck:test -w web # tests are type-checked separately (tsconfig.test.json)
 ```
 
@@ -313,8 +333,7 @@ It covers the UI pieces that a visual pass cannot prove:
   rejected rename falls back to the old name.
 - `web/tests/function-panel.test.tsx` — six function tiles, of which exactly one
   (files → library) is wired up; the other five are honest placeholders that do
-  nothing when clicked.
-- `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own
+  nothing when clicked.- `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own
   left navigation: four section headings (基础设置 / Agent 能力 / 数据与统计 / 其他)
   and 24 category pages, plus a settings-wide search; theme controls (light/dark/system,
   five accents, five wallpapers, two densities) apply immediately and persist;
@@ -322,9 +341,11 @@ It covers the UI pieces that a visual pass cannot prove:
 - `web/tests/theme.test.ts` — tolerant theme parsing, system-mode resolution, the
   four `data-*` attributes, and save/load round-trips.
 - `web/tests/command-palette.test.tsx` — the terminal-style command line forwards the
-  typed line to the current session (it does **not** execute local commands), refuses
-  to send without a session, recalls history with ↑, stores history in
-  `sessionStorage` only, offers a clear button, and has no built-in page-action list.
+  typed line to the current session (it does **not** execute local commands by itself);
+  when `/api/health` reports `shell.enabled`, lines are sent with a `$ ` prefix so the
+  agent can call `shell_run` (approval required). It refuses to send without a session,
+  recalls history with ↑, stores history in `sessionStorage` only, offers a clear button,
+  and has no built-in page-action list.
 
 ### Lint
 

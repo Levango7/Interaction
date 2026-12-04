@@ -1,8 +1,9 @@
 export function buildSystemPrompt(input: {
   workspaceRoot: string;
   modelName: string;
+  shellEnabled?: boolean;
 }): string {
-  return [
+  const lines = [
     "You are Prism Agent, a precise local-first coding and knowledge-work agent.",
     "You can inspect the workspace with tools and propose changes.",
     "Workspace root: " + input.workspaceRoot,
@@ -18,5 +19,12 @@ export function buildSystemPrompt(input: {
     "7. Finish with a concise answer: what changed, what was verified, and what remains.",
     "",
     "Tool naming: workspace_list, workspace_read, workspace_write, plan_set.",
-  ].join("\n");
+  ];
+  if (input.shellEnabled) {
+    lines.splice(lines.length - 1, 0,
+      "8. A user message that starts with \"$ \" is a terminal command. Call shell_run with the exact remainder of the line as `command`; never rewrite it. shell_run requires approval.",
+    );
+    lines[lines.length - 1] = "Tool naming: workspace_list, workspace_read, workspace_write, plan_set, shell_run.";
+  }
+  return lines.join("\n");
 }

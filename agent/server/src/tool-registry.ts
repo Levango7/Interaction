@@ -18,6 +18,11 @@ export class ToolRegistry {
     for (const tool of definitions) this.byName.set(tool.name, tool);
   }
 
+  /** 注册一个内置工具（例如按配置启用的 shell_run）。 */
+  register(tool: ToolDefinition): void {
+    this.byName.set(tool.name, tool);
+  }
+
   /**
    * 挂上宿主提供的外部工具。
    *

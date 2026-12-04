@@ -322,6 +322,7 @@ export default function App() {
         open={commandOpen}
         hasSession={Boolean(agent.activeId)}
         workspaceName={agent.currentWorkspace?.name ?? null}
+        shellEnabled={Boolean(agent.health?.shell?.enabled)}
         onClose={() => setCommandOpen(false)}
         onSend={(text) => {
           setView("chat");
