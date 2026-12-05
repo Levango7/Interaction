@@ -209,9 +209,17 @@ export const workspaceTools: ToolDefinition[] = [
     },
     async invoke(input, ctx) {
       if (ctx.signal.aborted) throw new ToolArgumentError("cancelled");
+      const requested = String(input.path);
+      /* F-07：读写敏感边界对齐。读侧 workspace_read / workspace_list 都有这道闸，
+       * 写侧此前缺失 —— 批准后可直接覆盖 .env / credentials / *.key 等凭据文件。
+       * 复用同一 isSensitivePath()，抛同一 ToolArgumentError（注册表兜成 tool_failed），
+       * message 与读侧 "sensitive paths are not readable" 同一口径。 */
+      if (isSensitivePath(requested)) {
+        throw new ToolArgumentError("sensitive paths are not writable");
+      }
       const target = await resolveWritable(
         ctx.workspaceRoot,
-        String(input.path),
+        requested,
       );
       const content = String(input.content);
       const bytes = Buffer.byteLength(content, "utf8");

@@ -224,7 +224,9 @@ ignore unknown event types.
 | `shell_run` | **yes** | Run one command through a **separately started local executor** (opt-in; see below) |
 
 All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes
-and known secret paths (`.env*`, `.git`, `.ssh`, keys, credentials) are rejected.
+and known secret paths (`.env*`, `.git`, `.ssh`, keys, credentials) are rejected for
+both reads and writes (the write gate runs after approval, so approving a secret-path
+write still fails with `sensitive paths are not writable`).
 
 **Shell is opt-in and out-of-process.** The kernel contains **no process-spawning code**;
 `shell_run` is registered only when `AGENT_SHELL_EXECUTOR_URL` and

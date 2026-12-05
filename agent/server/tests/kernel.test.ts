@@ -424,6 +424,28 @@ describe("agent kernel", () => {
     assert.match(result.content, /sensitive paths/);
   });
 
+  it("refuses to write known secret files (F-07)", async () => {
+    const id = session();
+    const workspace = path.join(root, "workspace");
+    await fs.mkdir(workspace, { recursive: true });
+    const secret = path.join(workspace, ".env");
+    await fs.writeFile(secret, "SECRET=original", "utf8");
+
+    const result = await new ToolRegistry().dispatch(
+      "workspace_write",
+      { path: ".env", content: "SECRET=overwritten" },
+      {
+        sessionId: id,
+        workspaceRoot: workspace,
+        signal: new AbortController().signal,
+        updatePlan: () => undefined,
+      },
+    );
+    assert.equal(result.isError, true);
+    assert.match(result.content, /sensitive paths are not writable/);
+    assert.equal(await fs.readFile(secret, "utf8"), "SECRET=original");
+  });
+
   it("rejects path traversal through the tool registry", async () => {
     const id = session();
     const result = await new ToolRegistry().dispatch(
