@@ -106,7 +106,8 @@ describe("侧栏 IA", () => {
     await userEvent.click(screen.getByRole("button", { name: /默认项目/ }));
     expect(onSelectProject).toHaveBeenCalledWith("p1");
 
-    await userEvent.selectOptions(screen.getByLabelText("工作区"), "w1");
+    await userEvent.click(screen.getByRole("button", { name: "工作区" }));
+    await userEvent.click(screen.getByRole("option", { name: "默认工作区" }));
     expect(onSelectWorkspace).toHaveBeenCalledWith("w1");
   });
 });

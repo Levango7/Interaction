@@ -7,6 +7,7 @@ import type {
 } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { relativeTime } from "../lib/format.js";
+import { Dropdown } from "./Dropdown.js";
 import { Icon, type IconName } from "./Icon.js";
 
 interface SidebarProps {
@@ -157,20 +158,19 @@ export function Sidebar({
                   )}
                 </div>
                 {currentProject && (
-                  <label className="workspace-select-row">
+                  <div className="workspace-select-row">
                     <span>工作区</span>
-                    <select
+                    <Dropdown
+                      ariaLabel="工作区"
                       value={currentWorkspace?.id ?? ""}
-                      onChange={(event) => onSelectWorkspace(event.target.value)}
-                      aria-label="工作区"
-                    >
-                      {currentProject.workspaces.map((workspace) => (
-                        <option key={workspace.id} value={workspace.id}>
-                          {workspace.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      options={currentProject.workspaces.map((workspace) => ({
+                        id: workspace.id,
+                        label: workspace.name,
+                      }))}
+                      onChange={(id) => onSelectWorkspace(id)}
+                      placeholder="未配置工作区"
+                    />
+                  </div>
                 )}
               </>
             ) : (
@@ -227,7 +227,7 @@ export function Sidebar({
 
         <div className="sidebar-foot">
           <button
-            className="foot-icon"
+            className="foot-icon is-avatar"
             onClick={() => onUtility("user")}
             title="本地用户"
             aria-label="本地用户"

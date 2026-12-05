@@ -170,44 +170,46 @@ export function TasksView({
           </article>
         ))}
         {filtered.length === 0 && (
-          <div className="task-empty-card">
+          <div className="task-empty">
             <span className="task-empty-icon">
-              <Icon name={scheduled ? "clock" : "check"} size={18} />
+              <Icon name={scheduled ? "clock" : "check"} size={16} />
             </span>
-            <strong>
-              {filter === "all"
-                ? scheduled
-                  ? "还没有定时任务"
-                  : "还没有任务"
-                : "这个筛选下没有任务"}
-            </strong>
-            <p>
-              {scheduled
-                ? "点「新建任务」并选择计划时间，任务会按时间排列。"
-                : "点「新建任务」，或从下面挑一个模板开始。"}
-            </p>
-            {!scheduled && filter === "all" && (
-              <div className="task-templates">
-                {[
-                  "梳理当前工作区",
-                  "生成一份执行计划",
-                  "补一条端到端冒烟测试",
-                ].map((template) => (
-                  <button
-                    key={template}
-                    type="button"
-                    className="task-template"
-                    onClick={() => {
-                      setTitle(template);
-                      setCreating(true);
-                    }}
-                  >
-                    <Icon name="plus" size={12} />
-                    {template}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="task-empty-copy">
+              <strong>
+                {filter === "all"
+                  ? scheduled
+                    ? "还没有定时任务"
+                    : "还没有任务"
+                  : "这个筛选下没有任务"}
+              </strong>
+              <p>
+                {scheduled
+                  ? "点「新建任务」并选择计划时间，任务会按时间排列。"
+                  : "点「新建任务」，或从下面挑一个模板开始。"}
+              </p>
+              {!scheduled && filter === "all" && (
+                <div className="task-templates">
+                  {[
+                    "梳理当前工作区",
+                    "生成一份执行计划",
+                    "补一条端到端冒烟测试",
+                  ].map((template) => (
+                    <button
+                      key={template}
+                      type="button"
+                      className="task-template"
+                      onClick={() => {
+                        setTitle(template);
+                        setCreating(true);
+                      }}
+                    >
+                      <Icon name="plus" size={12} />
+                      {template}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

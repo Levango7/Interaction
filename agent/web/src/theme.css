@@ -713,3 +713,325 @@ pre,
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
 }
+
+/* ---------- 侧栏压缩：不浪费顶部与段间空间 ---------- */
+.sidebar {
+  padding: 8px 12px 10px;
+}
+
+.sidebar-actions {
+  gap: 5px;
+}
+
+.sidebar-search-field {
+  height: 30px;
+}
+
+.sidebar-scroll {
+  gap: 7px;
+}
+
+.side-nav {
+  gap: 1px;
+}
+
+.side-nav-item {
+  padding: 6px 8px;
+}
+
+.env-tabs {
+  margin-bottom: 4px;
+}
+
+/* 侧栏工作区选择：自绘圆角下拉 */
+.workspace-select-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-select-row .dropdown-trigger {
+  height: 24px;
+  border-radius: 8px;
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 4px;
+}
+
+.workspace-select-row .dropdown-trigger:hover {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+/* 底部用户头像：单层，不再「按钮边框 + 头像」双层 */
+.foot-icon.is-avatar {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+}
+
+.foot-icon.is-avatar:hover {
+  background: transparent;
+}
+
+.foot-icon.is-avatar .foot-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+}
+
+/* 下拉菜单按内容收窄，不再固定宽 */
+.dropdown-menu {
+  min-width: 100%;
+  width: max-content;
+  max-width: 220px;
+}
+
+/* 审批策略：去掉外层 composer-select 边框，只留一层触发按钮 */
+.composer-select.dropdown {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.composer-select .dropdown-trigger {
+  height: 28px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.027);
+}
+
+/* Composer 本地/云端分段 */
+.composer-scope-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.composer-scope-switch button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-2);
+  padding: 3px 8px;
+  font-size: 10px;
+}
+
+.composer-scope-switch button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* ---------- 任务页：列表化，去掉巨型卡与巨大空框 ---------- */
+.content-view {
+  padding-top: 20px;
+}
+
+.view-head {
+  margin-bottom: 14px;
+}
+
+.view-head h1 {
+  font-size: clamp(22px, 2.4vw, 27px);
+  margin: 2px 0 6px;
+}
+
+.task-toolbar {
+  margin: 0 0 8px;
+}
+
+.task-list {
+  max-width: 1120px;
+  gap: 0;
+}
+
+.task-row {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 11px 8px;
+}
+
+.task-row:last-child {
+  border-bottom: 0;
+}
+
+.task-row:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.task-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 18px 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted-2);
+}
+
+.task-empty-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.task-empty-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.task-empty-copy strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.task-empty-copy p {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.task-templates {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---------- 扩展页：三个选择按钮 + 单页内容 ---------- */
+.extension-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  margin-bottom: 18px;
+}
+
+.extension-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+.extension-tabs button:hover {
+  color: var(--text);
+}
+
+.extension-tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.extension-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 920px;
+}
+
+.extension-intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.extension-section {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel-solid) 55%, transparent);
+  padding: 14px;
+}
+
+.extension-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.extension-section h3 {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.extension-section > header span {
+  min-width: 22px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted-2);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.extension-note {
+  margin: 0 0 10px;
+  color: var(--muted-2);
+  font-size: 11px;
+}
+
+.extension-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.extension-row {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  font-size: 11px;
+}
+
+.extension-row code {
+  font-family: var(--mono);
+  color: var(--accent-2);
+}
+
+.extension-row span {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.extension-row em {
+  font-style: normal;
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+.extension-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted-2);
+  font-size: 12px;
+}

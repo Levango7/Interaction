@@ -73,6 +73,9 @@ export function Composer({
   const [modelQuery, setModelQuery] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
+  /* 运行位置：本地 = 工作区目录；云端 = 代码托管仓库（尚未接入连接）。 */
+  const [scope, setScope] = useState<"local" | "cloud">("local");
+  const [provider, setProvider] = useState("github");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contextRef = useRef<HTMLDivElement | null>(null);
@@ -251,22 +254,68 @@ export function Composer({
     <div className="composer-shell">
       <div className={"composer" + (running ? " is-running" : "")}>
         <div className="composer-context">
-          <Dropdown
-            className="composer-workspace"
-            ariaLabel="工作区"
-            title="工具在此工作区执行"
-            placement="top"
-            icon={<Icon name="folder" size={13} />}
-            value={workspace?.id ?? ""}
-            options={workspaces.map((item) => ({
-              id: item.id,
-              label: item.name,
-            }))}
-            onChange={(id) => onSelectWorkspace(id)}
-            disabled={workspaces.length === 0 || running}
-            placeholder="未配置工作区"
-          />
-          <span className="composer-context-hint">工具在本地内核执行</span>
+          <div className="composer-scope-switch" role="group" aria-label="运行位置">
+            <button
+              type="button"
+              aria-pressed={scope === "local"}
+              onClick={() => setScope("local")}
+            >
+              本地
+            </button>
+            <button
+              type="button"
+              aria-pressed={scope === "cloud"}
+              onClick={() => setScope("cloud")}
+            >
+              云端
+            </button>
+          </div>
+          {scope === "local" ? (
+            <Dropdown
+              className="composer-workspace"
+              ariaLabel="工作区"
+              title="工具在此工作区执行"
+              placement="top"
+              icon={<Icon name="folder" size={13} />}
+              value={workspace?.id ?? ""}
+              options={workspaces.map((item) => ({
+                id: item.id,
+                label: item.name,
+              }))}
+              onChange={(id) => onSelectWorkspace(id)}
+              disabled={workspaces.length === 0 || running}
+              placeholder="未配置工作区"
+            />
+          ) : (
+            <>
+              <Dropdown
+                className="composer-workspace"
+                ariaLabel="代码托管"
+                title="选择代码托管平台"
+                placement="top"
+                icon={<Icon name="globe" size={13} />}
+                value={provider}
+                options={[
+                  { id: "github", label: "GitHub" },
+                  { id: "gitlab", label: "GitLab" },
+                  { id: "gitee", label: "Gitee" },
+                ]}
+                onChange={(id) => setProvider(id)}
+              />
+              <Dropdown
+                className="composer-workspace"
+                ariaLabel="云端仓库"
+                title="云端仓库（尚未连接）"
+                placement="top"
+                icon={<Icon name="layers" size={13} />}
+                value=""
+                options={[]}
+                onChange={() => undefined}
+                disabled
+                placeholder="未连接仓库"
+              />
+            </>
+          )}
         </div>
         <textarea
           ref={textareaRef}

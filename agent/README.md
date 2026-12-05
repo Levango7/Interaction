@@ -126,10 +126,12 @@ never written to SQLite.
   deliverables / retrieval · memory · Skill · MCP / run context). Every card is
   collapsible via its chevron (state persisted under `prism.inspector.*`), so the useful
   sections stay visible and empty ones can be tucked away.
-- Composer: above the input, a status row shows the active approval policy and the `local`
-  badge. Bottom-left has attachment, screenshot, then the real permission selector
+- Composer: above the input, a 本地 / 云端 scope switch. 本地 shows the workspace dropdown
+  (custom rounded menu); 云端 shows a code-host selector (GitHub / GitLab / Gitee) plus a
+  repository selector that stays disabled with 「未连接仓库」 until a cloud repo connection
+  exists. Bottom-left has attachment, screenshot, then the real permission selector
   (`写操作审批` / `只读模式`); bottom-right has context capacity, model, reasoning effort,
-  then send/stop.
+  then send/stop. The old 「工具在本地内核执行」 hint was removed.
 - Text attachments are capped at 40 KB each / 100 KB total and are inserted into the
   message as fenced text so the model receives them; the UI renders them as collapsible
   chips instead of dumping the whole file into the bubble. Screenshot currently captures a
@@ -141,6 +143,12 @@ never written to SQLite.
 - The 命令行 is a UI command palette and forwards typed text to the current session; it
   does not execute shell commands. The 功能面板 currently wires only 文件 (资料库); other
   tiles stay visibly unavailable.
+- 任务 / 定时任务 use a flat list layout instead of a giant card: filter buttons + inline
+  composer + separator rows, with a compact empty state and template chips.
+- 插件 · 技能 · MCP is a three-tab page driven by selection buttons. The 插件 tab lists
+  built-in tools (they ship with the kernel and cannot be uninstalled) plus the installed
+  plugin registry; 技能 and MCP each show their own registry/connector state honestly
+  instead of mixing four cards.
 
 ## Data model
 
@@ -343,6 +351,10 @@ It covers the UI pieces that a visual pass cannot prove:
   project and task headers expose edit / new / view-all icon actions.
 - `web/tests/inspector-section.test.tsx` — inspector cards collapse and expand with the
   chevron, and the collapsed state is persisted per section.
+- `web/tests/extensions-view.test.tsx` — the extension page has three selection tabs
+  (插件 / 技能 / MCP); each switches its own content, and built-in tools only appear on
+  the plugin tab.
+- `web/tests/sidebar.test.tsx` also covers the rounded workspace dropdown in the sidebar.
 - `web/tests/function-panel.test.tsx` — six function tiles, of which exactly one
   (files → library) is wired up; the other five are honest placeholders that do
   nothing when clicked.- `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own

@@ -274,4 +274,18 @@ describe("Composer 输入区", () => {
     ).indexOf(select.closest(".dropdown") as Element);
     expect(order).toBeGreaterThan(selectOrder);
   });
+
+  it("本地/云端切换：本地选工作区，云端选托管平台与仓库", async () => {
+    renderComposer();
+    expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "云端" }));
+    expect(screen.getByRole("button", { name: "代码托管" })).toBeInTheDocument();
+    const repo = screen.getByRole("button", { name: "云端仓库" });
+    expect(repo).toBeDisabled();
+    expect(repo.textContent).toContain("未连接仓库");
+
+    await userEvent.click(screen.getByRole("button", { name: "本地" }));
+    expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
+  });
 });
