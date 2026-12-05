@@ -109,15 +109,13 @@ never written to SQLite.
 ## UI shell
 
 - Sidebar: Prism mark with a search button beside it (Ctrl+K opens project/session/task
-  search); global nav for 任务 / 定时任务 / 插件 · 技能 · MCP / 资料库 / 远程连接; then
-  the horizontal 本地 / 云端 scope tabs over each scope's project block and task block
-  (cloud shows an honest unconnected state); the project block lists projects and the
-  workspace selector (one default per project); project and task headers use compact
-  icon actions (edit / plus, plus / check) instead of a text “管理” menu. **No session
-  list here** — sessions are switched from the small menu next to the chat title. The
-  footer is one horizontal row: user on the left, environment label in the middle,
-  notifications and settings aligned right. Header and footer stay pinned; only the
-  middle block scrolls vertically.
+  search); global nav for 任务 / 定时任务 / 插件 · 技能 · MCP / 资料库 / 远程连接; then the
+  project block (project list + workspace dropdown) and the recent-task block. Both blocks
+  use compact icon actions (edit / plus, plus / check) and are always available — there is
+  no separate 本地/云端 scope switch until cloud sync actually exists. **No session list
+  here** — sessions are switched from the small menu next to the chat title. The footer is
+  one horizontal row: user on the left, environment label in the middle, notifications and
+  settings aligned right. Header and footer stay pinned; only the middle block scrolls.
 - Topbar: brand + left sidebar toggle on the left; 终端 (UI command palette) /
   工作面板 / 功能面板 launchers and the right sidebar toggle on the right. The session
   name is not in the topbar; it lives at the top of the chat area.

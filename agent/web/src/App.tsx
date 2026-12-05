@@ -153,8 +153,6 @@ export default function App() {
         }}
       />
       <Sidebar
-        localSessions={agent.localSessions}
-        cloudSessions={agent.cloudSessions}
         projects={agent.projects}
         currentProject={agent.currentProject}
         currentWorkspace={agent.currentWorkspace}

@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../src/components/Sidebar.js";
 import type {
   ProjectWithWorkspaces,
-  Session,
   Task,
   Workspace,
 } from "../src/lib/types.js";
@@ -27,19 +26,6 @@ const project: ProjectWithWorkspaces = {
   workspaces: [workspace],
 };
 
-const session: Session = {
-  id: "s1",
-  title: "一个会话",
-  status: "idle",
-  model: "prism-demo",
-  projectId: "p1",
-  workspaceId: "w1",
-  workspace: "F:/demo",
-  scope: "local",
-  createdAt: 0,
-  updatedAt: 0,
-};
-
 const task: Task = {
   id: "t1",
   projectId: "p1",
@@ -58,8 +44,6 @@ function renderSidebar() {
   const onSelectWorkspace = vi.fn();
   render(
     <Sidebar
-      localSessions={[session]}
-      cloudSessions={[]}
       projects={[project]}
       currentProject={project}
       currentWorkspace={workspace}
