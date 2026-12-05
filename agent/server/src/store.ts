@@ -1,0 +1,878 @@
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import type {
+  AgentEvent,
+  Approval,
+  ChatMessage,
+  EventType,
+  MessageRole,
+  Plan,
+  PlanStep,
+  Project,
+  Session,
+  SessionDetail,
+  SessionStatus,
+  Task,
+  ToolCall,
+  Workspace,
+} from "./types.js";
+
+type SqlRow = Record<string, unknown>;
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  return typeof value === "number" ? value : Number(value) || fallback;
+}
+
+function parseJson<T>(value: unknown, fallback: T): T {
+  if (typeof value !== "string" || !value) return fallback;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function mapSession(row: SqlRow): Session {
+  return {
+    id: asString(row.id),
+    title: asString(row.title, "新会话"),
+    status: asString(row.status, "idle") as SessionStatus,
+    model: asString(row.model),
+    projectId: asString(row.project_id),
+    workspaceId: asString(row.workspace_id),
+    workspace: asString(row.workspace),
+    scope: asString(row.scope, "local") === "cloud" ? "cloud" : "local",
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+function mapProject(row: SqlRow): Project {
+  return {
+    id: asString(row.id),
+    name: asString(row.name, "未命名项目"),
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+function mapWorkspace(row: SqlRow): Workspace {
+  return {
+    id: asString(row.id),
+    projectId: asString(row.project_id),
+    name: asString(row.name, "默认工作区"),
+    root: asString(row.root),
+    isDefault: asNumber(row.is_default) === 1,
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+function mapTask(row: SqlRow): Task {
+  const scheduleAt = asNumber(row.schedule_at);
+  return {
+    id: asString(row.id),
+    projectId: asString(row.project_id),
+    workspaceId: asString(row.workspace_id),
+    title: asString(row.title),
+    status: asString(row.status, "todo") as Task["status"],
+    scheduleAt: scheduleAt || null,
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+function mapMessage(row: SqlRow): ChatMessage {
+  const toolCalls = parseJson<ToolCall[] | undefined>(row.tool_calls, undefined);
+  const message: ChatMessage = {
+    id: asString(row.id),
+    sessionId: asString(row.session_id),
+    seq: asNumber(row.seq),
+    role: asString(row.role) as MessageRole,
+    content: asString(row.content),
+    createdAt: asNumber(row.created_at),
+  };
+  if (toolCalls && toolCalls.length) message.toolCalls = toolCalls;
+  const toolCallId = asString(row.tool_call_id);
+  if (toolCallId) message.toolCallId = toolCallId;
+  const toolName = asString(row.tool_name);
+  if (toolName) message.toolName = toolName;
+  return message;
+}
+
+function mapApproval(row: SqlRow): Approval {
+  const approval: Approval = {
+    id: asString(row.id),
+    sessionId: asString(row.session_id),
+    runId: asString(row.run_id),
+    toolCallId: asString(row.tool_call_id),
+    toolName: asString(row.tool_name),
+    args: parseJson(row.args, {}),
+    status: asString(row.status, "pending") as Approval["status"],
+    createdAt: asNumber(row.created_at),
+  };
+  const messageId = asString(row.message_id);
+  if (messageId) approval.messageId = messageId;
+  const argsHash = asString(row.args_hash);
+  if (argsHash) approval.argsHash = argsHash;
+  const consumedAt = asNumber(row.consumed_at);
+  if (consumedAt) approval.consumedAt = consumedAt;
+  const resolvedAt = asNumber(row.resolved_at);
+  if (resolvedAt) approval.resolvedAt = resolvedAt;
+  const reason = asString(row.reason);
+  if (reason) approval.reason = reason;
+  return approval;
+}
+
+function mapEvent(row: SqlRow): AgentEvent {
+  const event: AgentEvent = {
+    seq: asNumber(row.seq),
+    sessionId: asString(row.session_id),
+    type: asString(row.type) as EventType,
+    payload: parseJson<Record<string, unknown>>(row.payload, {}),
+    createdAt: asNumber(row.created_at),
+  };
+  const runId = asString(row.run_id);
+  if (runId) event.runId = runId;
+  return event;
+}
+
+function mapPlan(sessionId: string, row: SqlRow | undefined): Plan {
+  if (!row) return { sessionId, steps: [], updatedAt: 0 };
+  return {
+    sessionId,
+    steps: parseJson<PlanStep[]>(row.steps, []),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL,
+    model TEXT NOT NULL,
+    project_id TEXT,
+    workspace_id TEXT,
+    workspace TEXT NOT NULL,
+    scope TEXT NOT NULL DEFAULT 'local',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    tool_calls TEXT,
+    tool_call_id TEXT,
+    tool_name TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_session_seq
+    ON messages(session_id, seq)`,
+  `CREATE TABLE IF NOT EXISTS events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    run_id TEXT,
+    type TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_events_session_seq
+    ON events(session_id, seq)`,
+  `CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    message_id TEXT,
+    tool_call_id TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    args TEXT NOT NULL,
+    args_hash TEXT,
+    status TEXT NOT NULL,
+    reason TEXT,
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    consumed_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_approvals_session
+    ON approvals(session_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS plans (
+    session_id TEXT PRIMARY KEY,
+    steps TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    root TEXT NOT NULL,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_workspaces_project
+    ON workspaces(project_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL,
+    schedule_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_tasks_project
+    ON tasks(project_id, created_at)`,
+];
+
+export class AgentStore {
+  private readonly db: DatabaseSync;
+  private readonly defaultWorkspaceRoot: string;
+  readonly defaultProjectId: string;
+  readonly defaultWorkspaceId: string;
+
+  constructor(dbPath: string, defaultWorkspaceRoot?: string) {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    this.db = new DatabaseSync(dbPath);
+    this.defaultWorkspaceRoot = path.resolve(defaultWorkspaceRoot ?? process.cwd());
+    this.db.prepare("PRAGMA journal_mode = WAL").run();
+    this.db.prepare("PRAGMA foreign_keys = ON").run();
+    for (const statement of SCHEMA_STATEMENTS) {
+      this.db.prepare(statement).run();
+    }
+    for (const statement of [
+      "ALTER TABLE approvals ADD COLUMN message_id TEXT",
+      "ALTER TABLE approvals ADD COLUMN args_hash TEXT",
+      "ALTER TABLE approvals ADD COLUMN consumed_at INTEGER",
+      "ALTER TABLE sessions ADD COLUMN project_id TEXT",
+      "ALTER TABLE sessions ADD COLUMN workspace_id TEXT",
+      "ALTER TABLE sessions ADD COLUMN scope TEXT DEFAULT 'local'",
+    ]) {
+      try {
+        this.db.prepare(statement).run();
+      } catch {
+        // Column already exists on databases created by the current schema.
+      }
+    }
+    const seeded = this.seedDefaults(defaultWorkspaceRoot ?? process.cwd());
+    this.defaultProjectId = seeded.projectId;
+    this.defaultWorkspaceId = seeded.workspaceId;
+    this.db
+      .prepare(
+        `UPDATE sessions SET
+           project_id = COALESCE(project_id, ?),
+           workspace_id = COALESCE(workspace_id, ?),
+           scope = COALESCE(scope, 'local')
+         WHERE project_id IS NULL OR workspace_id IS NULL OR scope IS NULL`,
+      )
+      .run(this.defaultProjectId, this.defaultWorkspaceId);
+  }
+
+  private seedDefaults(root: string): { projectId: string; workspaceId: string } {
+    const now = Date.now();
+    let projectRow = this.db
+      .prepare(`SELECT * FROM projects ORDER BY created_at ASC LIMIT 1`)
+      .get() as SqlRow | undefined;
+    if (!projectRow) {
+      const id = randomUUID();
+      this.db
+        .prepare(
+          `INSERT INTO projects (id, name, created_at, updated_at)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .run(id, "默认项目", now, now);
+      projectRow = this.db
+        .prepare(`SELECT * FROM projects WHERE id = ?`)
+        .get(id) as SqlRow;
+    }
+    const project = mapProject(projectRow);
+    let workspaceRow = this.db
+      .prepare(
+        `SELECT * FROM workspaces
+         WHERE project_id = ? ORDER BY is_default DESC, created_at ASC LIMIT 1`,
+      )
+      .get(project.id) as SqlRow | undefined;
+    if (!workspaceRow) {
+      const id = randomUUID();
+      this.db
+        .prepare(
+          `INSERT INTO workspaces
+           (id, project_id, name, root, is_default, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?)`,
+        )
+        .run(id, project.id, "默认工作区", path.resolve(root), now, now);
+      workspaceRow = this.db
+        .prepare(`SELECT * FROM workspaces WHERE id = ?`)
+        .get(id) as SqlRow;
+    }
+    return {
+      projectId: project.id,
+      workspaceId: mapWorkspace(workspaceRow).id,
+    };
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  createSession(input: {
+    title?: string;
+    model: string;
+    workspace: string;
+    projectId?: string;
+    workspaceId?: string;
+    scope?: "local" | "cloud";
+  }): Session {
+    const now = Date.now();
+    const session: Session = {
+      id: randomUUID(),
+      title: input.title?.trim() || "新会话",
+      status: "idle",
+      model: input.model,
+      projectId: input.projectId ?? this.defaultProjectId,
+      workspaceId: input.workspaceId ?? this.defaultWorkspaceId,
+      workspace: input.workspace,
+      scope: input.scope === "cloud" ? "cloud" : "local",
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO sessions
+         (id, title, status, model, project_id, workspace_id, workspace, scope, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        session.id,
+        session.title,
+        session.status,
+        session.model,
+        session.projectId,
+        session.workspaceId,
+        session.workspace,
+        session.scope,
+        session.createdAt,
+        session.updatedAt,
+      );
+    return session;
+  }
+
+  listSessions(): Session[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM sessions ORDER BY updated_at DESC`)
+      .all() as SqlRow[];
+    return rows.map(mapSession);
+  }
+
+  getSession(id: string): Session | undefined {
+    const row = this.db.prepare(`SELECT * FROM sessions WHERE id = ?`).get(id) as
+      | SqlRow
+      | undefined;
+    return row ? mapSession(row) : undefined;
+  }
+
+  updateSession(
+    id: string,
+    patch: Partial<Pick<Session, "title" | "status" | "model" | "updatedAt">>,
+  ): Session | undefined {
+    const current = this.getSession(id);
+    if (!current) return undefined;
+    const next: Session = {
+      ...current,
+      ...patch,
+      updatedAt: patch.updatedAt ?? Date.now(),
+    };
+    this.db
+      .prepare(
+        `UPDATE sessions SET title = ?, status = ?, model = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(next.title, next.status, next.model, next.updatedAt, id);
+    return next;
+  }
+
+  deleteSession(id: string): void {
+    this.db.prepare(`DELETE FROM messages WHERE session_id = ?`).run(id);
+    this.db.prepare(`DELETE FROM events WHERE session_id = ?`).run(id);
+    this.db.prepare(`DELETE FROM approvals WHERE session_id = ?`).run(id);
+    this.db.prepare(`DELETE FROM plans WHERE session_id = ?`).run(id);
+    this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
+  }
+
+  recoverInterruptedRuns(): { running: number; waiting: number } {
+    const now = Date.now();
+    const running = this.db
+      .prepare(`UPDATE sessions SET status = 'failed', updated_at = ? WHERE status = 'running'`)
+      .run(now);
+    const waiting = this.db
+      .prepare(
+        `UPDATE sessions SET status = 'failed', updated_at = ?
+         WHERE status = 'waiting_approval'
+           AND id NOT IN (
+             SELECT session_id FROM approvals WHERE status = 'pending'
+           )`,
+      )
+      .run(now);
+    return {
+      running: Number(running.changes),
+      waiting: Number(waiting.changes),
+    };
+  }
+
+  addMessage(input: {
+    id?: string;
+    sessionId: string;
+    role: MessageRole;
+    content: string;
+    toolCalls?: ToolCall[];
+    toolCallId?: string;
+    toolName?: string;
+  }): ChatMessage {
+    const seqRow = this.db
+      .prepare(
+        `SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM messages WHERE session_id = ?`,
+      )
+      .get(input.sessionId) as SqlRow;
+    const message: ChatMessage = {
+      id: input.id ?? randomUUID(),
+      sessionId: input.sessionId,
+      seq: asNumber(seqRow.seq, 1),
+      role: input.role,
+      content: input.content,
+      createdAt: Date.now(),
+    };
+    if (input.toolCalls?.length) message.toolCalls = input.toolCalls;
+    if (input.toolCallId) message.toolCallId = input.toolCallId;
+    if (input.toolName) message.toolName = input.toolName;
+
+    this.db
+      .prepare(
+        `INSERT INTO messages
+         (id, session_id, seq, role, content, tool_calls, tool_call_id, tool_name, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        message.id,
+        message.sessionId,
+        message.seq,
+        message.role,
+        message.content,
+        message.toolCalls ? JSON.stringify(message.toolCalls) : null,
+        message.toolCallId ?? null,
+        message.toolName ?? null,
+        message.createdAt,
+      );
+    this.db
+      .prepare(`UPDATE sessions SET updated_at = ? WHERE id = ?`)
+      .run(message.createdAt, input.sessionId);
+    return message;
+  }
+
+  listMessages(sessionId: string, limit?: number): ChatMessage[] {
+    if (!limit || limit <= 0) {
+      const rows = this.db
+        .prepare(
+          `SELECT * FROM messages WHERE session_id = ? ORDER BY seq ASC`,
+        )
+        .all(sessionId) as SqlRow[];
+      return rows.map(mapMessage);
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM (
+           SELECT * FROM messages WHERE session_id = ? ORDER BY seq DESC LIMIT ?
+         ) ORDER BY seq ASC`,
+      )
+      .all(sessionId, limit) as SqlRow[];
+    return rows.map(mapMessage);
+  }
+
+  addEvent(
+    sessionId: string,
+    runId: string | undefined,
+    type: EventType,
+    payload: Record<string, unknown>,
+  ): AgentEvent {
+    const now = Date.now();
+    const result = this.db
+      .prepare(
+        `INSERT INTO events (session_id, run_id, type, payload, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(sessionId, runId ?? null, type, JSON.stringify(payload), now);
+    return {
+      seq: Number(result.lastInsertRowid),
+      sessionId,
+      ...(runId ? { runId } : {}),
+      type,
+      payload,
+      createdAt: now,
+    };
+  }
+
+  listEvents(sessionId: string, after = 0, limit = 2000): AgentEvent[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM events
+         WHERE session_id = ? AND seq > ?
+         ORDER BY seq ASC LIMIT ?`,
+      )
+      .all(sessionId, after, limit) as SqlRow[];
+    return rows.map(mapEvent);
+  }
+
+  lastEventSeq(sessionId: string): number {
+    const row = this.db
+      .prepare(
+        `SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE session_id = ?`,
+      )
+      .get(sessionId) as SqlRow;
+    return asNumber(row.seq);
+  }
+
+  savePlan(sessionId: string, steps: PlanStep[]): Plan {
+    const updatedAt = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO plans (session_id, steps, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           steps = excluded.steps,
+           updated_at = excluded.updated_at`,
+      )
+      .run(sessionId, JSON.stringify(steps), updatedAt);
+    return { sessionId, steps, updatedAt };
+  }
+
+  getPlan(sessionId: string): Plan {
+    const row = this.db
+      .prepare(`SELECT * FROM plans WHERE session_id = ?`)
+      .get(sessionId) as SqlRow | undefined;
+    return mapPlan(sessionId, row);
+  }
+
+  listProjects(): Project[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM projects ORDER BY created_at ASC`)
+      .all() as SqlRow[];
+    return rows.map(mapProject);
+  }
+
+  getProject(id: string): Project | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM projects WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapProject(row) : undefined;
+  }
+
+  createProject(input: {
+    name: string;
+    workspaceRoot?: string;
+  }): { project: Project; workspace: Workspace } {
+    const now = Date.now();
+    const project: Project = {
+      id: randomUUID(),
+      name: input.name.trim() || "未命名项目",
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO projects (id, name, created_at, updated_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run(project.id, project.name, project.createdAt, project.updatedAt);
+    const workspace = this.createWorkspace({
+      projectId: project.id,
+      name: "默认工作区",
+      root: input.workspaceRoot ?? this.defaultWorkspaceRoot,
+      isDefault: true,
+    });
+    return { project, workspace };
+  }
+
+  listWorkspaces(projectId: string): Workspace[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM workspaces WHERE project_id = ?
+         ORDER BY is_default DESC, created_at ASC`,
+      )
+      .all(projectId) as SqlRow[];
+    return rows.map(mapWorkspace);
+  }
+
+  getWorkspace(id: string): Workspace | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM workspaces WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapWorkspace(row) : undefined;
+  }
+
+  createWorkspace(input: {
+    projectId: string;
+    name: string;
+    root: string;
+    isDefault?: boolean;
+  }): Workspace {
+    const project = this.getProject(input.projectId);
+    if (!project) throw new Error("project not found");
+    const existing = this.listWorkspaces(input.projectId);
+    const shouldDefault = input.isDefault === true || existing.length === 0;
+    const now = Date.now();
+    if (shouldDefault) {
+      this.db
+        .prepare(
+          `UPDATE workspaces SET is_default = 0, updated_at = ? WHERE project_id = ?`,
+        )
+        .run(now, input.projectId);
+    }
+    const workspace: Workspace = {
+      id: randomUUID(),
+      projectId: input.projectId,
+      name: input.name.trim() || "未命名工作区",
+      root: path.resolve(input.root),
+      isDefault: shouldDefault,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO workspaces
+         (id, project_id, name, root, is_default, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        workspace.id,
+        workspace.projectId,
+        workspace.name,
+        workspace.root,
+        workspace.isDefault ? 1 : 0,
+        workspace.createdAt,
+        workspace.updatedAt,
+      );
+    return workspace;
+  }
+
+  listTasks(projectId?: string, workspaceId?: string): Task[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM tasks
+         WHERE (? IS NULL OR project_id = ?)
+           AND (? IS NULL OR workspace_id = ?)
+         ORDER BY created_at DESC`,
+      )
+      .all(
+        projectId ?? null,
+        projectId ?? null,
+        workspaceId ?? null,
+        workspaceId ?? null,
+      ) as SqlRow[];
+    return rows.map(mapTask);
+  }
+
+  createTask(input: {
+    projectId: string;
+    workspaceId: string;
+    title: string;
+    scheduleAt?: number | null;
+  }): Task {
+    const now = Date.now();
+    const task: Task = {
+      id: randomUUID(),
+      projectId: input.projectId,
+      workspaceId: input.workspaceId,
+      title: input.title.trim() || "未命名任务",
+      status: "todo",
+      scheduleAt: input.scheduleAt ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO tasks
+         (id, project_id, workspace_id, title, status, schedule_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        task.id,
+        task.projectId,
+        task.workspaceId,
+        task.title,
+        task.status,
+        task.scheduleAt,
+        task.createdAt,
+        task.updatedAt,
+      );
+    return task;
+  }
+
+  getTask(id: string): Task | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM tasks WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapTask(row) : undefined;
+  }
+
+  updateTask(
+    id: string,
+    patch: Partial<Pick<Task, "title" | "status" | "scheduleAt">>,
+  ): Task | undefined {
+    const current = this.getTask(id);
+    if (!current) return undefined;
+    const next: Task = {
+      ...current,
+      ...patch,
+      updatedAt: Date.now(),
+    };
+    this.db
+      .prepare(
+        `UPDATE tasks SET title = ?, status = ?, schedule_at = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(next.title, next.status, next.scheduleAt, next.updatedAt, id);
+    return next;
+  }
+
+  deleteTask(id: string): void {
+    this.db.prepare(`DELETE FROM tasks WHERE id = ?`).run(id);
+  }
+
+  createApproval(input: {
+    sessionId: string;
+    runId: string;
+    messageId: string;
+    toolCallId: string;
+    toolName: string;
+    args: unknown;
+    argsHash: string;
+  }): Approval {
+    const existing = this.getApprovalByToolCall(
+      input.sessionId,
+      input.runId,
+      input.messageId,
+      input.toolCallId,
+    );
+    if (existing) return existing;
+    const approval: Approval = {
+      id: randomUUID(),
+      sessionId: input.sessionId,
+      runId: input.runId,
+      messageId: input.messageId,
+      toolCallId: input.toolCallId,
+      toolName: input.toolName,
+      args: input.args,
+      argsHash: input.argsHash,
+      status: "pending",
+      createdAt: Date.now(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO approvals
+         (id, session_id, run_id, message_id, tool_call_id, tool_name, args, args_hash, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        approval.id,
+        approval.sessionId,
+        approval.runId,
+        approval.messageId ?? null,
+        approval.toolCallId,
+        approval.toolName,
+        JSON.stringify(approval.args),
+        approval.argsHash ?? null,
+        approval.status,
+        approval.createdAt,
+      );
+    return approval;
+  }
+
+  getApproval(id: string): Approval | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM approvals WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapApproval(row) : undefined;
+  }
+
+  getApprovalByToolCall(
+    sessionId: string,
+    runId: string,
+    messageId: string,
+    toolCallId: string,
+  ): Approval | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM approvals
+         WHERE session_id = ? AND run_id = ? AND message_id = ? AND tool_call_id = ?`,
+      )
+      .get(sessionId, runId, messageId, toolCallId) as SqlRow | undefined;
+    return row ? mapApproval(row) : undefined;
+  }
+
+  consumeApproval(id: string): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE approvals SET consumed_at = ?
+         WHERE id = ? AND status = 'approved' AND consumed_at IS NULL`,
+      )
+      .run(Date.now(), id);
+    return Number(result.changes) === 1;
+  }
+
+  listApprovals(sessionId: string): Approval[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM approvals WHERE session_id = ? ORDER BY created_at ASC`,
+      )
+      .all(sessionId) as SqlRow[];
+    return rows.map(mapApproval);
+  }
+
+  resolveApproval(
+    id: string,
+    status: "approved" | "rejected",
+    reason?: string,
+  ): Approval | undefined {
+    const current = this.getApproval(id);
+    if (!current) return undefined;
+    const resolvedAt = Date.now();
+    this.db
+      .prepare(
+        `UPDATE approvals SET status = ?, reason = ?, resolved_at = ? WHERE id = ?`,
+      )
+      .run(status, reason ?? null, resolvedAt, id);
+    return {
+      ...current,
+      status,
+      resolvedAt,
+      ...(reason ? { reason } : {}),
+    };
+  }
+
+  getSessionDetail(sessionId: string): SessionDetail | undefined {
+    const session = this.getSession(sessionId);
+    if (!session) return undefined;
+    return {
+      session,
+      messages: this.listMessages(sessionId),
+      plan: this.getPlan(sessionId),
+      approvals: this.listApprovals(sessionId),
+      lastSeq: this.lastEventSeq(sessionId),
+      activeRunId: null,
+    };
+  }
+}

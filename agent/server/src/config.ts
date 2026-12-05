@@ -1,0 +1,210 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const serverRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const repoRoot = path.resolve(serverRoot, "..", "..");
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * 版本号的最后兜底常量。正常路径下版本来自 agent/server/package.json；
+ * 这个常量只在「所有候选文件都读不到」时使用（例如内核被单文件打包后
+ * 旁车文件缺失）。它必须与 agent/server/package.json 保持一致 —— 由
+ * tests/version.test.ts 钉住，改版本时两处一起改。
+ */
+export const FALLBACK_VERSION = "0.1.0";
+
+function envString(name: string): string | undefined {
+  const value = process.env[name];
+  return value && value.trim() ? value.trim() : undefined;
+}
+
+function envNumber(name: string, fallback: number): number {
+  const raw = envString(name);
+  if (!raw) return fallback;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function envList(name: string, fallback: string[]): string[] {
+  const raw = envString(name);
+  if (!raw) return fallback;
+  return raw.split(",").map((item) => item.trim()).filter(Boolean);
+}
+
+/** 从 package.json 原文里取出合法版本号；内容损坏或缺字段一律视为「没有版本」。 */
+export function parsePackageVersion(raw: string): string | null {
+  try {
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    if (typeof parsed.version !== "string") return null;
+    const version = parsed.version.trim();
+    return version ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 读取 package.json 原文；读取失败抛错，由 resolveVersionFrom 统一兜住。 */
+function readPackageText(file: string): string {
+  return fs.readFileSync(file, "utf8");
+}
+
+/** 读取器类型：便于测试注入确定性的内容，不必在磁盘上造文件。 */
+export type PackageTextReader = (file: string) => string;
+
+/**
+ * 版本候选路径，按优先级排列：
+ *   ① moduleDir/package.json —— 桌面单文件包（desktop/resources/kernel/package.json，
+ *      由 desktop/scripts/prebuild.mjs 注入 version）
+ *   ② serverRoot/package.json —— tsx 直跑与 tsc 构建产物都落在这里
+ *   ③ serverRoot/../package.json —— agent workspace 根
+ * 刻意**不**包含仓库根 package.json：那是旧产品线的版本号，与内核无关。
+ */
+export function versionCandidates(): string[] {
+  return [
+    path.join(moduleDir, "package.json"),
+    path.join(serverRoot, "package.json"),
+    path.join(serverRoot, "..", "package.json"),
+  ];
+}
+
+/**
+ * 按候选顺序取第一个能读出合法 version 的文件。
+ * 读取失败、内容损坏、缺 version 字段都只是「跳过这个候选」——
+ * **任何失败都不得阻止内核启动**，全部候选失效时退回常量。
+ */
+export function resolveVersionFrom(
+  candidates: string[],
+  read: PackageTextReader = readPackageText,
+): string {
+  for (const file of candidates) {
+    let raw: string;
+    try {
+      raw = read(file);
+    } catch {
+      continue;
+    }
+    const version = parsePackageVersion(raw);
+    if (version) return version;
+  }
+  return FALLBACK_VERSION;
+}
+
+/** 内核版本号的唯一入口：三种运行形态（tsx / 构建产物 / 桌面单文件包）结果一致。 */
+export function resolveVersion(): string {
+  return resolveVersionFrom(versionCandidates());
+}
+
+export interface AppConfig {
+  host: string;
+  port: number;
+  isLoopback: boolean;
+  dbPath: string;
+  workspaceRoot: string;
+  uiOrigins: string[];
+  allowedHosts: string[];
+  allowInsecureHttp: boolean;
+  allowExternalWorkspace: boolean;
+  authToken?: string;
+  model: {
+    provider: "openai" | "fake";
+    baseUrl: string;
+    apiKey?: string;
+    name: string;
+    temperature: number;
+    timeoutMs: number;
+  };
+  maxSteps: number;
+  maxContextMessages: number;
+  contextTokenBudget: number;
+  maxToolResultChars: number;
+  /** 宿主提供的外部工具服务地址（宿主自己有场景工具时用）。 */
+  externalToolUrl?: string;
+  externalToolToken?: string;
+  /** 本机 shell 执行器（独立进程）；两项都配置时才注册 shell_run。 */
+  shellExecutor?: { url: string; token: string };
+  bodyLimitBytes: number;
+  version: string;
+}
+
+export function loadConfig(): AppConfig {
+  const repoWorkspace = path.resolve(repoRoot, "agent", "workspace");
+  const workspaceRoot = path.resolve(envString("AGENT_WORKSPACE") ?? repoWorkspace);
+  const forcedFake = envString("AGENT_DEMO_MODEL") === "1";
+  const explicitProvider = envString("AGENT_MODEL_PROVIDER");
+  const apiKey = envString("AGENT_MODEL_API_KEY");
+  const provider =
+    explicitProvider === "fake" || forcedFake
+      ? "fake"
+      : explicitProvider === "openai" || apiKey
+        ? "openai"
+        : "fake";
+
+  const host = envString("AGENT_HOST") ?? "127.0.0.1";
+  const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+  const authToken = envString("AGENT_AUTH_TOKEN");
+  if (!isLoopback && !authToken) {
+    throw new Error(
+      "AGENT_HOST is not loopback. Set AGENT_AUTH_TOKEN before exposing the kernel.",
+    );
+  }
+  const allowInsecureHttp = envString("AGENT_ALLOW_INSECURE_HTTP") === "1";
+  if (!isLoopback && !allowInsecureHttp) {
+    throw new Error(
+      "Non-loopback kernels must sit behind a TLS reverse proxy. " +
+        "Set AGENT_ALLOW_INSECURE_HTTP=1 only for an explicitly trusted network.",
+    );
+  }
+  const allowedHosts = envList("AGENT_ALLOWED_HOSTS", [
+    host,
+    "localhost",
+    "127.0.0.1",
+    "::1",
+  ]).map((item) => item.toLowerCase());
+
+  return {
+    host,
+    port: envNumber("AGENT_PORT", 18787),
+    isLoopback,
+    dbPath: path.resolve(
+      envString("AGENT_DB") ?? path.join(serverRoot, "data", "agent.db"),
+    ),
+    workspaceRoot,
+    uiOrigins: envList("AGENT_UI_ORIGINS", [
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+    ]),
+    allowedHosts,
+    allowInsecureHttp,
+    allowExternalWorkspace: envString("AGENT_ALLOW_EXTERNAL_WORKSPACE") === "1",
+    ...(authToken ? { authToken } : {}),
+    model: {
+      provider,
+      baseUrl: envString("AGENT_MODEL_BASE_URL") ?? "https://api.openai.com/v1",
+      ...(apiKey ? { apiKey } : {}),
+      name: envString("AGENT_MODEL_NAME") ?? "gpt-4.1-mini",
+      temperature: envNumber("AGENT_MODEL_TEMPERATURE", 0.2),
+      timeoutMs: envNumber("AGENT_MODEL_TIMEOUT_MS", 120_000),
+    },
+    maxSteps: envNumber("AGENT_MAX_STEPS", 12),
+    maxContextMessages: envNumber("AGENT_MAX_CONTEXT_MESSAGES", 80),
+    contextTokenBudget: envNumber("AGENT_CONTEXT_TOKEN_BUDGET", 12_000),
+    maxToolResultChars: envNumber("AGENT_MAX_TOOL_RESULT_CHARS", 40_000),
+    ...(envString("AGENT_EXTERNAL_TOOL_URL")
+      ? {
+          externalToolUrl: envString("AGENT_EXTERNAL_TOOL_URL") as string,
+          externalToolToken: envString("AGENT_EXTERNAL_TOOL_TOKEN") ?? "",
+        }
+      : {}),
+    ...(envString("AGENT_SHELL_EXECUTOR_URL") && envString("AGENT_SHELL_EXECUTOR_TOKEN")
+      ? {
+          shellExecutor: {
+            url: envString("AGENT_SHELL_EXECUTOR_URL") as string,
+            token: envString("AGENT_SHELL_EXECUTOR_TOKEN") as string,
+          },
+        }
+      : {}),
+    bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
+    version: resolveVersion(),
+  };
+}

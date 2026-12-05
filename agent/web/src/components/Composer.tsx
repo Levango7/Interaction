@@ -1,0 +1,604 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { SendOptions } from "../lib/api.js";
+import { loadMode, modePlaceholder } from "../lib/mode.js";
+import { loadTheme } from "../lib/theme.js";
+import type { UsageSnapshot, Workspace } from "../lib/types.js";
+import { Dropdown } from "./Dropdown.js";
+import { Icon } from "./Icon.js";
+
+interface ModelOption {
+  name: string;
+  demo: boolean;
+}
+
+interface ComposerProps {
+  disabled: boolean;
+  running: boolean;
+  models: ModelOption[];
+  defaultModel: string | null;
+  providers?: Array<{ id: string; label: string; active: boolean }>;
+  workspace: Workspace | null;
+  workspaces: Workspace[];
+  onSelectWorkspace: (id: string) => void;
+  onSend: (content: string, options: SendOptions) => Promise<boolean>;
+  onStop: () => void;
+  permissionMode: "ask" | "read-only";
+  onPermissionModeChange: (mode: "ask" | "read-only") => void;
+  onLoadContext: (limit: number) => Promise<UsageSnapshot | null>;
+}
+
+interface Attachment {
+  name: string;
+  size: number;
+  text: string;
+}
+
+const MAX_FILE_BYTES = 40_000;
+const MAX_TOTAL_BYTES = 100_000;
+const CONTEXT_OPTIONS = [20, 40, 80] as const;
+const EFFORT_OPTIONS = [
+  { value: "low", label: "低" },
+  { value: "medium", label: "中" },
+  { value: "high", label: "高" },
+] as const;
+
+function formatTokens(tokens: number): string {
+  return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
+}
+
+export function Composer({
+  disabled,
+  running,
+  models,
+  defaultModel,
+  providers = [],
+  workspace,
+  workspaces,
+  onSelectWorkspace,
+  onSend,
+  onStop,
+  permissionMode,
+  onPermissionModeChange,
+  onLoadContext,
+}: ComposerProps) {
+  const [value, setValue] = useState("");
+  const [sending, setSending] = useState(false);
+  const [model, setModel] = useState(defaultModel ?? models[0]?.name ?? "");
+  const [effort, setEffort] = useState<"low" | "medium" | "high">("medium");
+  const [contextLimit, setContextLimit] = useState<number>(80);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [contextStats, setContextStats] = useState<UsageSnapshot | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [modelQuery, setModelQuery] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const contextRef = useRef<HTMLDivElement | null>(null);
+  const modelRef = useRef<HTMLDivElement | null>(null);
+
+  const effortLabel = EFFORT_OPTIONS.find((option) => option.value === effort)?.label ?? effort;
+  const filteredModels = models.filter((option) =>
+    option.name.toLowerCase().includes(modelQuery.trim().toLowerCase()),
+  );
+
+  const refreshContext = useCallback(
+    async (limit: number) => {
+      setContextLoading(true);
+      try {
+        setContextStats(await onLoadContext(limit));
+      } finally {
+        setContextLoading(false);
+      }
+    },
+    [onLoadContext],
+  );
+
+  /* 挂载与切换装配条数时刷新一次，输入区直接显示估算值（不再只写「80 条」）。 */
+  useEffect(() => {
+    void refreshContext(contextLimit);
+  }, [contextLimit, refreshContext]);
+
+  /* 模型面板：点外部 / Esc 关闭。 */
+  useEffect(() => {
+    if (!modelOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (modelRef.current && !modelRef.current.contains(event.target as Node)) {
+        setModelOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setModelOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [modelOpen]);
+
+  /* 面板打开时只挂关闭手势，数据由上面的 effect 负责，避免重复请求。 */
+  useEffect(() => {
+    if (!contextOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (contextRef.current && !contextRef.current.contains(event.target as Node)) {
+        setContextOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setContextOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [contextOpen]);
+
+  useEffect(() => {
+    if (!model && (defaultModel || models[0])) {
+      setModel(defaultModel ?? models[0]?.name ?? "");
+    }
+  }, [defaultModel, models, model]);
+
+  useEffect(() => {
+    const element = textareaRef.current;
+    if (!element) return;
+    element.style.height = "0px";
+    element.style.height = Math.min(element.scrollHeight, 220) + "px";
+  }, [value]);
+
+  const addFiles = async (files: FileList | null) => {
+    if (!files) return;
+    setAttachError(null);
+    const next: Attachment[] = [];
+    let total = attachments.reduce((sum, item) => sum + item.size, 0);
+    for (const file of Array.from(files)) {
+      if (file.size > MAX_FILE_BYTES) {
+        setAttachError(file.name + " 超过 40 KB，已跳过");
+        continue;
+      }
+      if (total + file.size > MAX_TOTAL_BYTES) {
+        setAttachError("附件总大小超过 100 KB，后面的文件已跳过");
+        break;
+      }
+      try {
+        next.push({ name: file.name, size: file.size, text: await file.text() });
+        total += file.size;
+      } catch {
+        setAttachError(file.name + " 读取失败");
+      }
+    }
+    if (next.length) setAttachments((current) => [...current, ...next]);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const submit = async () => {
+    const text = value.trim();
+    if ((!text && attachments.length === 0) || disabled || running || sending) return;
+    setSending(true);
+    const attachmentBlock = attachments.length
+      ? "\n\n" +
+        attachments
+          .map(
+            (file) =>
+              "[附件 " +
+              file.name +
+              "]\n```\n" +
+              file.text.slice(0, MAX_FILE_BYTES) +
+              "\n```",
+          )
+          .join("\n\n")
+      : "";
+    const accepted = await onSend(text + attachmentBlock, {
+      ...(model ? { model } : {}),
+      reasoningEffort: effort,
+      contextLimit,
+      permissionMode,
+    });
+    if (accepted) {
+      setValue("");
+      setAttachments([]);
+    }
+    setSending(false);
+    textareaRef.current?.focus();
+  };
+
+  const captureScreenshot = async () => {
+    setAttachError(null);
+    try {
+      const media = navigator.mediaDevices;
+      if (!media?.getDisplayMedia) {
+        setAttachError("当前浏览器不支持截屏");
+        return;
+      }
+      const stream = await media.getDisplayMedia({ video: true });
+      const track = stream.getVideoTracks()[0];
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play();
+      await new Promise((resolve) => window.setTimeout(resolve, 180));
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const context = canvas.getContext("2d");
+      context?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      track?.stop();
+      stream.getTracks().forEach((item) => item.stop());
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+      if (!blob) {
+        setAttachError("截屏失败");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "prism-screenshot-" + Date.now() + ".png";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setAttachError("截屏已取消");
+    }
+  };
+
+  return (
+    <div className="composer-shell">
+      <div className={"composer" + (running ? " is-running" : "")}>
+        <div className="composer-context">
+          <Dropdown
+            className="composer-workspace"
+            ariaLabel="工作区"
+            title="工具在此工作区执行"
+            placement="top"
+            icon={<Icon name="folder" size={13} />}
+            value={workspace?.id ?? ""}
+            options={workspaces.map((item) => ({
+              id: item.id,
+              label: item.name,
+            }))}
+            onChange={(id) => onSelectWorkspace(id)}
+            disabled={workspaces.length === 0 || running}
+            placeholder="未配置工作区"
+          />
+          <span className="composer-context-hint">工具在本地内核执行</span>
+        </div>
+        <textarea
+          ref={textareaRef}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          placeholder={modePlaceholder(loadMode())}
+          rows={1}
+          disabled={disabled}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key !== "Enter" || event.shiftKey) return;
+            const withModifier = event.ctrlKey || event.metaKey;
+            const sendKey = loadTheme().sendKey;
+            if (sendKey === "ctrl-enter" && !withModifier) return;
+            event.preventDefault();
+            void submit();
+          }}
+        />
+
+        {attachments.length > 0 && (
+          <div className="attachment-row">
+            {attachments.map((file, index) => (
+              <span className="attachment-chip" key={file.name + index}>
+                <Icon name="paperclip" size={12} />
+                <span>{file.name}</span>
+                <span className="attachment-size">{Math.ceil(file.size / 1024)} KB</span>
+                <button
+                  type="button"
+                  aria-label={"移除附件 " + file.name}
+                  onClick={() =>
+                    setAttachments((current) =>
+                      current.filter((_, itemIndex) => itemIndex !== index),
+                    )
+                  }
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="composer-toolbar">
+          <div className="composer-left-tools">
+            <button
+              type="button"
+              className="composer-tool is-icon"
+              onClick={() => fileInputRef.current?.click()}
+              title="添加文本附件"
+              aria-label="添加文本附件"
+            >
+              <Icon name="paperclip" size={14} />
+            </button>
+            <button
+              type="button"
+              className="composer-tool is-icon"
+              onClick={() => void captureScreenshot()}
+              title="截屏并下载 PNG"
+              aria-label="截屏并下载 PNG"
+            >
+              <Icon name="camera" size={14} />
+            </button>
+            <Dropdown
+              className={
+                "composer-select permission-select" +
+                (permissionMode === "read-only" ? " is-read-only" : "")
+              }
+              ariaLabel="审批策略"
+              title="审批策略：写操作需人工审批，或切到只读模式禁止写入"
+              placement="top"
+              icon={<Icon name="shield" size={13} />}
+              value={permissionMode}
+              options={[
+                { id: "ask", label: "需审批" },
+                { id: "read-only", label: "只读" },
+              ]}
+              onChange={(id) =>
+                onPermissionModeChange(id as "ask" | "read-only")
+              }
+            />
+            <span className="permission-note">
+              {permissionMode === "read-only"
+                ? "写操作将被拒绝"
+                : "写操作需审批"}
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="hidden-file-input"
+              accept=".txt,.md,.json,.csv,.log,.yaml,.yml,.ts,.js,.py,.html,.css"
+              onChange={(event) => void addFiles(event.target.files)}
+            />
+          </div>
+
+          <div className="composer-right-tools">
+            <div className="context-wrap" ref={contextRef}>
+              <button
+                type="button"
+                className="composer-tool context-trigger"
+                aria-label="上下文容量与用量"
+                aria-expanded={contextOpen}
+                title="上下文容量与用量"
+                onClick={() => setContextOpen((open) => !open)}
+              >
+                <Icon name="layers" size={13} />
+                <span>
+                  {contextStats
+                    ? "≈" + formatTokens(contextStats.estimatedContextTokens)
+                    : contextLimit + " 条"}
+                </span>
+              </button>
+              {contextOpen && (
+                <div className="context-popover" role="dialog" aria-label="上下文容量详情">
+                  <div className="context-popover-head">
+                    <strong>上下文容量</strong>
+                    <span>
+                      {contextLoading && !contextStats
+                        ? "读取中…"
+                        : contextStats
+                          ? "≈" +
+                            formatTokens(contextStats.estimatedContextTokens) +
+                            " / " +
+                            formatTokens(contextStats.contextTokenBudget) +
+                            "（" +
+                            Math.min(
+                              100,
+                              Math.round(
+                                (contextStats.estimatedContextTokens /
+                                  Math.max(1, contextStats.contextTokenBudget)) *
+                                  100,
+                              ),
+                            ) +
+                            "%）"
+                          : "未连接"}
+                    </span>
+                  </div>
+                  <div className="context-bar" aria-hidden="true">
+                    <span
+                      style={{
+                        width:
+                          Math.min(
+                            100,
+                            contextStats
+                              ? Math.round(
+                                  (contextStats.estimatedContextTokens /
+                                    Math.max(1, contextStats.contextTokenBudget)) *
+                                    100,
+                                )
+                              : 0,
+                          ) + "%",
+                      }}
+                    />
+                  </div>
+                  {contextStats ? (
+                    <div className="context-breakdown">
+                      <div>
+                        <span>消息</span>
+                        <em>≈{formatTokens(contextStats.breakdown.messageTokens)}</em>
+                      </div>
+                      <div>
+                        <span>工具结果</span>
+                        <em>≈{formatTokens(contextStats.breakdown.toolResultTokens)}</em>
+                      </div>
+                      <div>
+                        <span>系统提示</span>
+                        <em>≈{formatTokens(contextStats.breakdown.systemTokens)}</em>
+                      </div>
+                      <div>
+                        <span>工具定义</span>
+                        <em>≈{formatTokens(contextStats.breakdown.toolDefinitionTokens)}（另计）</em>
+                      </div>
+                      <div>
+                        <span>对话条数</span>
+                        <em>{contextStats.messagesInContext} 条</em>
+                      </div>
+                      {contextStats.inputTokens !== undefined && (
+                        <div>
+                          <span>模型报告</span>
+                          <em>
+                            in {formatTokens(contextStats.inputTokens)}
+                            {contextStats.outputTokens !== undefined
+                              ? " · out " + formatTokens(contextStats.outputTokens)
+                              : ""}
+                          </em>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="context-empty">
+                      {contextLoading ? "正在读取…" : "还没有可统计的上下文。"}
+                    </p>
+                  )}
+                  <div className="context-limit-row">
+                    <span>装配条数</span>
+                    <div className="segmented" role="group" aria-label="上下文装配条数">
+                      {CONTEXT_OPTIONS.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={contextLimit === option}
+                          onClick={() => setContextLimit(option)}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="context-note">
+                    按条数与 token 预算裁剪后的估算；模型返回的 usage 才是权威。
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="model-wrap" ref={modelRef}>
+              <button
+                type="button"
+                className="composer-tool model-trigger"
+                aria-label="模型与思考强度"
+                aria-expanded={modelOpen}
+                title="模型与思考强度"
+                onClick={() => setModelOpen((open) => !open)}
+              >
+                <Icon name="sparkles" size={13} />
+                <span>
+                  {model || "未配置"}
+                  <em> · {effortLabel}</em>
+                </span>
+              </button>
+              {modelOpen && (
+                <div className="model-popover" role="dialog" aria-label="模型与思考强度">
+                  <div className="model-section">
+                    <span className="model-section-title">供应商</span>
+                    <div className="model-provider-list">
+                      {providers.map((provider) => (
+                        <button
+                          key={provider.id}
+                          type="button"
+                          className="model-provider"
+                          aria-pressed={provider.active}
+                          disabled={!provider.active}
+                          title={
+                            provider.active
+                              ? provider.label
+                              : provider.label + "（未配置）"
+                          }
+                        >
+                          <span>{provider.label}</span>
+                          <em>{provider.active ? "使用中" : "未配置"}</em>
+                        </button>
+                      ))}
+                      {providers.length === 0 && (
+                        <span className="model-empty">供应商信息未上报</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="model-section">
+                    <span className="model-section-title">模型</span>
+                    <input
+                      className="model-search"
+                      value={modelQuery}
+                      onChange={(event) => setModelQuery(event.target.value)}
+                      placeholder="搜索模型"
+                      aria-label="搜索模型"
+                      spellCheck={false}
+                    />
+                    <div className="model-list" role="listbox" aria-label="模型列表">
+                      {filteredModels.map((option) => (
+                        <button
+                          key={option.name}
+                          type="button"
+                          role="option"
+                          aria-selected={model === option.name}
+                          className={
+                            "model-option" +
+                            (model === option.name ? " is-active" : "")
+                          }
+                          onClick={() => {
+                            setModel(option.name);
+                            setModelOpen(false);
+                          }}
+                        >
+                          <span>{option.name}</span>
+                          {option.demo && <em>demo</em>}
+                          {model === option.name && <Icon name="check" size={13} />}
+                        </button>
+                      ))}
+                      {filteredModels.length === 0 && (
+                        <span className="model-empty">没有匹配的模型</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="model-section">
+                    <span className="model-section-title">思考强度</span>
+                    <div className="segmented" role="group" aria-label="思考强度">
+                      {EFFORT_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={effort === option.value}
+                          onClick={() => setEffort(option.value)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {running ? (
+              <button className="send-button stop" onClick={onStop} aria-label="停止">
+                <Icon name="stop" size={16} />
+              </button>
+            ) : (
+              <button
+                className="send-button"
+                onClick={() => void submit()}
+                disabled={
+                  disabled || sending || (!value.trim() && attachments.length === 0)
+                }
+                aria-label="发送"
+              >
+                <Icon name="send" size={18} />
+              </button>
+            )}
+          </div>
+        </div>
+        {attachError && <div className="composer-error">{attachError}</div>}
+      </div>
+    </div>
+  );
+}

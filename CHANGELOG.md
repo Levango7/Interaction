@@ -3,6 +3,93 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-02 · **Prism Agent Kernel v1 入版本控制（3 天在途工作落基线）**
+
+- **为什么有这条**：`agent/` 自 2026-12-01 02:50 起由 `ZCode 主会话` 独占开发（板面认领行明载范围＝新建独立 agent kernel 服务 + React UI + README，旧单文件与 PR #29 零改动），至 12-02 第三轮 IA 修正，**连续两日产出 55 个文件、约 11.2k 行，始终「未提交 / 未推送 / 未开 PR」**——`git status` 长期为 `?? agent/`。即：3 天的高质量工作**完全在版本控制之外**，任何一次误清（`git clean -fdx` / `rm -rf` / 错 `checkout .`）即不可恢复，且与其他线的工作**无法 diff、无法合并、无法评审**。本次只做**入仓与冻结**，不改一行内核逻辑。
+- **入仓内容**：`agent/`（`server/` Node22+TS 内核 12 文件 3443 行：HTTP+SSE、node:sqlite 会话/消息/事件/审批/计划、OpenAI-compatible + FakeModel 适配器、workspace_list/read/write/plan_set、写审批与参数哈希绑定；`web/` React19+Vite 前端 29 文件 7746 行：会话栏 / 消息流 / 工具卡 / 审批卡 / 计划面板 / 上下文区 / 命令面板 / 功能面板）+ `docs/prism/ROADMAP.md`（旧 29 工具逐条裁定「迁入内核 / 保留宿主 / 正式裁掉」+ 90 天 P0/P1 可测判据）+ `docs/prism/CONTRACT.md`（并行协作契约与 HTTP/SSE 接口冻结提案、工具契约 v2 提案）+ `docs/README.md` 索引登记。
+- **入仓时的既有能力（读码与实跑确认，非本文新增）**：审批绑定 (session, run, assistantMessageId, toolCallId) + 参数规范化哈希 + 单次消费 + 参数变更即作废 + 取消撤销待批 + 重启恢复僵死 run；路径逃逸防护（realpath 双重校验 + 符号链接拦截 + 敏感文件黑名单）；Host allowlist（DNS rebinding）+ 非 GET/HEAD 的 Origin 校验 + Bearer 常数时间比较 + 非 loopback 强制 token；`permissionMode`（`ask` / `read-only`，只读下写工具直拒且不产生审批）；SSE 按 seq 回放（≤2000 backlog + 15 s 心跳）。**内核测试 16/16 通过（18.0 s）**。
+- **边界（如实登记，本条不做的事）**：① `agent/` **尚无 CI 腿、无 lint 门禁、无覆盖率口径**，`web/` **零测试**、`server/` 无 eslint——旧产品那套 14 条静态门禁与 2630 个用例**对新代码零生效**；② 工具**仍只有 4 个**，无 shell / grep / 精确编辑，agent 不能自证改对；③ 上下文**仍按消息条数截断**（`AGENT_MAX_CONTEXT_MESSAGES`），`usage` 仍不回填，故无 token 成本可见性、亦无招投标所需的量化指标；④ **工作区 root 越权仍在**（`POST /api/projects` 与 `POST /api/projects/:id/workspaces` 无条件 `path.resolve` + `mkdirSync`，可指向任意目录）；⑤ 唯一读模式绑在 `requiresApproval` 上，将来「只读但免审」的工具会被误放行；⑥ **命名冲突**：品牌名「Prism」同时指本内核与旧产品视觉主题批次（`18cb3cb` Prism visual batch 1 等），对外材料需限定词。
+- **并行约束（随之生效）**：`agent/**` 由**单一 owner 线**持有；其他线不得直接改，需改动走 PR 到 `feat/agent-kernel-v1`。完整规则、准入门槛与「拍板前允许做的零冲突工作」见 `docs/prism/CONTRACT.md` §1。
+- **状态源不变**：需求与决策状态仍以 `docs/demand-ledger.md` 为准；执行顺序见 `docs/prism/ROADMAP.md`。本条**不改版本号**（`package.json` 等八版本落点不动，`build:check` 门禁面不变）。
+
+### 2026-12-02 · **Prism 内核第一批地基：独立 CI 腿 + token 预算与 usage + 工作区根路径策略**
+
+- **背景**：`agent/` 刚入版本控制（`8270f5a`），但**旧产品那套工程化对新代码零生效**——没有 CI 腿、没有 lint、测试不进类型检查。本批只补**与产品方向无关**的地基三件（台账 `DL-O26` / `DL-O27` / `DL-O28`），**不写任何新功能**。
+- **① 独立 CI 腿**（`.github/workflows/prism.yml`，新文件，不动 `ci.yml`）：`typecheck`（server / server 的 tests / web）+ `npm test`（server）+ `npm run build`（server + web），push 与 PR 都跑，带 `concurrency` 取消旧 run。**为何单独开文件**：① `agent/` 需 node ≥ 22.13（`node:sqlite` 是 22.5+ 内置实验模块），与 `ci.yml` 的运行时约束不同；② `ci.yml` 的 test job 被 `verify-ci-order.mjs` 与 `ci-workflow-guard.test.js` 按「同行 `- run:` 单条命令」形态解析，**往里加步骤会动到既有解析契约**，新开文件是零冲突做法（实测两腿门禁 79/79 仍绿）。**已知缺口如实登记**：本腿**不含 lint**（`agent/` 无 ESLint 配置）、`web/` **仍零前端测试**。
+- **② 上下文 token 预算 + `usage` 回填**（`DL-O27`）：`model.ts` 新增 `readUsage()`，兼容 `prompt_tokens`/`input_tokens` 与 `completion_tokens`/`output_tokens` 两套字段名，**读不到就返回 undefined——宁可没有也不给假数**；SSE 流里 usage 单独下发（`choices` 为空），故在 `choices` 判断**之前**捕获，否则开了 `include_usage` 也永远读不到。`kernel.ts` 上下文由「按条数截断」改为**两道闸**（条数上限 + `AGENT_CONTEXT_TOKEN_BUDGET` 缺省 12000），且**按块裁剪**——带 `tool_calls` 的 assistant 与其 tool 回执同进同出，避免请求里出现没有对应 `tool_call` 的孤儿 tool 消息；最旧保留块若为 tool-only 孤儿则回退一块。工具结果超 `AGENT_MAX_TOOL_RESULT_CHARS`（缺省 40000）时**只裁送给模型的那一份**，裁的是 JSON 里最长的字符串字段（直接切 JSON 会给模型**非法 JSON**），裁完仍合法并带 `__truncated{field,omittedChars,reason}`，**库里存的原文不变**。新增事件 `usage.updated`（模型报了才发）+ 端点 `GET /api/sessions/:id/context`。
+- **③ 工作区根路径策略**（`DL-O28`，**设计经复核后修订过一次**）：初版想「一律拒绝工作区之外的根」，读码发现 **UI 本来就允许把项目指向任意目录**（`ProjectsView.tsx` 的 root 输入框，placeholder 明写「留空则在工作区根下创建同名目录」）——那是**产品意图不是 bug**；且同用户进程本来就能直接读这些文件，**loopback 下内核不构成提权**。最终按威胁模型分档（`agent/server/src/workspace-policy.ts`，独立可单测）：`AGENT_WORKSPACE` 之内放行 → loopback + 之外**放行但落审计**（`audit.log` 事件挂保留 session id `__audit__`，另开 `GET /api/audit` 倒序取）且响应带 `external:true` → **非 loopback + 之外 403 `workspace_root_not_allowed`**（这条是真提权：远端持 token 者可借内核把任意文件读进模型上下文）→ 逃生门 `AGENT_ALLOW_EXTERNAL_WORKSPACE=1`。
+- **④ 测试与类型检查**：内核测试 **16 → 27**（新增 `tests/context-budget.test.ts` 6 例 + `tests/workspace-policy.test.ts` 5 例）全绿；新增 `agent/server/tsconfig.test.json` 让**测试也进类型检查**（原 `tsconfig.json` 把 `tests/` 排除在外，是「类型错在合并后才红」的洞），新增 `typecheck:test` 脚本。
+- **⑤ 契约与文档**：`docs/prism/CONTRACT.md` §1 修订——初版写「`agent/` 一次只允许一条线写代码」**过严**（12 个 server 文件 + 29 个 web 文件完全可以按目录分工），改为**按文件分工 + 文件级认领**，并给出「内核线持 `agent/server/**` 与 `agent/web/src/lib/**`、UI 线持 `agent/web/src/components/**`」的落地建议；§2.4/§2.5 登记本次的新增端点、新增事件、三个新环境变量与三处**行为变更**；`agent/README.md` 同步「Context and usage」小节与端点/事件/环境变量表。
+- **边界**：本批**不含**新工具（仍 4 个）、**不含**压缩摘要（超预算丢旧轮次而非总结）、**不含**默认鉴权（`AGENT_AUTH_TOKEN` 未设时不校验——UI 侧无 token 输入流，贸然强制会打挂在途 UI，须单独一批）、`config.ts` 的 `version: "0.1.0"` 仍硬编码未与 `package.json` 联动。**不改版本号**（八版本落点不动，`build:check` 门禁面不变）；**未 push、未开 PR、未发版**（发布权在用户手里）。
+
+### 2026-12-02 · **信创实测矩阵：探针与验收判据就绪（数据待目标环境）**
+
+- **背景**：评估里那句「`node:sqlite` 在国产 CPU/OS 的官方支持矩阵 —— 未找到任何公开依据 → 只能实测」至今成立。本批**不产出功能、也不产出结论**，只把「测什么、怎么测、什么算过」定死（台账 `DL-O29`）。
+- **① 探针**（`agent/scripts/xinchuang-probe.mjs`，新文件）：**零依赖**（目标环境可能连不上 npm registry，探针本身不能依赖任何包）、**只读**（唯一写入是临时目录里建一个临时 SQLite 库，测完即删）、**10 项检测** —— ① `node:sqlite` 可用性 + 读写回读 + `journal_mode`（WAL）② Node 版本 / arch / modules ABI ③ 发行版（`/etc/os-release`）④ CPU 架构与型号 ⑤ 文件系统大小写敏感性与符号链接 ⑥ **运行环境危险开关**（`NODE_TLS_REJECT_UNAUTHORIZED` / `NODE_EXTRA_CA_CERTS` / `NODE_OPTIONS`）⑦ npm registry ⑧ HTTPS 信任链 ⑨ Chromium 系 ⑩ 内存 / 核数。人读 + 机读双输出（`--json` / `--no-network`）。
+- **② 验收纪律**：**测不到的项写 `unknown` 并给原因，绝不用默认值冒充通过** ——「测不了」与「测过了」在矩阵里必须是两回事。E1–E7 环境矩阵模板**全部待测**：没有目标环境就不填，**任何填写都是编造**。
+- **③ 本机基线行**【实测】：Windows 11 (10.0.26300) / x64 / Node **v26.8.2** / `node:sqlite` **可用且 `journal_mode=wal`** / 文件系统**大小写不敏感** / 符号链接 **EPERM**（Windows 未开开发者模式） / npm 镜像 `registry.npmmirror.com` / HTTPS **200** / **未找到 Chromium** / ⚠️ **TLS 校验被全局关闭**（`NODE_TLS_REJECT_UNAUTHORIZED=0`）。
+- **④ 读码挖出的、与信创环境无关也能确定的结论**（落档于 `docs/prism/XINCHUANG-MATRIX.md` §1）：
+  - **最大利好**：存储层用 **Node 内置 `node:sqlite`**（`agent/server/src/store.ts:4`）⇒ **无原生扩展、无需在目标 CPU 上编译 toolchain**，绕开国产化最常见的那个坑；依赖面也极小（server 仅 `zod`，web 仅 react/react-markdown）。
+  - **最大硬伤**：Electron/Chromium 在麒麟 / 统信上不可用 ⇒ **信创交付只能是 Web + 服务端**，桌面壳仅面向 Windows。而这**恰好是内核架构（A1 内核为真相源 / A2 宿主可替换）本来的样子** —— 内核化在信创场景下从「工程追求」变成「**必需前提**」，这也给 D1/D2/D3 的拍板添了一个不依赖主观意愿的技术论据。
+  - **三条直接撞合规条款**：默认无鉴权；**TLS 校验可被全局关掉**（本项目把模型 API Key 放在请求头送出去 ⇒ 关掉校验即等同明文，探针已把该项列为自动检测）；审计有 API 无界面；另缺国密与 RBAC。
+  - **行为差异**：路径大小写敏感（Windows/macOS 不敏感 vs 国产 Linux 敏感）—— 对 `path-safety` 的越界判定方向上更严，但属**产品要明说**的跨平台差异。
+- **⑤ 探针踩的两个真实坑（已修）**：Windows 上 `npm` 是 `.cmd`，Node 22+ 的安全修复禁止 `spawnSync` 直接执行 `.cmd`（否则 `EINVAL`）⇒ 改为优先读环境变量、win32 带 `shell`（参数静态，无注入面）；大小写敏感性探针在 Windows 上**测得「不敏感」是正确结果**，不是失败。
+- **未交付（缺外部条件，如实登记）**：E1–E7 实测数据 —— **需目标环境，本机无法自行获得**（谁能解：客户方 / 信创整机厂商 / 采购）；国产数据库（达梦 / 人大金仓 / 高斯）驱动 —— `AgentStore` 已是唯一数据出口，换驱动不动架构，约 1.5–2 人月；国密（SM2/SM3/SM4）接入；Electron 替代方案（大概率结论是不做）。
+- **边界**：本批**纯新增**（1 个脚本 + 1 份文档），**未改 `agent/server/**` 与 `agent/web/**` 任何一行**；不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
+
+### 2026-12-02 · **信创环境申请清单：可直接转发给客户方 / 整机厂商 + 一键汇总工具**
+
+- **背景**：上一笔把「怎么测」定死了，但**没解决「向谁要环境、怎么要」**。本笔把这部分做成**可直接转发出去**的产物（台账 `DL-O29` 更正行）。
+- **① 环境申请清单**（`docs/prism/XINCHUANG-ENV-REQUEST.md`，新文件，可直接转发）：**机器清单 E1–E7**（麒麟 V10 SP3 / 统信 UOS 20 / openEuler 22.03 × x86_64 / 鲲鹏 ARM64，飞腾与龙芯可选，并注明「资源有限可先给 E1，矩阵是逐格填的」）；**每台预装清单**——Node **≥ 22.13** 为硬要求（附**安装来源**与**离线包由我方提供**）＋ Node 安装权限 ＋ 内网 HTTPS 地址（`PRISM_PROBE_URL` 指定）＋ npm 镜像 ＋ 磁盘/内存，**逐项写明「不满足会怎样」**（Node 版本不足 ⇒ 存储层方案要改，交付形态与工作量都变）；**现场三步操作**（拷贝 → 先跑人读报告再产出 `--json` → 回传）；**三种回传方式**（附件 / 贴文本 / 离线介质）；**安全边界承诺七条**（不读业务数据、不读凭据、不主动外联、不改系统、零依赖、源码随附、不采集凭据类信息）与「**不需要 root**」；**FAQ 七问**（预判客户 IT 必问：有风险吗 / 要 root 吗 / 会读业务数据吗 / 为什么跑 6 台 / 内网不能上网 / 会改 TLS 吗 / 要装我们的软件吗）；**回执表**（可直接填写回传）。
+- **② A4 一页操作卡**（`docs/prism/XINCHUANG-ENV-CARD.html`，新文件）：给现场工程师的操作卡 / 邮件附件，含承诺框、预装表、三步命令、回传方式、机器清单、FAQ 与回执。
+- **③ 一键汇总工具**（`agent/scripts/xinchuang-merge.mjs`，新文件）：把多份探针 JSON **一条命令**合成矩阵表（Markdown，`--csv` 可另出 CSV）。**纪律与探针一致**：`?`＝测不了、`✅`＝测过且通过、`❌`＝测过但不通过、`-`＝没测；**通过率分母只含已测项**（否则只测了一半的机器会显示 100%）；**判定只算三项硬项**（node:sqlite / Node 版本 / 危险开关），Chromium 与文件系统语义**只作信息项**（信创 Linux 上「没有 Chromium」「大小写敏感」都是**预期结果**，标 ❌ 只会制造假失败）。
+- **④ 探针两处增强**：`PRISM_PROBE_URL` 支持指定**内网** HTTPS 探测地址（否则内网第 ⑧ 项会假阴性）；`node:sqlite` **区分「模块不存在」（Node < 22.5 ⇒ 这是一条结论）与「测不出来」（这是待办）**——两者不能混为一谈。
+- **⑤ 汇总脚本容忍 BOM**：Windows 上用 PowerShell `Out-File -Encoding utf8` 导出的文件带 BOM，`JSON.parse` 会直接报错——这是回传方**几乎必然**踩到的坑，脚本主动剥掉。
+- **边界**：本批**纯新增**（2 脚本 + 2 文档 + 索引/台账/路线图更新），**未改 `agent/server/**` 与 `agent/web/**` 任何一行**；**矩阵数据仍待采集**——需目标环境，本机无法自行获得（谁能解：客户方 / 信创整机厂商 / 采购）；不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
+
+### 2026-12-02 · **英文版环境申请清单 + toC 定位确认（优先级重排）**
+
+- **① 英文版环境申请清单与 A4 操作卡**（新文件）：`docs/prism/COMPAT-ENV-REQUEST.en.md`、`docs/prism/COMPAT-ENV-CARD.en.html`，供海外 / 英文环境使用。**不是机械翻译**——机器清单按英文环境重排为 **O1–O7**（Ubuntu 24.04 x86_64 / arm64-Graviton、Debian 12 x86_64 / arm64、RHEL 9 / Rocky / Alma 9 x86_64、macOS 15·14 arm64、Windows 11 x86_64）；**China-domestic 栈（Kylin V10 SP3 / UnionTech UOS 20 / openEuler 22.03）收进 Appendix A**，注明「同一探针、同一判据，只有机器清单不同」。开头新增面向英文读者的定位说明：**Prism 是 consumer-facing (toC) 个人 Agent，不是企业套件**；本次是确认「能否在贵方所在环境跑起来」，因为很多用户在企业网络与受管桌面里。英文 FAQ 增补 Q9「为什么是 22.13」（22.13 是 `--env-file` 稳定的下限，存储层另需 22.5 的 `node:sqlite`）。
+- **② toC 定位备忘**（新文件 `docs/prism/POSITIONING-toC.md`）：用户确认「产品是打算做 toC 的」。**架构层没有一条要改** —— A1 内核为真相源 / A2 宿主可替换 / A3 写必审批 / local-first **全部被 toC 确认**（且 toC 用户更不懂技术 ⇒ 审批应默认更紧、审批文案要用大白话）。**优先级重排**：
+  - **信创 PR-027 降为条件触发**（有 toB 线索才启动）；已投入的探针与判据**保留** —— toC 用户大量在企业内网与受管桌面，兼容性是 **toC 的渠道准入**，不是 toB 的交付责任。
+  - **RBAC / 多用户隔离 / 审计界面 / 私有化交付包 / 容器化**大幅降级或移出本路线。
+  - **原先靠后的「CLI / 桌面壳 / 一键安装 / 零配置上手」与「shell·精确编辑·grep」上移 P0** —— toC 用户 90% 在桌面、不会读文档、**第一次体验差就卸载**；toC 用户不会接受「agent 只能读文件」。
+  - **记忆系统、成本可见性升 P1**；**高并发 / 多租户 / 水平扩展从「缺口」改为「明确边界」**（toC 单机单用户，可理直气壮写进产品边界，不再作为待办）。
+  - **toC 特有的三个必答题**（别沿用 toB 答案）：**模型成本谁付**（BYOK vs 代付 ⇒ 决定「零配置上手」怎么设计、决定成本看板是否 P0）；**agent 动用户文件的边界该多紧**（默认更紧 + 审批文案改「允许 Prism 修改 D:\notes\todo.md 吗」而非 `approve workspace_write`）；**卸载与残留**（新壳必须复用旧产品 Electron 的 `safeStorage` 与卸载语义）。
+- **③** `docs/prism/ROADMAP.md` 顶部加**定位修正块**并指向定位备忘；`docs/README.md` 索引登记（中英两份 + 定位备忘）。
+- **边界**：本批**纯新增文档**，**未改 `agent/server/**` 与 `agent/web/**` 任何一行**；**D1/D2/D3 仍待拍板**（定位备忘只给修正建议，未替用户拍板）；不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
+
+### 2026-12-02 · **Prism 桌面版：旧 Electron 壳接新内核（服务端那半实测 6/6 通过）**
+
+- **背景**：`docs/prism/POSITIONING-toC.md` 确认产品是 **toC**，于是「桌面壳接新内核」被列为 **P0**（toC 用户 90% 在桌面，不会读终端、**第一次体验差就卸载**）。本笔做「装完 → 填一次 API Key → 就能用」。
+- **① 新目录 `desktop/`**（旧 `electron/` **零改动**，已发布的 v3.7.156 桌面版不受影响）：
+  - `main.js` —— 内核子进程 / 窗口 / 托盘 / 单实例锁 / 导航守卫 + 外链 http·https 白名单 / 开机自启。**复用旧壳资产**（托盘图标算法、托盘常驻语义、导航守卫、safeStorage 凭据纪律、单实例锁），**换掉旧壳载荷**（旧壳把 agent 循环放在页面里、用 `agent-workbench.html` 当界面）。
+  - `preload.js` —— contextBridge 最小 API，**API Key 不进渲染进程**（渲染进程只拿得到「有没有配 Key」的布尔值）。
+  - `lib/kernel-host.js` —— **用 `utilityProcess` 起子进程**（Electron 自带 Node，**不用打包 node.exe**；内核崩溃不带走应用）。
+  - `lib/model-config.js` —— safeStorage 存配置；**拿不到系统加密能力就不存**（fail-closed，不写明文文件）；Base URL 只允许 http/https。
+  - `lib/tray-icon.js` —— 内联生成托盘图标（零外部文件依赖，源自旧壳）。
+  - `resources/onboarding.html` —— **模型接入窗口，模型配置的唯一表单**。
+  - `scripts/prebuild.mjs` / `scripts/smoke-kernel.mjs`。
+- **② 内核侧两处改动**：`AGENT_PORT=0` 时内核**从 stdout 回报实际端口**（宿主若自己「先占端口再释放」去猜有竞态，多开必撞）；新增 `AGENT_WEB_DIR`（打包后内核与界面不同目录，靠相对路径推断会错位）。
+- **③ 实测通过 6/6**（`node desktop/scripts/smoke-kernel.mjs`，**不需要 Electron**）：内核自选端口并回报（实测 port=9073 / 10629，**不是**固定 18787）→ `/api/health` 免鉴权 **200** → 缺令牌 `/api/tools` **401** → 带 Bearer **200（4 个工具）** → 界面由内核**同源托管** **200**。
+- **④ 冒烟脚本抓到两个真问题并已修**：**(a)** 拷贝 `server/dist` 进产物后**没有 node_modules**，跑起来 `ERR_MODULE_NOT_FOUND: Cannot find package 'zod'` ⇒ 改为 **esbuild 把内核打成单文件**（836 KB，依赖内联，自包含，也不用给 electron-builder 配 asarUnpack）；**(b)** Windows 上内核子进程仍持有 SQLite 文件句柄 ⇒ `rmSync` 报 EPERM ⇒ 改为**等子进程退出再清理**，且清理失败不影响结论。
+- **⑤ 一处刻意的设计**：模型配置表单**只做一份**（桌面壳内），React 侧只放一个「模型接入…」按钮 ⇒ 避免两个真相源。为此**没有改 `agent/web/src/App.tsx`**（该文件正被并行的界面线修改，改它等于提交他人 WIP）——`UtilityPanel` 自行探测桌面宿主。
+- **⑥ 未验证项（如实登记）**：Electron 主进程 / preload / 托盘 / 窗口 **本机未运行过**（本机 `electron/node_modules` 不存在，且无网络下载 electron 二进制；代码经 `node --check` 语法校验）；`npm run dist`（NSIS 安装包 + 便携版）**未验证**；`onboarding.html` **未在 Electron 里打开过**。**服务端那一半是真跑通的；Electron 那一半是「照着旧壳写完并做了语法校验」，但没有在本机跑起来** —— 在有网络的机器上跑 `npm install && npm run dist` 即可把这两项从 ⚠️ 变 ✅。
+- **边界**：**模型成本谁付（BYOK vs 代付）尚未拍板** —— 它决定「零配置上手」怎么设计；旧工坊的场景数据模型**尚未**接入本桌面版（当前桌面版是纯 Agent 控制台）；不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
+
+### 2026-12-02 · **场景桥：把工坊的场景数据模型接进内核（机制端到端打通，实测 8/8）**
+
+- **目标**：让已有用户在自己的工坊里就能用上 agent。**关键取舍**：工坊的场景能力实现在**页面里**、操作的是页面自己的 localStorage —— 两条路里 ① 迁移数据进内核（用户数据搬迁 + 旧工具重写，风险最高）② **让内核调用页面里的工具**（数据原地不动、工具不重写）。选了 ②。
+- **① 内核侧外部工具机制**：新增 `agent/server/src/external-tools.ts`（`HttpExternalToolTransport` + `externalToolDefinitions`）；`tool-registry.ts` 支持**动态**挂载外部工具（同名内置工具会被外部覆盖，宿主换掉后不留残影）；`types.ts` 增 `ExternalToolSpec` / `ExternalToolTransport`；配置项 `AGENT_EXTERNAL_TOOL_URL` / `AGENT_EXTERNAL_TOOL_TOKEN`。内核启动时拉一次目录（**宿主不可达不阻断启动**），之后每 10s 刷新（宿主页面可能晚于内核就绪）；**宿主执行失败时结构化回传给模型**（`external_tool_failed` + 原因），不吞异常。
+- **② 桌面宿主工具服务**：新增 `desktop/lib/scene-bridge.js` —— loopback 监听、**每次启动换新令牌**、**只允许调用已注册工具的白名单**、30s 超时、2MB body 上限；`desktop/main.js` 接线（桥先起 → URL/令牌经环境变量交给内核 → `prism:register-scene-tools` 与 `prism:scene-tool-result` 两个 IPC → 页面→内核调用通道）；`desktop/preload.js` 增 `registerSceneTools` / `onSceneToolRequest` / `sceneToolResult`。
+- **③ 工坊页面侧**：新增**正式分块** `src/prism-scene-bridge.js`（Prism 层，排在 AI 层之后）—— 采集 16 个场景域工具的描述（**直接复用 `ai-tools.js` 已有的 `TOOLS` schema，不手写第二份**）、破坏性工具标 `requiresApproval` 交**内核的审批闸门**（页面侧不再做第二道确认）、执行走**既有的 `execToolAuto`**（含异步工具与 MCP 路由）。
+- **④ 已有用户的数据原地可见**：桌面版 `app.setPath("userData", <旧工坊的 userData>)`（可用 `PRISM_LEGACY_USER_DATA` 覆盖）—— 工坊数据在 Electron localStorage 里，**不共用 userData 就只有一个空工坊**。
+- **⑤ 打包**：桌面 prebuild 额外把工坊页面与 vendor 拷进 `desktop/resources/`（经 `scripts/with-injected.mjs` 跑，**无论成败都自动还原源码态**）。
+- **⑥ 实测 8/8**（`desktop/scripts/smoke-kernel.mjs`，**不需要 Electron**）：内核自选端口并回报 / health 免鉴权 200 / 缺令牌 401 / 带令牌 200（**tools=5，含宿主工具 `workbench_list_tasks`**）/ **宿主工具出现在工具表里** / **内核日志已打印「external tools: …」** / 界面同源托管 200。
+- **⑦ 旧产品分块体系自检全过**：新增分块用一次性脚本 `scripts/add-prism-scene-bridge.mjs` 完成「注入 → 插入 → 抽回」（**失败必还原源码态**；本仓 v3.7.40 真实误提交过一次 4MB 拼回态 HTML）。`src:check` ✔、`src:verify`（字节级往返）✔、`lint:layers`（**逆层 0 新增 / 循环 0 新增 / 重复定义 0**）✔、`module-graph --check`（41 块）✔。
+- **⑧ 未完成（如实登记）**：**(a)** 桌面版**还没有打开工坊窗口**（主窗口仍是内核 React 控制台）—— 工坊页面已进包但没被加载；**(b)** 旧 preload 契约（`electronAPI.chat` / `getAiConfig` / `setAiConfig` / `onChatChunk` / `abortChat`）**未在桌面 preload 中复刻** ⇒ 工坊页面一旦打开，其自带 AI 面板会缺功能；**(c)** 「内核调用**真实**工坊场景工具」**未在 Electron 里跑过**（本机只用假宿主验证了协议面）；**(d)** 当前 `agent/web` 的**构建是红的**（`App.tsx` 传参与被改过的 `Sidebar`/`Topbar` 不匹配）—— **这是并行界面线的在途 WIP，不是本批引入**；桌面 prebuild 的 web 步骤会因此失败（内核步骤不受影响，本批用 `--skip-build` 绕过验证）。
+- **边界**：不改版本号；**未 push / 未开 PR / 未发版**（发布权在用户手里）。
+
 ### 2026-11-27 · **主题警示色：四套 --danger 越过 4.5:1，并补齐背景与按压态闭环**
 
 - **缺口实证**：Chromium 实测 forest / mist / ocean / elegant 的 `--danger` 对 `--panel` 为 2.19 / 2.11 / 3.93 / 4.15，全部低于 WCAG 正文 4.5:1；警示色还广泛用作背景，单纯调令牌会让白字或深色前景继续失衡。

@@ -1,0 +1,343 @@
+import { useEffect, useState } from "react";
+import { Composer } from "./components/Composer.js";
+import { ChatTimeline } from "./components/ChatTimeline.js";
+import { ApprovalCard } from "./components/ApprovalCard.js";
+import { CommandPalette } from "./components/CommandPalette.js";
+import { ExtensionsView } from "./components/ExtensionsView.js";
+import { Icon } from "./components/Icon.js";
+import { Inspector } from "./components/Inspector.js";
+import { LibraryView } from "./components/LibraryView.js";
+import { ProjectsView } from "./components/ProjectsView.js";
+import { RemoteView } from "./components/RemoteView.js";
+import { SearchPalette } from "./components/SearchPalette.js";
+import { SessionMenu } from "./components/SessionMenu.js";
+import { SessionTitle } from "./components/SessionTitle.js";
+import { SettingsView } from "./components/SettingsView.js";
+import { Sidebar } from "./components/Sidebar.js";
+import { TasksView } from "./components/TasksView.js";
+import { Topbar } from "./components/Topbar.js";
+import { UtilityPanel, type UtilityPanelKind } from "./components/UtilityPanel.js";
+import type { AppView } from "./lib/ui-types.js";
+import { useAgent } from "./lib/useAgent.js";
+
+export default function App() {
+  const agent = useAgent();
+  const [utility, setUtility] = useState<UtilityPanelKind | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [rightMode, setRightMode] = useState<"workbench" | "functions">("workbench");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [view, setView] = useState<AppView>("chat");
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  /* 审批策略提升到 App：指令行与推荐 prompt 也必须带上，不能只在 Composer 里生效。 */
+  const [permissionMode, setPermissionMode] = useState<"ask" | "read-only">("ask");
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        agent.setSessionsOpen(false);
+        agent.setInspectorOpen(false);
+        setUtility(null);
+        setCommandOpen(false);
+        setSearchOpen(false);
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        void agent.createNewSession();
+        setView("chat");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [agent.createNewSession]);
+
+  if (agent.booting) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-orbit" />
+        <p>正在连接 Prism 内核…</p>
+      </div>
+    );
+  }
+
+  const notificationCount =
+    agent.pendingApprovals.length +
+    (agent.health?.model.demo ? 1 : 0) +
+    (agent.connection === "offline" ? 1 : 0);
+
+  const toggleLeft = () => {
+    if (window.innerWidth <= 900) agent.setSessionsOpen(!agent.sessionsOpen);
+    else setLeftCollapsed((value) => !value);
+  };
+  const toggleRight = () => {
+    if (window.innerWidth <= 1240) {
+      agent.setInspectorOpen(!agent.inspectorOpen);
+    } else {
+      setRightCollapsed((value) => !value);
+    }
+  };
+  const showWorkPanel = () => {
+    setRightMode("workbench");
+    if (window.innerWidth <= 1240) agent.setInspectorOpen(true);
+    else setRightCollapsed(false);
+    window.requestAnimationFrame(() =>
+      document
+        .querySelector(".inspector-scroll")
+        ?.scrollTo({ top: 0, behavior: "smooth" }),
+    );
+  };
+  const showFunctions = () => {
+    setRightMode("functions");
+    if (window.innerWidth <= 1240) agent.setInspectorOpen(true);
+    else setRightCollapsed(false);
+  };
+  const leftOpen =
+    window.innerWidth <= 900 ? agent.sessionsOpen : !leftCollapsed;
+  const rightOpen =
+    window.innerWidth <= 1240 ? agent.inspectorOpen : !rightCollapsed;
+
+  /* 设置是独立全屏页：不渲染顶栏/侧栏/右栏，避免「设置页里还有会话名」。 */
+  if (view === "settings") {
+    return (
+      <SettingsView
+        health={agent.health}
+        projects={agent.projects}
+        currentProject={agent.currentProject}
+        currentWorkspace={agent.currentWorkspace}
+        onSelectWorkspace={(workspaceId) => void agent.selectWorkspace(workspaceId)}
+        onCreateWorkspace={(name, root, isDefault) =>
+          agent.createNewWorkspace(name, root, isDefault)
+        }
+        onCreateProject={(name, root) => agent.createNewProject(name, root)}
+        onOpenView={setView}
+        onOpenCommand={() => setCommandOpen(true)}
+        onOpenUser={() => setUtility("user")}
+        onBack={() => setView("chat")}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={
+        "app" +
+        (leftCollapsed ? " left-collapsed" : "") +
+        (rightCollapsed ? " right-collapsed" : "")
+      }
+    >
+      <Topbar
+        leftOpen={leftOpen}
+        rightOpen={rightOpen}
+        rightMode={rightMode}
+        onToggleLeft={toggleLeft}
+        onToggleRight={() => {
+          setCommandOpen(false);
+            setSearchOpen(false);
+          toggleRight();
+        }}
+        onCommand={() => {
+          setUtility(null);
+          setSearchOpen(false);
+          setCommandOpen(true);
+        }}
+        onWorkPanel={showWorkPanel}
+        onFunction={() => {
+          setUtility(null);
+          setCommandOpen(false);
+          setSearchOpen(false);
+          showFunctions();
+        }}
+      />
+      <Sidebar
+        localSessions={agent.localSessions}
+        cloudSessions={agent.cloudSessions}
+        projects={agent.projects}
+        currentProject={agent.currentProject}
+        currentWorkspace={agent.currentWorkspace}
+        tasks={agent.tasks}
+        open={agent.sessionsOpen}
+        view={view}
+        notificationCount={notificationCount}
+        onNewTask={() => {
+          setView("tasks");
+          window.requestAnimationFrame(() =>
+            document
+              .querySelector<HTMLInputElement>(".task-composer input")
+              ?.focus(),
+          );
+        }}
+        onSearch={() => {
+          setCommandOpen(false);
+          setUtility(null);
+          setSearchOpen(true);
+        }}
+        onClose={() => agent.setSessionsOpen(false)}
+        onSelectProject={(id) => void agent.selectProject(id)}
+        onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
+        onView={setView}
+        onUtility={setUtility}
+      />
+
+      <main className="main">
+        {agent.health?.model.demo && (
+          <div className="demo-banner">
+            <Icon name="sparkles" size={14} />
+            <span>
+              当前是演示内核。设置 <code>AGENT_MODEL_API_KEY</code> 后重启即可接真实模型。
+            </span>
+          </div>
+        )}
+
+        {agent.error && (
+          <div className="error-banner" role="alert">
+            <Icon name="alert" size={15} />
+            <span>{agent.error}</span>
+            <button onClick={agent.clearError} aria-label="关闭错误">
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+        )}
+
+        {view === "chat" ? (
+          <>
+            <div className="chat-session-head">
+              <SessionTitle session={agent.activeSession} onRename={agent.rename} />
+              <SessionMenu
+                sessions={agent.sessions}
+                activeId={agent.activeId}
+                onSelect={(id) => void agent.selectSession(id)}
+                onNew={() => void agent.createNewSession()}
+              />
+            </div>
+            <ChatTimeline
+              messages={agent.messages}
+              activity={agent.activity}
+              running={Boolean(agent.runId)}
+              workspaceName={agent.currentWorkspace?.name ?? null}
+              projectName={agent.currentProject?.name ?? null}
+              taskCount={agent.tasks.length}
+              onSuggestion={(prompt) => void agent.send(prompt, { permissionMode })}
+            />
+            {agent.pendingApprovals.length > 0 && (
+              <div className="inline-approvals" aria-label="待审批">
+                {agent.pendingApprovals.map((approval) => (
+                  <ApprovalCard
+                    key={approval.id}
+                    approval={approval}
+                    onDecision={(id, decision) => void agent.approve(id, decision)}
+                  />
+                ))}
+              </div>
+            )}
+            <Composer
+              disabled={!agent.activeId}
+              running={Boolean(agent.runId)}
+              models={agent.health?.models ?? []}
+              defaultModel={agent.health?.defaultModel ?? null}
+              providers={agent.health?.providers ?? []}
+              workspace={agent.currentWorkspace}
+              workspaces={agent.currentProject?.workspaces ?? []}
+              onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
+              onSend={agent.send}
+              onStop={() => void agent.stop()}
+              permissionMode={permissionMode}
+              onPermissionModeChange={setPermissionMode}
+              onLoadContext={agent.loadContextUsage}
+            />
+          </>
+        ) : view === "projects" ? (
+          <ProjectsView
+            projects={agent.projects}
+            currentProject={agent.currentProject}
+            currentWorkspace={agent.currentWorkspace}
+            sessions={agent.allSessions}
+            tasks={agent.tasks}
+            onSelectProject={(id) => void agent.selectProject(id)}
+            onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
+            onCreateProject={agent.createNewProject}
+            onCreateWorkspace={agent.createNewWorkspace}
+          />
+        ) : view === "tasks" || view === "scheduled" ? (
+          <TasksView
+            tasks={agent.tasks}
+            scheduled={view === "scheduled"}
+            onAdd={agent.addTask}
+            onStatus={(id, status) => void agent.setTaskStatus(id, status)}
+            onRemove={(id) => void agent.removeTask(id)}
+          />
+        ) : view === "extensions" ? (
+          <ExtensionsView tools={agent.tools} />
+        ) : view === "library" ? (
+          <LibraryView workspace={agent.currentWorkspace} />
+        ) : (
+          <RemoteView />
+        )}
+      </main>
+
+      <Inspector
+        session={agent.activeSession}
+        plan={agent.plan}
+        approvals={[]}
+        health={agent.health}
+        projectName={agent.currentProject?.name ?? null}
+        workspace={agent.currentWorkspace}
+        tasks={agent.tasks}
+        tools={agent.tools}
+        activity={agent.activity}
+        mode={rightMode}
+        onOpenView={setView}
+        open={agent.inspectorOpen}
+        onClose={() => agent.setInspectorOpen(false)}
+        onDecision={(id, decision) => void agent.approve(id, decision)}
+        onTaskStatus={(id, status) => void agent.setTaskStatus(id, status)}
+      />
+
+      <UtilityPanel
+        kind={utility}
+        health={agent.health}
+        session={agent.activeSession}
+        approvals={agent.detail?.approvals ?? []}
+        connection={agent.connection}
+        onClose={() => setUtility(null)}
+        onOpenSettings={() => {
+          setUtility(null);
+          setView("settings");
+        }}
+        onOpenInspector={() => agent.setInspectorOpen(true)}
+        onRefreshSession={() => {
+          if (agent.activeId) void agent.selectSession(agent.activeId);
+        }}
+      />
+
+      <SearchPalette
+        open={searchOpen}
+        projects={agent.projects}
+        sessions={agent.allSessions}
+        tasks={agent.tasks}
+        onClose={() => setSearchOpen(false)}
+        onProject={(id) => void agent.selectProject(id)}
+        onSession={(id) => {
+          setView("chat");
+          void agent.selectSession(id);
+        }}
+        onTask={() => setView("tasks")}
+      />
+
+      <CommandPalette
+        open={commandOpen}
+        hasSession={Boolean(agent.activeId)}
+        workspaceName={agent.currentWorkspace?.name ?? null}
+        shellEnabled={Boolean(agent.health?.shell?.enabled)}
+        onClose={() => setCommandOpen(false)}
+        onSend={(text) => {
+          setView("chat");
+          void agent.send(text, { permissionMode });
+        }}
+      />
+    </div>
+  );
+}
