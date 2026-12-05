@@ -114,20 +114,26 @@ export function Sidebar({
             <div className="side-block-head">
               <span>项目</span>
               {scope === "local" && (
-                <details className="side-menu">
-                  <summary className="side-block-link">管理</summary>
-                  <div className="side-menu-pop">
-                    <button type="button" onClick={() => onView("projects")}>
-                      新建项目
-                    </button>
-                    <button type="button" onClick={() => onView("projects")}>
-                      新建工作区
-                    </button>
-                    <button type="button" onClick={() => onView("projects")}>
-                      打开项目管理
-                    </button>
-                  </div>
-                </details>
+                <div className="side-block-actions">
+                  <button
+                    type="button"
+                    className="side-block-icon"
+                    title="项目管理"
+                    aria-label="项目管理"
+                    onClick={() => onView("projects")}
+                  >
+                    <Icon name="edit" size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="side-block-icon"
+                    title="新建项目"
+                    aria-label="新建项目"
+                    onClick={() => onView("projects")}
+                  >
+                    <Icon name="plus" size={12} />
+                  </button>
+                </div>
               )}
             </div>
             {scope === "local" ? (
@@ -147,7 +153,7 @@ export function Sidebar({
                     </button>
                   ))}
                   {projects.length === 0 && (
-                    <p className="side-empty">默认项目 · 可在「管理」里创建</p>
+                    <p className="side-empty">默认项目 · 点右上角 + 新建</p>
                   )}
                 </div>
                 {currentProject && (
@@ -176,17 +182,26 @@ export function Sidebar({
             <div className="side-block-head">
               <span>最近任务</span>
               {scope === "local" && (
-                <details className="side-menu">
-                  <summary className="side-block-link">管理</summary>
-                  <div className="side-menu-pop">
-                    <button type="button" onClick={onNewTask}>
-                      新建任务
-                    </button>
-                    <button type="button" onClick={() => onView("tasks")}>
-                      查看全部任务
-                    </button>
-                  </div>
-                </details>
+                <div className="side-block-actions">
+                  <button
+                    type="button"
+                    className="side-block-icon"
+                    title="新建任务"
+                    aria-label="新建任务"
+                    onClick={onNewTask}
+                  >
+                    <Icon name="plus" size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="side-block-icon"
+                    title="查看全部任务"
+                    aria-label="查看全部任务"
+                    onClick={() => onView("tasks")}
+                  >
+                    <Icon name="check" size={12} />
+                  </button>
+                </div>
               )}
             </div>
             {scope === "local" ? (

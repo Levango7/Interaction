@@ -112,16 +112,20 @@ never written to SQLite.
   search); global nav for 任务 / 定时任务 / 插件 · 技能 · MCP / 资料库 / 远程连接; then
   the horizontal 本地 / 云端 scope tabs over each scope's project block and task block
   (cloud shows an honest unconnected state); the project block lists projects and the
-  workspace selector (one default per project). **No session list here** — sessions are
-  switched from the small menu next to the chat title. The footer is one horizontal row:
-  user on the left, environment label in the middle, notifications and settings aligned
-  right. Header and footer stay pinned; only the middle block scrolls vertically.
+  workspace selector (one default per project); project and task headers use compact
+  icon actions (edit / plus, plus / check) instead of a text “管理” menu. **No session
+  list here** — sessions are switched from the small menu next to the chat title. The
+  footer is one horizontal row: user on the left, environment label in the middle,
+  notifications and settings aligned right. Header and footer stay pinned; only the
+  middle block scrolls vertically.
 - Topbar: brand + left sidebar toggle on the left; 终端 (UI command palette) /
   工作面板 / 功能面板 launchers and the right sidebar toggle on the right. The session
   name is not in the topbar; it lives at the top of the chat area.
 - Right inspector: 工作面板 / 功能面板 title with collapse and close controls; the panel
   body is a stack of distinct cards (Todo / background processes / plan / subagents /
-  deliverables / retrieval · memory · Skill · MCP / run context).
+  deliverables / retrieval · memory · Skill · MCP / run context). Every card is
+  collapsible via its chevron (state persisted under `prism.inspector.*`), so the useful
+  sections stay visible and empty ones can be tucked away.
 - Composer: above the input, a status row shows the active approval policy and the `local`
   badge. Bottom-left has attachment, screenshot, then the real permission selector
   (`写操作审批` / `只读模式`); bottom-right has context capacity, model, reasoning effort,
@@ -335,6 +339,10 @@ It covers the UI pieces that a visual pass cannot prove:
 - `web/tests/session-menu.test.tsx` — the menu next to the chat title lists recent
   sessions (active one checked), switches sessions, starts a new one, and closes on
   Escape.
+- `web/tests/sidebar.test.tsx` — the sidebar renders no session list / “新建会话” row;
+  project and task headers expose edit / new / view-all icon actions.
+- `web/tests/inspector-section.test.tsx` — inspector cards collapse and expand with the
+  chevron, and the collapsed state is persisted per section.
 - `web/tests/function-panel.test.tsx` — six function tiles, of which exactly one
   (files → library) is wired up; the other five are honest placeholders that do
   nothing when clicked.- `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own

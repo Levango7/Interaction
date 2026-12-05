@@ -648,3 +648,68 @@ pre,
   color: var(--muted-2);
   font-size: 11px;
 }
+
+/* ---------- 右栏可折叠分组（对齐参考产品） ---------- */
+.inspector-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inspector-section-toggle {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-2);
+  padding: 0;
+}
+
+.inspector-section-toggle:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+
+.section-caret {
+  transform: rotate(0deg);
+  transition: transform 140ms ease;
+}
+
+.section-caret.is-open {
+  transform: rotate(90deg);
+}
+
+.inspector-card.is-collapsed .inspector-card-head {
+  margin-bottom: 0;
+}
+
+.inspector-card-body {
+  min-width: 0;
+}
+
+/* ---------- 侧栏分组头部小图标（编辑 / 新建） ---------- */
+.side-block-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.side-block-icon {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-2);
+  padding: 0;
+}
+
+.side-block-icon:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}

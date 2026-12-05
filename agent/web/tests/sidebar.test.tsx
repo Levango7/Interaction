@@ -1,0 +1,112 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { Sidebar } from "../src/components/Sidebar.js";
+import type {
+  ProjectWithWorkspaces,
+  Session,
+  Task,
+  Workspace,
+} from "../src/lib/types.js";
+
+const workspace: Workspace = {
+  id: "w1",
+  projectId: "p1",
+  name: "默认工作区",
+  root: "F:/demo",
+  isDefault: true,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const project: ProjectWithWorkspaces = {
+  id: "p1",
+  name: "默认项目",
+  createdAt: 0,
+  updatedAt: 0,
+  workspaces: [workspace],
+};
+
+const session: Session = {
+  id: "s1",
+  title: "一个会话",
+  status: "idle",
+  model: "prism-demo",
+  projectId: "p1",
+  workspaceId: "w1",
+  workspace: "F:/demo",
+  scope: "local",
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const task: Task = {
+  id: "t1",
+  projectId: "p1",
+  workspaceId: "w1",
+  title: "一条任务",
+  status: "todo",
+  scheduleAt: null,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+function renderSidebar() {
+  const onView = vi.fn();
+  const onNewTask = vi.fn();
+  const onSelectProject = vi.fn();
+  const onSelectWorkspace = vi.fn();
+  render(
+    <Sidebar
+      localSessions={[session]}
+      cloudSessions={[]}
+      projects={[project]}
+      currentProject={project}
+      currentWorkspace={workspace}
+      tasks={[task]}
+      open={false}
+      view="chat"
+      notificationCount={0}
+      onNewTask={onNewTask}
+      onSearch={() => undefined}
+      onClose={() => undefined}
+      onSelectProject={onSelectProject}
+      onSelectWorkspace={onSelectWorkspace}
+      onView={onView}
+      onUtility={() => undefined}
+    />,
+  );
+  return { onView, onNewTask, onSelectProject, onSelectWorkspace };
+}
+
+describe("侧栏 IA", () => {
+  it("不再渲染会话列表与「新建会话」行", () => {
+    renderSidebar();
+    expect(screen.queryByText("新建会话")).toBeNull();
+    expect(screen.queryByText("一个会话")).toBeNull();
+    expect(screen.queryByRole("button", { name: /一个会话/ })).toBeNull();
+  });
+
+  it("项目 / 最近任务分组头用图标动作：编辑、新建、查看全部", async () => {
+    const { onView, onNewTask, onSelectProject, onSelectWorkspace } =
+      renderSidebar();
+
+    await userEvent.click(screen.getByRole("button", { name: "项目管理" }));
+    expect(onView).toHaveBeenCalledWith("projects");
+
+    await userEvent.click(screen.getByRole("button", { name: "新建项目" }));
+    expect(onView).toHaveBeenCalledWith("projects");
+
+    await userEvent.click(screen.getByRole("button", { name: "新建任务" }));
+    expect(onNewTask).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "查看全部任务" }));
+    expect(onView).toHaveBeenCalledWith("tasks");
+
+    await userEvent.click(screen.getByRole("button", { name: /默认项目/ }));
+    expect(onSelectProject).toHaveBeenCalledWith("p1");
+
+    await userEvent.selectOptions(screen.getByLabelText("工作区"), "w1");
+    expect(onSelectWorkspace).toHaveBeenCalledWith("w1");
+  });
+});

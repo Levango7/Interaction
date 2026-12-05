@@ -1,5 +1,6 @@
 import type { Plan } from "../lib/types.js";
 import { Icon } from "./Icon.js";
+import { InspectorSection } from "./InspectorSection.js";
 
 export function PlanPanel({ plan }: { plan: Plan | null }) {
   const steps = plan?.steps ?? [];
@@ -7,18 +8,11 @@ export function PlanPanel({ plan }: { plan: Plan | null }) {
   const percent = steps.length ? Math.round((done / steps.length) * 100) : 0;
 
   return (
-    <section className="inspector-card">
-      <header className="inspector-card-head">
-        <div>
-          <span className="eyebrow">计划</span>
-          <h3>执行计划</h3>
-        </div>
-        {steps.length > 0 && (
-          <span className="plan-count">
-            {done}/{steps.length}
-          </span>
-        )}
-      </header>
+    <InspectorSection
+      id="plan"
+      title="执行计划"
+      count={steps.length > 0 ? done + "/" + steps.length : undefined}
+    >
       {steps.length === 0 ? (
         <p className="inspector-empty">
           Agent 还没有给出计划。让它先拆步骤，执行过程会显示在这里。
@@ -49,6 +43,6 @@ export function PlanPanel({ plan }: { plan: Plan | null }) {
           </ol>
         </>
       )}
-    </section>
+    </InspectorSection>
   );
 }

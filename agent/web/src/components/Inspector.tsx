@@ -11,6 +11,7 @@ import { compactPath, statusLabel } from "../lib/format.js";
 import { ApprovalCard } from "./ApprovalCard.js";
 import { FunctionPanelContent } from "./FunctionPanel.js";
 import { Icon, type IconName } from "./Icon.js";
+import { InspectorSection } from "./InspectorSection.js";
 import { PlanPanel } from "./PlanPanel.js";
 
 interface InspectorProps {
@@ -113,13 +114,12 @@ export function Inspector({
         ) : (
           <>
         {pending.length > 0 && (
-          <section className="inspector-card approval-stack">
-            <header className="inspector-card-head">
-              <div>
-                  <h3>需要你确认</h3>
-              </div>
-              <span className="attention-dot" />
-            </header>
+          <InspectorSection
+            id="approvals"
+            title="需要你确认"
+            className="approval-stack"
+            trailing={<span className="attention-dot" />}
+          >
             {pending.map((approval) => (
               <ApprovalCard
                 key={approval.id}
@@ -127,16 +127,10 @@ export function Inspector({
                 onDecision={onDecision}
               />
             ))}
-          </section>
+          </InspectorSection>
         )}
 
-        <section className="inspector-card">
-          <header className="inspector-card-head">
-            <div>
-              <h3>Todo 列表</h3>
-            </div>
-            <span className="plan-count">{todos.length}</span>
-          </header>
+        <InspectorSection id="todos" title="Todo 列表" count={todos.length}>
           {todos.length === 0 ? (
             <EmptyBlock icon="check" text="当前项目没有待办任务。" />
           ) : (
@@ -154,15 +148,13 @@ export function Inspector({
               ))}
             </div>
           )}
-        </section>
+        </InspectorSection>
 
-        <section className="inspector-card">
-          <header className="inspector-card-head">
-            <div>
-              <h3>后台进程</h3>
-            </div>
-            <span className="plan-count">{processes.length}</span>
-          </header>
+        <InspectorSection
+          id="processes"
+          title="后台进程"
+          count={processes.length}
+        >
           {processes.length === 0 ? (
             <EmptyBlock icon="clock" text="当前没有后台进程。" />
           ) : (
@@ -182,36 +174,23 @@ export function Inspector({
             <span>{doing} 个进行中任务</span>
             <span>{plan?.steps.length ?? 0} 个计划步骤</span>
           </div>
-        </section>
+        </InspectorSection>
 
         <PlanPanel plan={plan} />
 
-        <section className="inspector-card">
-          <header className="inspector-card-head">
-            <div>
-              <h3>子代理</h3>
-            </div>
-            <span className="plan-count">0</span>
-          </header>
+        <InspectorSection id="subagents" title="子代理" count={0}>
           <EmptyBlock icon="layers" text="多代理编排尚未启用。" />
-        </section>
+        </InspectorSection>
 
-        <section className="inspector-card">
-          <header className="inspector-card-head">
-            <div>
-              <h3>交付物</h3>
-            </div>
-            <span className="plan-count">0</span>
-          </header>
+        <InspectorSection id="deliverables" title="交付物" count={0}>
           <EmptyBlock icon="file" text="暂无产物；工具写入后会出现在这里。" />
-        </section>
+        </InspectorSection>
 
-        <section className="inspector-card compact-card">
-          <header className="inspector-card-head">
-            <div>
-              <h3>检索 · 记忆 · Skill · MCP</h3>
-            </div>
-          </header>
+        <InspectorSection
+          id="capabilities"
+          title="检索 · 记忆 · Skill · MCP"
+          className="compact-card"
+        >
           <div className="capability-list">
             <div>
               <Icon name="search" size={14} />
@@ -234,14 +213,9 @@ export function Inspector({
               <em>未配置</em>
             </div>
           </div>
-        </section>
+        </InspectorSection>
 
-        <section className="inspector-card">
-          <header className="inspector-card-head">
-            <div>
-              <h3>运行上下文</h3>
-            </div>
-          </header>
+        <InspectorSection id="context" title="运行上下文">
           <dl className="context-list">
             <div>
               <dt>状态</dt>
@@ -266,7 +240,7 @@ export function Inspector({
               <dd>{pending.length === 0 ? "无待处理" : pending.length + " 项待处理"}</dd>
             </div>
           </dl>
-        </section>
+        </InspectorSection>
 
         <div className="inspector-foot">
           <Icon name="shield" size={14} />
