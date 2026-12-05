@@ -3,6 +3,7 @@ import type { SendOptions } from "../lib/api.js";
 import { loadMode, modePlaceholder } from "../lib/mode.js";
 import { loadTheme } from "../lib/theme.js";
 import type { UsageSnapshot, Workspace } from "../lib/types.js";
+import { Dropdown } from "./Dropdown.js";
 import { Icon } from "./Icon.js";
 
 interface ModelOption {
@@ -250,23 +251,21 @@ export function Composer({
     <div className="composer-shell">
       <div className={"composer" + (running ? " is-running" : "")}>
         <div className="composer-context">
-          <label className="composer-workspace" title="工具在此工作区执行">
-            <Icon name="folder" size={13} />
-            <select
-              value={workspace?.id ?? ""}
-              onChange={(event) => onSelectWorkspace(event.target.value)}
-              aria-label="工作区"
-              disabled={workspaces.length === 0 || running}
-            >
-              {workspaces.length === 0 && <option value="">未配置工作区</option>}
-              {workspaces.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <Icon name="chevron" size={12} />
-          </label>
+          <Dropdown
+            className="composer-workspace"
+            ariaLabel="工作区"
+            title="工具在此工作区执行"
+            placement="top"
+            icon={<Icon name="folder" size={13} />}
+            value={workspace?.id ?? ""}
+            options={workspaces.map((item) => ({
+              id: item.id,
+              label: item.name,
+            }))}
+            onChange={(id) => onSelectWorkspace(id)}
+            disabled={workspaces.length === 0 || running}
+            placeholder="未配置工作区"
+          />
           <span className="composer-context-hint">工具在本地内核执行</span>
         </div>
         <textarea
@@ -330,25 +329,24 @@ export function Composer({
             >
               <Icon name="camera" size={14} />
             </button>
-            <label
+            <Dropdown
               className={
                 "composer-select permission-select" +
                 (permissionMode === "read-only" ? " is-read-only" : "")
               }
+              ariaLabel="审批策略"
               title="审批策略：写操作需人工审批，或切到只读模式禁止写入"
-            >
-              <Icon name="shield" size={13} />
-              <select
-                value={permissionMode}
-                onChange={(event) =>
-                  onPermissionModeChange(event.target.value as "ask" | "read-only")
-                }
-                aria-label="审批策略"
-              >
-                <option value="ask">需审批</option>
-                <option value="read-only">只读</option>
-              </select>
-            </label>
+              placement="top"
+              icon={<Icon name="shield" size={13} />}
+              value={permissionMode}
+              options={[
+                { id: "ask", label: "需审批" },
+                { id: "read-only", label: "只读" },
+              ]}
+              onChange={(id) =>
+                onPermissionModeChange(id as "ask" | "read-only")
+              }
+            />
             <span className="permission-note">
               {permissionMode === "read-only"
                 ? "写操作将被拒绝"

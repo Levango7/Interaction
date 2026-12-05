@@ -6,13 +6,12 @@ import type {
   Workspace,
 } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
-import { relativeTime, statusLabel } from "../lib/format.js";
+import { relativeTime } from "../lib/format.js";
 import { Icon, type IconName } from "./Icon.js";
 
 interface SidebarProps {
   localSessions: Session[];
   cloudSessions: Session[];
-  activeId: string | null;
   projects: ProjectWithWorkspaces[];
   currentProject: ProjectWithWorkspaces | null;
   currentWorkspace: Workspace | null;
@@ -20,8 +19,6 @@ interface SidebarProps {
   open: boolean;
   view: AppView;
   notificationCount: number;
-  onSelect: (id: string) => void;
-  onNew: () => void;
   onNewTask: () => void;
   onSearch: () => void;
   onClose: () => void;
@@ -41,36 +38,9 @@ const navigation: Array<{ view: AppView; label: string; icon: IconName }> = [
 
 type EnvironmentScope = "local" | "cloud";
 
-function SessionRow({
-  session,
-  active,
-  onSelect,
-}: {
-  session: Session;
-  active: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      className={"session-item" + (active ? " is-active" : "")}
-      onClick={onSelect}
-    >
-      <span className={"session-dot status-" + session.status} />
-      <span className="session-copy">
-        <span className="session-title">{session.title}</span>
-        <span className="session-meta">
-          {statusLabel(session.status)} · {relativeTime(session.updatedAt)}
-        </span>
-      </span>
-      <Icon name="chevron" size={14} className="session-chevron" />
-    </button>
-  );
-}
-
 export function Sidebar({
   localSessions,
   cloudSessions,
-  activeId,
   projects,
   currentProject,
   currentWorkspace,
@@ -78,8 +48,6 @@ export function Sidebar({
   open,
   view,
   notificationCount,
-  onSelect,
-  onNew,
   onNewTask,
   onSearch,
   onClose,
@@ -89,7 +57,6 @@ export function Sidebar({
   onUtility,
 }: SidebarProps) {
   const [scope, setScope] = useState<EnvironmentScope>("local");
-  const sessions = scope === "local" ? localSessions : cloudSessions;
   const recentTasks = [...tasks]
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 5);
@@ -121,10 +88,6 @@ export function Sidebar({
               </button>
             ))}
           </nav>
-
-          <div className="side-block-head side-scope-head">
-            <span>会话</span>
-          </div>
 
           <div className="env-tabs" role="tablist" aria-label="运行环境">
             <button
@@ -245,40 +208,6 @@ export function Sidebar({
               <p className="side-empty">云端未连接 · 任务区尚未同步</p>
             )}
           </section>
-
-          <div className="session-list">
-            <button
-              type="button"
-              className="side-row new-session-row"
-              onClick={() => {
-                onNew();
-                onView("chat");
-                onClose();
-              }}
-            >
-              <Icon name="plus" size={13} className="row-icon" />
-              <span className="name">新建会话</span>
-            </button>
-            {sessions.map((session) => (
-              <SessionRow
-                key={session.id}
-                session={session}
-                active={session.id === activeId && view === "chat"}
-                onSelect={() => {
-                  onSelect(session.id);
-                  onView("chat");
-                  onClose();
-                }}
-              />
-            ))}
-            {sessions.length === 0 && (
-              <p className="session-empty">
-                {scope === "local"
-                  ? "还没有本地会话"
-                  : "未连接云端 · 远程连接接入后显示"}
-              </p>
-            )}
-          </div>
         </div>
 
         <div className="sidebar-foot">

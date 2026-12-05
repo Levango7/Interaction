@@ -10,6 +10,7 @@ import { LibraryView } from "./components/LibraryView.js";
 import { ProjectsView } from "./components/ProjectsView.js";
 import { RemoteView } from "./components/RemoteView.js";
 import { SearchPalette } from "./components/SearchPalette.js";
+import { SessionMenu } from "./components/SessionMenu.js";
 import { SessionTitle } from "./components/SessionTitle.js";
 import { SettingsView } from "./components/SettingsView.js";
 import { Sidebar } from "./components/Sidebar.js";
@@ -154,7 +155,6 @@ export default function App() {
       <Sidebar
         localSessions={agent.localSessions}
         cloudSessions={agent.cloudSessions}
-        activeId={agent.activeId}
         projects={agent.projects}
         currentProject={agent.currentProject}
         currentWorkspace={agent.currentWorkspace}
@@ -162,11 +162,6 @@ export default function App() {
         open={agent.sessionsOpen}
         view={view}
         notificationCount={notificationCount}
-        onSelect={(id) => void agent.selectSession(id)}
-        onNew={() => {
-          setView("chat");
-          void agent.createNewSession();
-        }}
         onNewTask={() => {
           setView("tasks");
           window.requestAnimationFrame(() =>
@@ -211,6 +206,12 @@ export default function App() {
           <>
             <div className="chat-session-head">
               <SessionTitle session={agent.activeSession} onRename={agent.rename} />
+              <SessionMenu
+                sessions={agent.sessions}
+                activeId={agent.activeId}
+                onSelect={(id) => void agent.selectSession(id)}
+                onNew={() => void agent.createNewSession()}
+              />
             </div>
             <ChatTimeline
               messages={agent.messages}

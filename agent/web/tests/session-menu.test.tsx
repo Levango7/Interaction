@@ -1,0 +1,60 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { SessionMenu } from "../src/components/SessionMenu.js";
+import type { Session } from "../src/lib/types.js";
+
+function session(id: string, title: string, updatedAt: number): Session {
+  return {
+    id,
+    title,
+    status: "idle",
+    model: "prism-demo",
+    projectId: "p1",
+    workspaceId: "w1",
+    workspace: "F:/demo",
+    scope: "local",
+    createdAt: updatedAt,
+    updatedAt,
+  };
+}
+
+describe("会话切换器", () => {
+  it("列出最近会话、标记当前项，并可切换或新建", async () => {
+    const onSelect = vi.fn();
+    const onNew = vi.fn();
+    render(
+      <SessionMenu
+        sessions={[session("s1", "甲会话", 1000), session("s2", "乙会话", 2000)]}
+        activeId="s1"
+        onSelect={onSelect}
+        onNew={onNew}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
+    expect(screen.getByRole("menuitem", { name: /新建会话/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: /甲会话/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    await userEvent.click(screen.getByRole("menuitemradio", { name: /乙会话/ }));
+    expect(onSelect).toHaveBeenCalledWith("s2");
+    expect(screen.queryByRole("menu", { name: "会话列表" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /新建会话/ }));
+    expect(onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape 关闭菜单", async () => {
+    render(
+      <SessionMenu sessions={[session("s1", "甲会话", 1000)]} activeId="s1" onSelect={() => undefined} onNew={() => undefined} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
+    expect(screen.getByRole("menu", { name: "会话列表" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu", { name: "会话列表" })).toBeNull();
+  });
+});

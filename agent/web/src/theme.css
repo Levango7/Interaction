@@ -396,3 +396,255 @@ pre,
 .settings-form-note.is-ok {
   color: var(--good);
 }
+
+/* ---------- 右栏层次：卡片与右栏底色必须可区分 ----------
+ * 暗色：右栏压暗、卡片提亮；亮色：右栏用暖灰、卡片纯白并带轻投影。
+ * 只覆盖颜色，不动 Inspector 的布局与滚动结构。 */
+.inspector {
+  background: linear-gradient(180deg, rgba(23, 18, 14, 0.97), rgba(16, 12, 9, 0.99));
+}
+
+.inspector-card {
+  background: color-mix(in srgb, var(--panel-solid) 66%, transparent);
+  border-color: var(--line);
+}
+
+:root[data-theme="light"] .inspector {
+  background: linear-gradient(180deg, #f1e9dc, #ece2d3);
+}
+
+:root[data-theme="light"] .inspector-card {
+  background: #fffdf8;
+  border-color: rgba(74, 54, 34, 0.1);
+  box-shadow: 0 1px 2px rgba(80, 60, 40, 0.06);
+}
+
+/* ---------- 自绘下拉（原生 select 的弹层无法做圆角） ---------- */
+.dropdown {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--muted);
+  padding: 5px 9px;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.dropdown-trigger:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.dropdown-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dropdown-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-chevron {
+  flex: none;
+  transform: rotate(90deg);
+  opacity: 0.7;
+}
+
+.dropdown-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: max(100%, 168px);
+  max-width: 260px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dropdown.drop-up .dropdown-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.dropdown-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: 11px;
+  text-align: left;
+}
+
+.dropdown-option:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.dropdown-option.is-selected {
+  background: var(--accent-soft);
+}
+
+.dropdown-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-option em {
+  font-style: normal;
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+.dropdown-empty {
+  padding: 6px 8px;
+  color: var(--muted-2);
+  font-size: 11px;
+}
+
+/* ---------- 会话切换器（标题右侧小菜单） ---------- */
+.session-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.session-menu-trigger {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-2);
+}
+
+.session-menu-trigger:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+
+.session-menu-caret {
+  transform: rotate(90deg);
+}
+
+.session-menu-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  width: 264px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-menu-new {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  padding: 7px 8px;
+  font-size: 11px;
+  text-align: left;
+}
+
+.session-menu-new:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.session-menu-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 6px;
+}
+
+.session-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  padding: 7px 8px;
+  text-align: left;
+}
+
+.session-menu-item:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.session-menu-item.is-active {
+  background: var(--accent-soft);
+}
+
+.session-menu-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.session-menu-title {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-menu-copy em {
+  font-style: normal;
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+.session-menu-empty {
+  margin: 0;
+  padding: 8px;
+  color: var(--muted-2);
+  font-size: 11px;
+}

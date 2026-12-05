@@ -109,19 +109,19 @@ never written to SQLite.
 ## UI shell
 
 - Sidebar: Prism mark with a search button beside it (Ctrl+K opens project/session/task
-  search); global nav for 任务 / 定时任务 / 扩展 / 资料库 / 远程连接; then the horizontal
-  本地 / 云端 scope tabs at the top of the workspace area; each scope has its own project
-  block and task block (cloud shows an honest unconnected state); the project block lists
-  projects and the workspace selector (one default per project); then the active scope's
-  session list. The footer is one horizontal row: user on the left, environment label in
-  the middle, notifications and settings aligned right. Header and footer stay pinned;
-  only the middle block scrolls vertically.
-- Topbar: editable session name (PATCH persisted) on chat; section title on other views;
-  run/stream status; and a single panel toggle for the right workbench.
-- Right inspector header: 工作面板 title plus the three launchers in order: 命令行 (UI
-  command palette), 工作面板 (return to panel top), 功能面板 (browser / light apps / files
-  / canvas / terminal / subagents grid with honest unavailable states), then collapse and
-  close controls.
+  search); global nav for 任务 / 定时任务 / 插件 · 技能 · MCP / 资料库 / 远程连接; then
+  the horizontal 本地 / 云端 scope tabs over each scope's project block and task block
+  (cloud shows an honest unconnected state); the project block lists projects and the
+  workspace selector (one default per project). **No session list here** — sessions are
+  switched from the small menu next to the chat title. The footer is one horizontal row:
+  user on the left, environment label in the middle, notifications and settings aligned
+  right. Header and footer stay pinned; only the middle block scrolls vertically.
+- Topbar: brand + left sidebar toggle on the left; 终端 (UI command palette) /
+  工作面板 / 功能面板 launchers and the right sidebar toggle on the right. The session
+  name is not in the topbar; it lives at the top of the chat area.
+- Right inspector: 工作面板 / 功能面板 title with collapse and close controls; the panel
+  body is a stack of distinct cards (Todo / background processes / plan / subagents /
+  deliverables / retrieval · memory · Skill · MCP / run context).
 - Composer: above the input, a status row shows the active approval policy and the `local`
   badge. Bottom-left has attachment, screenshot, then the real permission selector
   (`写操作审批` / `只读模式`); bottom-right has context capacity, model, reasoning effort,
@@ -332,6 +332,9 @@ It covers the UI pieces that a visual pass cannot prove:
   name no longer lives in the top bar.
 - `web/tests/session-title.test.tsx` — the chat-level session title is renameable and a
   rejected rename falls back to the old name.
+- `web/tests/session-menu.test.tsx` — the menu next to the chat title lists recent
+  sessions (active one checked), switches sessions, starts a new one, and closes on
+  Escape.
 - `web/tests/function-panel.test.tsx` — six function tiles, of which exactly one
   (files → library) is wired up; the other five are honest placeholders that do
   nothing when clicked.- `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own

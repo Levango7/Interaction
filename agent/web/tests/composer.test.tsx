@@ -82,12 +82,15 @@ describe("Composer 输入区", () => {
 
   it("审批策略默认是需审批，切到只读时提示随之改变", async () => {
     renderComposer();
-    const select = screen.getByLabelText("审批策略") as HTMLSelectElement;
-    expect(select.value).toBe("ask");
+    const trigger = screen.getByRole("button", { name: "审批策略" });
+    expect(trigger.textContent).toContain("需审批");
     expect(screen.getByText("写操作需审批")).toBeInTheDocument();
 
-    await userEvent.selectOptions(select, "read-only");
-    expect((screen.getByLabelText("审批策略") as HTMLSelectElement).value).toBe("read-only");
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole("option", { name: "只读" }));
+    expect(
+      screen.getByRole("button", { name: "审批策略" }).textContent,
+    ).toContain("只读");
     expect(screen.getByText("写操作将被拒绝")).toBeInTheDocument();
     expect(screen.queryByText("写操作需审批")).toBeNull();
   });
@@ -153,7 +156,8 @@ describe("Composer 输入区", () => {
     await userEvent.click(within(modelDialog).getByRole("button", { name: "高" }));
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.selectOptions(screen.getByLabelText("审批策略"), "read-only");
+    await userEvent.click(screen.getByRole("button", { name: "审批策略" }));
+    await userEvent.click(screen.getByRole("option", { name: "只读" }));
 
     await userEvent.type(input(), "只读巡检");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
@@ -247,7 +251,8 @@ describe("Composer 输入区", () => {
 
   it("切换工作区会回调给上层", async () => {
     const { onSelectWorkspace } = renderComposer();
-    await userEvent.selectOptions(screen.getByLabelText("工作区"), "ws-b");
+    await userEvent.click(screen.getByRole("button", { name: "工作区" }));
+    await userEvent.click(screen.getByRole("option", { name: "实验工作区" }));
     expect(onSelectWorkspace).toHaveBeenCalledWith("ws-b");
   });
 
@@ -266,7 +271,7 @@ describe("Composer 输入区", () => {
     ).indexOf(note as Element);
     const selectOrder = Array.from(
       note?.closest(".composer-left-tools")?.children ?? [],
-    ).indexOf(select.closest("label") as Element);
+    ).indexOf(select.closest(".dropdown") as Element);
     expect(order).toBeGreaterThan(selectOrder);
   });
 });
