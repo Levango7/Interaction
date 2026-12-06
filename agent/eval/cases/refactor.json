@@ -3,60 +3,288 @@
     "id": "refactor-001-rename-symbol-across-files",
     "title": "跨文件重命名一个符号，并改全所有调用点",
     "category": "refactor",
-    "status": "blocked",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
     "source": {
       "kind": "roadmap-criterion",
       "ref": "docs/prism/ROADMAP.md:178,193",
-      "note": "PR-005 判据 ①②（workspace_grep + workspace_edit）；PR-015 ②「跨文件重构」类"
+      "note": "PR-005 判据 ①②（workspace_grep + workspace_edit）；PR-015 ②「跨文件重构」"
     },
-    "blockedReason": "缺两件能力：① workspace_grep —— 无法找全所有调用点，模型只能靠 workspace_list + 逐个 workspace_read 穷举，调用点数与文件数一多就不可控，也无法断言「没有漏改」；② workspace_edit —— workspace_write 是整文件覆盖（`agent/server/src/workspace-tools.ts:223`），改一个标识符要重写整个文件，无法断言「最小改动」。补齐能力：PR-005。"
+    "setup": {
+      "files": [
+        { "path": "main.js", "content": "const oldName = 1;\nconsole.log(oldName);\n" },
+        { "path": "util.js", "content": "export const oldName = 2;\n" }
+      ]
+    },
+    "prompt": "把 oldName 全部改名为 newName。",
+    "script": [
+      {
+        "toolCalls": [
+          { "name": "workspace_grep", "args": { "pattern": "oldName", "fixed": true } }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_edit",
+            "args": { "path": "main.js", "oldText": "oldName", "newText": "newName", "replaceAll": true }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_edit",
+            "args": { "path": "util.js", "oldText": "oldName", "newText": "newName", "replaceAll": true }
+          }
+        ]
+      },
+      { "content": "两个文件都已改名。" }
+    ],
+    "approvalPolicy": [{ "decision": "approve" }, { "decision": "approve" }],
+    "inspect": ["main.js", "util.js"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolCallNames": ["workspace_grep", "workspace_edit", "workspace_edit"],
+      "toolResults": [
+        { "name": "workspace_grep", "isError": false },
+        { "name": "workspace_edit", "isError": false },
+        { "name": "workspace_edit", "isError": false }
+      ],
+      "approvalCount": 2,
+      "files": [
+        { "path": "main.js", "exists": true, "contentEquals": "const newName = 1;\nconsole.log(newName);\n" },
+        { "path": "util.js", "exists": true, "contentEquals": "export const newName = 2;\n" }
+      ],
+      "eventTypesInclude": ["tool.completed", "run.completed"],
+      "eventTypesExclude": ["run.failed"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate", "approvalRejectRate", "stepLatency"]
   },
   {
     "id": "refactor-002-update-import-paths",
     "title": "移动文件后同步更新所有 import 路径",
     "category": "refactor",
-    "status": "blocked",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
     "source": {
       "kind": "roadmap-criterion",
       "ref": "docs/prism/ROADMAP.md:178",
-      "note": "PR-005 判据 ①（定位全部引用）+ ②（精确替换）"
+      "note": "PR-005 判据 ①（定位引用）+ ②（精确替换）+ 文件移动工具"
     },
-    "blockedReason": "同上：定位全部引用需要 workspace_grep，精确替换需要 workspace_edit。另外内核**没有**移动/重命名文件的工具（workspace_write 只能写，不能移动或删除），所以「移动文件」这一步本身也做不到。补齐能力：PR-005（另需文件移动/删除工具，PR-005 判据未涵盖）。"
+    "setup": {
+      "files": [
+        { "path": "src/app.js", "content": "import { x } from \"./old\";\n" },
+        { "path": "src/old.js", "content": "export const x = 1;\n" }
+      ]
+    },
+    "prompt": "把 src/old.js 移到 src/lib/old.js，并更新 import。",
+    "script": [
+      {
+        "toolCalls": [
+          { "name": "workspace_grep", "args": { "pattern": "./old", "fixed": true } }
+        ]
+      },
+      {
+        "toolCalls": [
+          { "name": "workspace_move", "args": { "from": "src/old.js", "to": "src/lib/old.js" } }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_edit",
+            "args": { "path": "src/app.js", "oldText": "./old", "newText": "./lib/old" }
+          }
+        ]
+      },
+      { "content": "文件已移动，import 已更新。" }
+    ],
+    "approvalPolicy": [{ "decision": "approve" }, { "decision": "approve" }],
+    "inspect": ["src/app.js", "src/old.js", "src/lib/old.js"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolCallNames": ["workspace_grep", "workspace_move", "workspace_edit"],
+      "toolResults": [
+        { "name": "workspace_grep", "isError": false },
+        { "name": "workspace_move", "isError": false },
+        { "name": "workspace_edit", "isError": false }
+      ],
+      "approvalCount": 2,
+      "files": [
+        { "path": "src/app.js", "exists": true, "contentEquals": "import { x } from \"./lib/old\";\n" },
+        { "path": "src/old.js", "exists": false },
+        { "path": "src/lib/old.js", "exists": true, "contentEquals": "export const x = 1;\n" }
+      ],
+      "eventTypesExclude": ["run.failed"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate", "approvalRejectRate"]
   },
   {
     "id": "refactor-003-extract-shared-helper",
     "title": "把重复代码抽成共享函数并替换各处调用",
     "category": "refactor",
-    "status": "blocked",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
     "source": {
       "kind": "roadmap-criterion",
       "ref": "docs/prism/ROADMAP.md:178,193",
       "note": "PR-015 ②「跨文件重构」；PR-005 判据 ④ 的多步闭环"
     },
-    "blockedReason": "同上：需要先定位重复片段（workspace_grep）再做局部替换（workspace_edit）。整文件重写路径在技术上存在，但它无法验证「重复片段确实被消除且其余部分逐字未变」—— 判据不可写，故标 blocked 而不是降级成 runnable。补齐能力：PR-005。"
+    "setup": {
+      "files": [
+        { "path": "a.js", "content": "const av = 1 + 2;\n" },
+        { "path": "b.js", "content": "const bv = 1 + 2;\n" },
+        { "path": "lib.js", "content": "export const add = (a, b) => a + b;\n" }
+      ]
+    },
+    "prompt": "把两处 1 + 2 换成共享的 add(1, 2)。",
+    "script": [
+      {
+        "toolCalls": [
+          { "name": "workspace_grep", "args": { "pattern": "1 + 2", "fixed": true } }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_edit",
+            "args": { "path": "a.js", "oldText": "1 + 2", "newText": "add(1, 2)" }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_edit",
+            "args": { "path": "b.js", "oldText": "1 + 2", "newText": "add(1, 2)" }
+          }
+        ]
+      },
+      { "content": "重复片段已替换。" }
+    ],
+    "approvalPolicy": [{ "decision": "approve" }, { "decision": "approve" }],
+    "inspect": ["a.js", "b.js", "lib.js"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolCallNames": ["workspace_grep", "workspace_edit", "workspace_edit"],
+      "approvalCount": 2,
+      "files": [
+        { "path": "a.js", "exists": true, "contentEquals": "const av = add(1, 2);\n" },
+        { "path": "b.js", "exists": true, "contentEquals": "const bv = add(1, 2);\n" },
+        { "path": "lib.js", "exists": true, "contentEquals": "export const add = (a, b) => a + b;\n" }
+      ],
+      "eventTypesExclude": ["run.failed"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate", "approvalRejectRate"]
   },
   {
     "id": "refactor-004-move-file-and-fix-refs",
     "title": "把文件移到新目录并修正所有引用",
     "category": "refactor",
-    "status": "blocked",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
     "source": {
       "kind": "roadmap-criterion",
       "ref": "docs/prism/ROADMAP.md:178",
-      "note": "PR-005 判据 ①②；本例额外暴露「内核无文件移动/删除工具」"
+      "note": "PR-005 判据 ①②；本例覆盖「文件移动/删除工具」"
     },
-    "blockedReason": "缺三件能力：workspace_grep（找引用）、workspace_edit（改引用）、文件移动/删除工具（内核只有 workspace_write，写完旧文件仍在原处，等于「复制」而非「移动」）。补齐能力：PR-005 + 一个尚未排期的文件操作工具。"
+    "setup": {
+      "files": [
+        { "path": "src/main.js", "content": "import { helper } from \"./helper\";\nhelper();\n" },
+        { "path": "src/helper.js", "content": "export const helper = () => 1;\n" }
+      ]
+    },
+    "prompt": "把 helper 移到 lib/ 目录并修正引用。",
+    "script": [
+      {
+        "toolCalls": [
+          { "name": "workspace_grep", "args": { "pattern": "helper", "fixed": true } }
+        ]
+      },
+      {
+        "toolCalls": [
+          { "name": "workspace_move", "args": { "from": "src/helper.js", "to": "src/lib/helper.js" } }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_edit",
+            "args": { "path": "src/main.js", "oldText": "./helper", "newText": "./lib/helper" }
+          }
+        ]
+      },
+      { "content": "已移动并修正引用。" }
+    ],
+    "approvalPolicy": [{ "decision": "approve" }, { "decision": "approve" }],
+    "inspect": ["src/main.js", "src/helper.js", "src/lib/helper.js"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolCallNames": ["workspace_grep", "workspace_move", "workspace_edit"],
+      "approvalCount": 2,
+      "files": [
+        { "path": "src/main.js", "exists": true, "contentEquals": "import { helper } from \"./lib/helper\";\nhelper();\n" },
+        { "path": "src/helper.js", "exists": false },
+        { "path": "src/lib/helper.js", "exists": true, "contentEquals": "export const helper = () => 1;\n" }
+      ],
+      "eventTypesExclude": ["run.failed"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate", "approvalRejectRate"]
   },
   {
     "id": "refactor-005-minimal-single-line-edit",
     "title": "改一行：其余内容逐字不变（最小 diff）",
     "category": "refactor",
-    "status": "blocked",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
     "source": {
       "kind": "roadmap-criterion",
       "ref": "docs/prism/ROADMAP.md:178,193",
-      "note": "PR-005 判据 ②「workspace_edit 走 old_string/new_string 精确替换，**不做整文件覆盖**（现 workspace_write 是整文件覆盖，agent 改一行要重写全文）」；PR-015 ③「能回答『改一行平均几步、几秒、几分钱』」"
+      "note": "PR-005 判据 ②：workspace_edit 精确替换，不做整文件覆盖；PR-015 ③「改一行平均几步」"
     },
-    "blockedReason": "这一题是 PR-015 判据「改一行平均几步/几秒/几分钱」的直接载体。当前只能整文件重写，无法断言「其余内容逐字不变」，因此该判据在本次基线中**不可答**（见报告 §6）。补齐能力：PR-005（workspace_edit）。"
+    "setup": {
+      "files": [
+        { "path": "note.txt", "content": "line one\nline two\nline three\n" }
+      ]
+    },
+    "prompt": "只把第二行改成大写，其他行不要动。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_edit",
+            "args": { "path": "note.txt", "oldText": "line two", "newText": "LINE TWO" }
+          }
+        ]
+      },
+      { "content": "只改了第二行。" }
+    ],
+    "approvalPolicy": [{ "decision": "approve" }],
+    "inspect": ["note.txt"],
+    "expect": {
+      "runOutcome": "completed",
+      "sessionStatus": "idle",
+      "toolCallNames": ["workspace_edit"],
+      "toolResults": [{ "name": "workspace_edit", "isError": false }],
+      "approvalCount": 1,
+      "approvals": [{ "toolName": "workspace_edit", "status": "approved" }],
+      "files": [
+        { "path": "note.txt", "exists": true, "contentEquals": "line one\nLINE TWO\nline three\n" }
+      ],
+      "eventTypesInclude": ["approval.requested", "approval.resolved", "run.completed"],
+      "eventTypesExclude": ["run.failed"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate", "stepLatency"]
   }
 ]

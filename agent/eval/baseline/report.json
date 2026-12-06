@@ -1,24 +1,24 @@
 {
   "schemaVersion": "prism-agent-eval/1",
   "meta": {
-    "commit": "51f2ce5fcaa73a0583693e0330a9cb5a01e9a287",
+    "commit": "83b6758c456d6b10d0d2b4f4e42c8859928b5fa3",
     "branch": "feat/agent-eval-suite",
-    "generatedAt": "2026-12-06T14:50:51.311Z",
+    "generatedAt": "2026-12-06T17:20:24.691Z",
     "node": "v26.8.2",
     "platform": "win32 10.0.26300",
     "kernelVersion": "0.1.0",
     "healthVersion": "0.1.0",
     "modelNote": "FakeModel（内核自带，零联网）+ ScriptedModel（agent/eval/lib/scripted-model.mjs，零联网）；未使用任何真实模型或 API Key",
     "egressNote": "零出网：子进程预加载 no-egress.mjs 拦截全部非 loopback 出网（fetch / http / https / net 客户端路径）；守卫射程由 contract-020 自证；跑分期间出网尝试 0 次",
-    "dirtyTree": "A  agent/eval/.gitignore\nA  agent/eval/README.md\nAM agent/eval/baseline/report.json\nAM agent/eval/baseline/report.md\nAM agent/eval/baseline/run-digests.json\nA  agent/eval/cases/contract.json\nA  agent/eval/cases/read.json\nA  agent/eval/cases/recovery.json\nA  agent/eval/cases/refactor.json\nA  agent/eval/cases/search.json\nA  agent/eval/cases/write.json\nA  agent/eval/lib/assertions.mjs\nA  agent/eval/lib/cases.mjs\nA  agent/eval/lib/findings.mjs\nA  agent/eval/lib/http-harness.mjs\nA  agent/eval/lib/inproc-harness.mjs\nA  agent/eval/lib/metrics.mjs\nA  agent/eval/lib/no-egress.mjs\nA  agent/eval/lib/observe.mjs\nA  agent/eval/lib/paths.mjs\nA  agent/eval/lib/report.mjs\nA  agent/eval/lib/scripted-model.mjs\nA  agent/eval/run.mjs\nM  docs/prism/CONTRACT.md\nA  docs/prism/DECISIONS-toC-G1.md\nM  docs/prism/POSITIONING-toC.md\nA  docs/prism/REVIEW-HANDOFF-2026-12-05.md"
+    "dirtyTree": "M agent/eval/baseline/report.json\n M agent/eval/baseline/report.md\n M agent/eval/baseline/run-digests.json\n M agent/eval/cases/contract.json\n M agent/eval/cases/recovery.json\n M agent/eval/cases/refactor.json\n M agent/eval/cases/search.json\n M agent/eval/cases/write.json"
   },
   "library": {
     "total": 81,
-    "runnable": 71,
-    "blocked": 10,
+    "runnable": 81,
+    "blocked": 0,
     "pr015Total": 61,
-    "pr015Runnable": 51,
-    "pr015Blocked": 10,
+    "pr015Runnable": 61,
+    "pr015Blocked": 0,
     "byCategory": {
       "read": {
         "runnable": 11,
@@ -29,12 +29,12 @@
         "blocked": 0
       },
       "search": {
-        "runnable": 0,
-        "blocked": 5
+        "runnable": 5,
+        "blocked": 0
       },
       "refactor": {
-        "runnable": 0,
-        "blocked": 5
+        "runnable": 5,
+        "blocked": 0
       },
       "recovery": {
         "runnable": 21,
@@ -50,8 +50,8 @@
     "runs": 2,
     "identical": true,
     "digests": [
-      "dd866b1605f92657013f83b4777cac7629a6d022b441e9c54a4cdf70c49b7ad4",
-      "dd866b1605f92657013f83b4777cac7629a6d022b441e9c54a4cdf70c49b7ad4"
+      "e7fd553c6031efd0296b8201215d0fb662c5cfce7ed0914f2e8a5656703baf52",
+      "e7fd553c6031efd0296b8201215d0fb662c5cfce7ed0914f2e8a5656703baf52"
     ],
     "mismatches": [],
     "note": "指纹只覆盖确定性字段（判据结果/步数/工具序列/错误码/审批/事件计数/文件 sha256/HTTP 状态/出网尝试），不含任何耗时。"
@@ -59,22 +59,22 @@
   "summary": {
     "cases": {
       "total": 81,
-      "runnable": 71,
-      "blocked": 10,
-      "passed": 71,
+      "runnable": 81,
+      "blocked": 0,
+      "passed": 81,
       "failed": 0,
       "passRate": 1,
       "failedIds": []
     },
     "toolCalls": {
-      "total": 58,
-      "succeeded": 32,
+      "total": 77,
+      "succeeded": 51,
       "failed": 26,
-      "successRate": 0.5517,
+      "successRate": 0.6623,
       "happyPath": {
-        "cases": 45,
-        "total": 28,
-        "succeeded": 28,
+        "cases": 55,
+        "total": 47,
+        "succeeded": 47,
         "failed": 0,
         "successRate": 1
       }
@@ -95,35 +95,35 @@
       }
     },
     "approvals": {
-      "total": 22,
+      "total": 32,
       "rejected": 5,
-      "rejectRate": 0.2273
+      "rejectRate": 0.1563
     },
     "steps": {
-      "runs": 62,
-      "totalSteps": 113,
-      "avgStepsPerRun": 1.823,
+      "runs": 72,
+      "totalSteps": 142,
+      "avgStepsPerRun": 1.972,
       "perCase": {
-        "count": 71,
-        "mean": 1.592,
+        "count": 81,
+        "mean": 1.753,
         "p50": 2,
-        "p95": 3,
+        "p95": 4,
         "max": 4,
         "min": 0
       }
     },
     "tokenUsage": {
-      "modelSideCoverage": 0.0141,
+      "modelSideCoverage": 0.0123,
       "casesWithModelUsage": 1,
-      "casesWithKernelEstimate": 71,
+      "casesWithKernelEstimate": 81,
       "kernelEstimateCoverage": 1,
       "kernelEstimate": {
-        "count": 71,
-        "mean": 284.338,
-        "p50": 290,
-        "p95": 340,
-        "max": 373,
-        "min": 227
+        "count": 81,
+        "mean": 385.79,
+        "p50": 379,
+        "p95": 480,
+        "max": 595,
+        "min": 313
       },
       "modelSide": {
         "count": 1,
@@ -135,7 +135,7 @@
       }
     },
     "firstTokenLatency": {
-      "coverage": 0.0141,
+      "coverage": 0.0123,
       "casesWithDelta": 1,
       "firstDeltaMs": {
         "count": 1,
@@ -146,45 +146,45 @@
         "min": 0
       },
       "firstAssistantMs": {
-        "count": 59,
-        "mean": 1.339,
-        "p50": 1,
-        "p95": 2,
-        "max": 2,
+        "count": 69,
+        "mean": 1.667,
+        "p50": 2,
+        "p95": 3,
+        "max": 5,
         "min": 1
       }
     },
     "stepLatency": {
       "modelMs": {
-        "count": 113,
-        "mean": 1.354,
-        "p50": 1,
-        "p95": 2,
-        "max": 3,
-        "min": 0
-      },
-      "toolMs": {
-        "count": 45,
-        "mean": 2.756,
-        "p50": 3,
-        "p95": 4,
+        "count": 142,
+        "mean": 1.62,
+        "p50": 2,
+        "p95": 3,
         "max": 5,
         "min": 1
       },
+      "toolMs": {
+        "count": 64,
+        "mean": 4.406,
+        "p50": 4,
+        "p95": 8,
+        "max": 10,
+        "min": 1
+      },
       "approvalWaitMs": {
-        "count": 21,
-        "mean": 9.429,
-        "p50": 10,
-        "p95": 16,
-        "max": 17,
+        "count": 31,
+        "mean": 6.29,
+        "p50": 3,
+        "p95": 19,
+        "max": 21,
         "min": 1
       },
       "runTotalMs": {
-        "count": 71,
-        "mean": 9.62,
-        "p50": 7,
-        "p95": 28,
-        "max": 50,
+        "count": 81,
+        "mean": 12.84,
+        "p50": 9,
+        "p95": 36,
+        "max": 101,
         "min": 0
       }
     },
@@ -201,12 +201,12 @@
         "what": "内核侧估算上下文占用（`estimateTokens`，CJK 1 字≈1 token，其余 4 字符≈1 token）",
         "coverage": 1,
         "stats": {
-          "count": 71,
-          "mean": 284.338,
-          "p50": 290,
-          "p95": 340,
-          "max": 373,
-          "min": 227
+          "count": 81,
+          "mean": 385.79,
+          "p50": 379,
+          "p95": 480,
+          "max": 595,
+          "min": 313
         }
       }
     },
@@ -214,16 +214,16 @@
       "metric": "工具调用成功率",
       "status": "collected",
       "reason": "口径：tool 消息里 isError=false 的条数 / tool 消息总条数。",
-      "value": 0.5517,
+      "value": 0.6623,
       "detail": {
-        "total": 58,
-        "succeeded": 32,
+        "total": 77,
+        "succeeded": 51,
         "failed": 26,
-        "successRate": 0.5517,
+        "successRate": 0.6623,
         "happyPath": {
-          "cases": 45,
-          "total": 28,
-          "succeeded": 28,
+          "cases": 55,
+          "total": 47,
+          "succeeded": 47,
           "failed": 0,
           "successRate": 1
         }
@@ -253,27 +253,27 @@
       "metric": "审批拒绝率",
       "status": "collected",
       "reason": "口径：status=rejected 的审批 / 审批总数。**基线失真**：拒绝与否由评测脚本的 approvalPolicy 决定，不是用户真实决策 —— 它量的是「拒绝后内核行为是否正确」，不是「用户多久拒一次」。",
-      "value": 0.2273,
+      "value": 0.1563,
       "detail": {
-        "total": 22,
+        "total": 32,
         "rejected": 5,
-        "rejectRate": 0.2273
+        "rejectRate": 0.1563
       }
     },
     {
       "metric": "平均步数",
       "status": "collected",
       "reason": "口径：一次 run 内 `message.completed`（assistant）事件数 = 模型往返次数。**基线失真**：脚本模型/FakeModel 的步数由题目脚本决定，不反映真实模型的规划能力。",
-      "value": 1.823,
+      "value": 1.972,
       "detail": {
-        "runs": 62,
-        "totalSteps": 113,
-        "avgStepsPerRun": 1.823,
+        "runs": 72,
+        "totalSteps": 142,
+        "avgStepsPerRun": 1.972,
         "perCase": {
-          "count": 71,
-          "mean": 1.592,
+          "count": 81,
+          "mean": 1.753,
           "p50": 2,
-          "p95": 3,
+          "p95": 4,
           "max": 4,
           "min": 0
         }
@@ -286,11 +286,11 @@
       "partial": {
         "what": "首次 assistant 消息完成延迟（run.started → 首个 message.completed）",
         "stats": {
-          "count": 59,
-          "mean": 1.339,
-          "p50": 1,
-          "p95": 2,
-          "max": 2,
+          "count": 69,
+          "mean": 1.667,
+          "p50": 2,
+          "p95": 3,
+          "max": 5,
           "min": 1
         }
       }
@@ -301,35 +301,35 @@
       "reason": "可分解为「模型往返 / 工具执行 / 审批等待」三段墙钟，但：① 全部是**本地墙钟**，不含网络与排队；② FakeModel 与脚本模型的模型段耗时接近 0，分解结果对真实模型没有参考价值；③ 内核事件时间戳是毫秒级，同毫秒事件差为 0。",
       "value": {
         "modelMs": {
-          "count": 113,
-          "mean": 1.354,
-          "p50": 1,
-          "p95": 2,
-          "max": 3,
-          "min": 0
-        },
-        "toolMs": {
-          "count": 45,
-          "mean": 2.756,
-          "p50": 3,
-          "p95": 4,
+          "count": 142,
+          "mean": 1.62,
+          "p50": 2,
+          "p95": 3,
           "max": 5,
           "min": 1
         },
+        "toolMs": {
+          "count": 64,
+          "mean": 4.406,
+          "p50": 4,
+          "p95": 8,
+          "max": 10,
+          "min": 1
+        },
         "approvalWaitMs": {
-          "count": 21,
-          "mean": 9.429,
-          "p50": 10,
-          "p95": 16,
-          "max": 17,
+          "count": 31,
+          "mean": 6.29,
+          "p50": 3,
+          "p95": 19,
+          "max": 21,
           "min": 1
         },
         "runTotalMs": {
-          "count": 71,
-          "mean": 9.62,
-          "p50": 7,
-          "p95": 28,
-          "max": 50,
+          "count": 81,
+          "mean": 12.84,
+          "p50": 9,
+          "p95": 36,
+          "max": 101,
           "min": 0
         }
       }
@@ -400,7 +400,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"name\":\"prism-agent\",\"version\":\"0.1.0\",\"model\":{\"name\":\"prism-demo\",\"demo\":true},\"defaultModel\":\"prism-demo\",\"models\":[{\"name\":\"prism-demo\",\"demo\":true}],\"provider\":{\"id\":\"fake\",\"label\":\"本地演示\"},\"providers\":[{\"id\":\"openai\",\"label\":\"OpenAI 兼容\",\"active\":false},{\"id\":\"fake\",\"label\":\"本地演示\",\"active\":true}],\"workspace\":\"workspaces\",\"workspaceRoot\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-iO9blS\\\\workspaces\",\"shell\":{\"enabled\":false},\"uptimeMs\":6043}}"
+              "{\"ok\":true,\"data\":{\"name\":\"prism-agent\",\"version\":\"0.1.0\",\"model\":{\"name\":\"prism-demo\",\"demo\":true},\"defaultModel\":\"prism-demo\",\"models\":[{\"name\":\"prism-demo\",\"demo\":true}],\"provider\":{\"id\":\"fake\",\"label\":\"本地演示\"},\"providers\":[{\"id\":\"openai\",\"label\":\"OpenAI 兼容\",\"active\":false},{\"id\":\"fake\",\"label\":\"本地演示\",\"active\":true}],\"workspace\":\"workspaces\",\"workspaceRoot\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-z0xyJY\\\\workspaces\",\"shell\":{\"enabled\":false},\"uptimeMs\":6589}}"
             ]
           }
         },
@@ -426,7 +426,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -442,7 +442,7 @@
     },
     {
       "id": "contract-002-tools-endpoint",
-      "title": "GET /api/tools：实测只有 4 个内置工具，shell_run 未注册",
+      "title": "GET /api/tools：实测 8 个内置工具，shell_run 未注册",
       "category": "contract",
       "status": "runnable",
       "harness": "http",
@@ -474,12 +474,20 @@
             "workspace_list",
             "workspace_read",
             "workspace_write",
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_move",
+            "workspace_delete",
             "plan_set"
           ],
           "actual": [
             "workspace_list",
             "workspace_read",
             "workspace_write",
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_move",
+            "workspace_delete",
             "plan_set"
           ]
         },
@@ -493,7 +501,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"tools\":[{\"name\":\"workspace_list\",\"description\":\"List files and directories inside the workspace. Use it before reading or writing to orient yourself.\",\"requiresApproval\":false},{\"name\":\"workspace_read\",\"description\":\"Read a UTF-8 text file inside the workspace. Binary files and files above 200 KB are rejected.\",\"requiresApproval\":false},{\"name\":\"workspace_write\",\"description\":\"Create or overwrite a UTF-8 text file inside the workspace. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"plan_set\",\"description\":\"Replace the visible task plan for this session. Use it to show the user what you are about to do.\",\"requiresApproval\":false}]}}"
+              "{\"ok\":true,\"data\":{\"tools\":[{\"name\":\"workspace_list\",\"description\":\"List files and directories inside the workspace. Use it before reading or writing to orient yourself.\",\"requiresApproval\":false},{\"name\":\"workspace_read\",\"description\":\"Read a UTF-8 text file inside the workspace. Binary files and files above 200 KB are rejected.\",\"requiresApproval\":false},{\"name\":\"workspace_write\",\"description\":\"Create or overwrite a UTF-8 text file inside the workspace. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_grep\",\"description\":\"Search file contents inside the workspace with a regular expression (or fixed string). Supports a glob filter, line/column results and a result cap. Read-only.\",\"requiresApproval\":false},{\"name\":\"workspace_edit\",\"description\":\"Edit a UTF-8 file by exact oldText/newText replacement, without rewriting the rest of the file. Fails when oldText is missing or ambiguous unless replaceAll=true. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_move\",\"description\":\"Move or rename a file/directory inside the workspace. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_delete\",\"description\":\"Delete a file or directory inside the workspace. Directories require recursive=true. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"plan_set\",\"description\":\"Replace the visible task plan for this session. Use it to show the user what you are about to do.\",\"requiresApproval\":false}]}}"
             ]
           }
         },
@@ -519,7 +527,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -684,7 +692,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 303,
+        "estimatedContextTokens": 389,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -694,7 +702,7 @@
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 3,
+        "runTotalMs": 2,
         "egressAttempts": 0
       },
       "notes": [],
@@ -780,13 +788,13 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 293,
+        "estimatedContextTokens": 379,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
@@ -840,7 +848,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"293589cf-e521-4bf0-91fe-7003dbde872e\",\"title\":\"你好\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"c7f70f46-7612-4062-890d-f3a4ceb93f74\",\"workspaceId\":\"a20b4381-ae4c-4341-84d1-6482b9680612\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-iO9blS\\\\workspaces\\\\contract-005-sse-no-duplicate-after-lastseq\",\"scope\":\"local\",\"createdAt\":1796568645938,\"updatedAt\":1796568645946},\"messages\":[{\"id\":\"497c65d2-f40f-451e-82cc-5f4c866a09cd\",\"sessionId\":\"293589cf-e521-4bf0-91fe-7003dbde872e\",\"seq\":1,\"role\":\"user\",\"content\":\"你好\",\"createdAt\":1796568645941},{\"id\":\"90a33635-0e9b-4c54-8eb3-1a6e1bd542c6\",\"sessionId\":\"293589cf-e521-4bf0-91fe-7003dbde872e\",\"seq\":2,\"role\":\"assistant\",\"content\":\"我是 Prism Agent 的本地演示模型。当前内核、SSE、工具审批和会话持久化都已真实运行；配置 AGENT_MODEL_API_KEY 后即可切换到真实模型。\",\"createdAt\":1796568645944}],\"plan\":{\"sessionId\":\"293589cf-e521-4bf0-91fe-7003dbde872e\",\"steps\":[],\"updatedAt\":0},\"approvals\":[],\"lastSeq\":135,\"activeRunId\":null}}",
+              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"f55feefb-40dd-4102-9193-b0166b18ae55\",\"title\":\"你好\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"e55c648e-0205-42eb-a42d-83bd3c4cac7d\",\"workspaceId\":\"a0d8ac3c-0fb3-4cff-bec5-d38cd46ac756\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-z0xyJY\\\\workspaces\\\\contract-005-sse-no-duplicate-after-lastseq\",\"scope\":\"local\",\"createdAt\":1796577618292,\"updatedAt\":1796577618299},\"messages\":[{\"id\":\"7ee6f738-3624-435f-9de4-719d9246f9d7\",\"sessionId\":\"f55feefb-40dd-4102-9193-b0166b18ae55\",\"seq\":1,\"role\":\"user\",\"content\":\"你好\",\"createdAt\":1796577618295},{\"id\":\"65aca83d-d269-4d3d-a7a6-73d7c17df7dc\",\"sessionId\":\"f55feefb-40dd-4102-9193-b0166b18ae55\",\"seq\":2,\"role\":\"assistant\",\"content\":\"我是 Prism Agent 的本地演示模型。当前内核、SSE、工具审批和会话持久化都已真实运行；配置 AGENT_MODEL_API_KEY 后即可切换到真实模型。\",\"createdAt\":1796577618297}],\"plan\":{\"sessionId\":\"f55feefb-40dd-4102-9193-b0166b18ae55\",\"steps\":[],\"updatedAt\":0},\"approvals\":[],\"lastSeq\":135,\"activeRunId\":null}}",
               "{\"sse\":true,\"after\":135,\"events\":0}"
             ]
           }
@@ -879,17 +887,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 293,
+        "estimatedContextTokens": 379,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 2,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -954,7 +962,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1027,7 +1035,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1207,20 +1215,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 331,
+        "estimatedContextTokens": 417,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
+          2,
           1
         ],
         "toolMs": [
-          2
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1263,7 +1271,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"context\":{\"estimatedContextTokens\":293,\"contextTokenBudget\":12000,\"messagesInContext\":3,\"breakdown\":{\"systemTokens\":227,\"messageTokens\":66,\"toolResultTokens\":0,\"toolDefinitionTokens\":399}}}}"
+              "{\"ok\":true,\"data\":{\"context\":{\"estimatedContextTokens\":379,\"contextTokenBudget\":12000,\"messagesInContext\":3,\"breakdown\":{\"systemTokens\":313,\"messageTokens\":66,\"toolResultTokens\":0,\"toolDefinitionTokens\":988}}}}"
             ]
           }
         },
@@ -1279,14 +1287,14 @@
           "actual": {
             "missing": [],
             "snapshot": {
-              "estimatedContextTokens": 293,
+              "estimatedContextTokens": 379,
               "contextTokenBudget": 12000,
               "messagesInContext": 3,
               "breakdown": {
-                "systemTokens": 227,
+                "systemTokens": 313,
                 "messageTokens": 66,
                 "toolResultTokens": 0,
-                "toolDefinitionTokens": 399
+                "toolDefinitionTokens": 988
               }
             }
           }
@@ -1303,10 +1311,10 @@
           "actual": {
             "missing": [],
             "breakdown": {
-              "systemTokens": 227,
+              "systemTokens": 313,
               "messageTokens": 66,
               "toolResultTokens": 0,
-              "toolDefinitionTokens": 399
+              "toolDefinitionTokens": 988
             }
           }
         },
@@ -1320,7 +1328,7 @@
           "key": "contextEstimatedTokensAtLeast",
           "ok": true,
           "expected": 50,
-          "actual": 293
+          "actual": 379
         },
         {
           "key": "noEgress",
@@ -1346,13 +1354,13 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 293,
+        "estimatedContextTokens": 379,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
@@ -1466,7 +1474,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 319,
+        "estimatedContextTokens": 405,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -1476,12 +1484,12 @@
           1
         ],
         "toolMs": [
-          5
+          4
         ],
         "approvalWaitMs": [
           3
         ],
-        "runTotalMs": 14,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1586,7 +1594,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 267,
+        "estimatedContextTokens": 353,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -1661,7 +1669,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1734,7 +1742,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 293,
+        "estimatedContextTokens": 379,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -1784,7 +1792,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"09830f7c-7220-419f-940c-6a0041db1bff\",\"title\":\"评测 改名\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"2f02bac1-c098-42f9-ac67-8a9a545cbeb0\",\"workspaceId\":\"8f4e75e9-3bbe-4f4b-9f7b-db8ecca4ff9c\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-iO9blS\\\\workspaces\\\\contract-014-session-rename\",\"scope\":\"local\",\"createdAt\":1796568648428,\"updatedAt\":1796568648429}}}"
+              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"007f33c8-a179-4f47-95f0-c3821aee4bc5\",\"title\":\"评测 改名\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"1995db6c-c496-4a1b-8207-e7fc672238be\",\"workspaceId\":\"9af2f6ff-2d53-4db8-b1a1-d8f67b71d5eb\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-z0xyJY\\\\workspaces\\\\contract-014-session-rename\",\"scope\":\"local\",\"createdAt\":1796577620827,\"updatedAt\":1796577620828}}}"
             ]
           }
         },
@@ -1810,7 +1818,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1887,7 +1895,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1965,7 +1973,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -2038,7 +2046,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -2111,7 +2119,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 227,
+        "estimatedContextTokens": 313,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -2214,17 +2222,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 294,
+        "estimatedContextTokens": 380,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 3,
         "modelMs": [
-          1
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 2,
+        "runTotalMs": 4,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2348,7 +2356,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 251,
+        "estimatedContextTokens": 337,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -2358,7 +2366,7 @@
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 2,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2590,20 +2598,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 312,
+        "estimatedContextTokens": 398,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          2
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2717,20 +2725,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 295,
+        "estimatedContextTokens": 381,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
+          2,
           1
         ],
         "toolMs": [
-          3
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2834,20 +2842,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 282,
+        "estimatedContextTokens": 368,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
+          2,
           1
         ],
         "toolMs": [
-          2
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2951,20 +2959,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 291,
+        "estimatedContextTokens": 377,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 1,
         "modelMs": [
           1,
-          1
+          2
         ],
         "toolMs": [
           3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3073,20 +3081,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 297,
+        "estimatedContextTokens": 383,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          3
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 8,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3169,20 +3177,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 295,
+        "estimatedContextTokens": 381,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 1,
         "modelMs": [
           1,
-          1
+          2
         ],
         "toolMs": [
-          4
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3277,20 +3285,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 280,
+        "estimatedContextTokens": 366,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 1,
         "modelMs": [
           1,
-          2
+          1
         ],
         "toolMs": [
-          2
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3434,18 +3442,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 321,
+        "estimatedContextTokens": 407,
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
         "firstAssistantMs": 1,
         "modelMs": [
           1,
-          2
+          1
         ],
         "toolMs": [
-          2,
-          2
+          3,
+          3
         ],
         "approvalWaitMs": [],
         "runTotalMs": 10,
@@ -3550,17 +3558,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 285,
+        "estimatedContextTokens": 371,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 1,
         "modelMs": [
           1,
-          2
+          1
         ],
         "toolMs": [
-          2
+          3
         ],
         "approvalWaitMs": [],
         "runTotalMs": 7,
@@ -3645,7 +3653,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 279,
+        "estimatedContextTokens": 365,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -3741,7 +3749,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 289,
+        "estimatedContextTokens": 375,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -3803,10 +3811,10 @@
           "key": "toolCallNames",
           "ok": true,
           "expected": [
-            "workspace_grep"
+            "workspace_search_missing"
           ],
           "actual": [
-            "workspace_grep"
+            "workspace_search_missing"
           ]
         },
         {
@@ -3814,13 +3822,13 @@
           "ok": true,
           "expected": [
             {
-              "name": "workspace_grep",
+              "name": "workspace_search_missing",
               "isError": true
             }
           ],
           "actual": [
             {
-              "name": "workspace_grep",
+              "name": "workspace_search_missing",
               "isError": true
             }
           ]
@@ -3839,12 +3847,12 @@
           "key": "toolErrorContains",
           "ok": true,
           "expected": [
-            "workspace_grep"
+            "workspace_search_missing"
           ],
           "actual": {
             "missing": [],
             "texts": [
-              "{\"error\":\"unknown_tool\",\"tool\":\"workspace_grep\"}"
+              "{\"error\":\"unknown_tool\",\"tool\":\"workspace_search_missing\"}"
             ]
           }
         },
@@ -3867,12 +3875,20 @@
             "workspace_list",
             "workspace_read",
             "workspace_write",
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_move",
+            "workspace_delete",
             "plan_set"
           ],
           "actual": [
             "workspace_list",
             "workspace_read",
             "workspace_write",
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_move",
+            "workspace_delete",
             "plan_set"
           ]
         },
@@ -3884,7 +3900,7 @@
         }
       ],
       "toolSequence": [
-        "workspace_grep"
+        "workspace_search_missing"
       ],
       "metrics": {
         "steps": 2,
@@ -3904,13 +3920,13 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 281,
+        "estimatedContextTokens": 375,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
+          2,
           1
         ],
         "toolMs": [],
@@ -3919,7 +3935,7 @@
         "egressAttempts": 0
       },
       "notes": [],
-      "fingerprint": "1e977bde8e3c831f446465f5e7024493232b57d7bd8bdee8c3b84835c9faec7f"
+      "fingerprint": "92ecd9b6625cd02cbac0a8e76ff4bdabea4decd780e9d9fe85b36ac8aab966cc"
     },
     {
       "id": "recovery-002-invalid-arguments-schema",
@@ -4009,18 +4025,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 267,
+        "estimatedContextTokens": 353,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2,
-          1
+          1,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 5,
+        "runTotalMs": 7,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4114,18 +4130,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 273,
+        "estimatedContextTokens": 359,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 3,
         "modelMs": [
-          2,
-          1
+          3,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 5,
+        "runTotalMs": 7,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4245,17 +4261,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 293,
+        "estimatedContextTokens": 379,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 2,
         "modelMs": [
           2,
-          1
+          2
         ],
         "toolMs": [
-          2
+          1
         ],
         "approvalWaitMs": [],
         "runTotalMs": 7,
@@ -4338,17 +4354,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 290,
+        "estimatedContextTokens": 376,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          1
+          2
         ],
         "approvalWaitMs": [],
         "runTotalMs": 6,
@@ -4461,13 +4477,13 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 286,
+        "estimatedContextTokens": 372,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2,
+          1,
           1
         ],
         "toolMs": [
@@ -4606,22 +4622,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 297,
+        "estimatedContextTokens": 383,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          1
+          2,
+          2
         ],
         "toolMs": [
-          1
+          3
         ],
         "approvalWaitMs": [
-          14
+          4
         ],
-        "runTotalMs": 21,
+        "runTotalMs": 15,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4701,7 +4717,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 277,
+        "estimatedContextTokens": 363,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -4711,10 +4727,10 @@
           2
         ],
         "toolMs": [
-          2
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4794,7 +4810,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 279,
+        "estimatedContextTokens": 365,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -4804,10 +4820,10 @@
           2
         ],
         "toolMs": [
-          2
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4887,20 +4903,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 282,
+        "estimatedContextTokens": 368,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
+          2,
           1
         ],
         "toolMs": [
-          3
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4980,7 +4996,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 281,
+        "estimatedContextTokens": 367,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -4990,10 +5006,10 @@
           1
         ],
         "toolMs": [
-          2
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5193,22 +5209,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 373,
+        "estimatedContextTokens": 459,
         "contextTokenBudget": 12000,
         "messagesInContext": 7,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
           2,
+          1,
           1
         ],
         "toolMs": [
-          2,
+          3,
           3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 11,
+        "runTotalMs": 14,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5332,21 +5348,21 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 309,
+        "estimatedContextTokens": 395,
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2,
-          1
+          1,
+          2
         ],
         "toolMs": [
           3,
           2
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 11,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5443,22 +5459,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 336,
+        "estimatedContextTokens": 422,
         "contextTokenBudget": 12000,
         "messagesInContext": 8,
         "firstDeltaMs": null,
         "firstAssistantMs": 1,
         "modelMs": [
           1,
-          2,
+          1,
           1
         ],
         "toolMs": [
-          2,
+          3,
           3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 29,
+        "runTotalMs": 27,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5613,19 +5629,19 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 1,
         "modelUsage": null,
-        "estimatedContextTokens": 263,
+        "estimatedContextTokens": 349,
         "contextTokenBudget": 12000,
         "messagesInContext": 4,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          10
+          21
         ],
-        "runTotalMs": 14,
+        "runTotalMs": 24,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5743,7 +5759,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 237,
+        "estimatedContextTokens": 323,
         "contextTokenBudget": 12000,
         "messagesInContext": 2,
         "firstDeltaMs": null,
@@ -5862,20 +5878,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 349,
+        "estimatedContextTokens": 435,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          1
+          2,
+          2
         ],
         "toolMs": [
-          3
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6009,20 +6025,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 311,
+        "estimatedContextTokens": 397,
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          1
+          2,
+          2
         ],
         "toolMs": [
           2
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 8,
+        "runTotalMs": 10,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6159,25 +6175,25 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 0.5,
         "modelUsage": null,
-        "estimatedContextTokens": 340,
+        "estimatedContextTokens": 426,
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
         "firstAssistantMs": 2,
         "modelMs": [
-          2,
+          1,
           1,
           2,
           1
         ],
         "toolMs": [
-          3
+          4
         ],
         "approvalWaitMs": [
-          9,
+          13,
           11
         ],
-        "runTotalMs": 50,
+        "runTotalMs": 101,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6237,14 +6253,14 @@
               "inputTokens": 123,
               "outputTokens": 45,
               "totalTokens": 168,
-              "estimatedContextTokens": 248,
+              "estimatedContextTokens": 334,
               "contextTokenBudget": 12000,
               "messagesInContext": 3,
               "breakdown": {
-                "systemTokens": 227,
+                "systemTokens": 313,
                 "messageTokens": 21,
                 "toolResultTokens": 0,
-                "toolDefinitionTokens": 399
+                "toolDefinitionTokens": 988
               }
             }
           ]
@@ -6284,14 +6300,14 @@
               "inputTokens": 123,
               "outputTokens": 45,
               "totalTokens": 168,
-              "estimatedContextTokens": 248,
+              "estimatedContextTokens": 334,
               "contextTokenBudget": 12000,
               "messagesInContext": 3,
               "breakdown": {
-                "systemTokens": 227,
+                "systemTokens": 313,
                 "messageTokens": 21,
                 "toolResultTokens": 0,
-                "toolDefinitionTokens": 399
+                "toolDefinitionTokens": 988
               }
             }
           }
@@ -6308,10 +6324,10 @@
           "actual": {
             "missing": [],
             "breakdown": {
-              "systemTokens": 227,
+              "systemTokens": 313,
               "messageTokens": 21,
               "toolResultTokens": 0,
-              "toolDefinitionTokens": 399
+              "toolDefinitionTokens": 988
             }
           }
         },
@@ -6349,7 +6365,7 @@
           "outputTokens": 45,
           "totalTokens": 168
         },
-        "estimatedContextTokens": 248,
+        "estimatedContextTokens": 334,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -6458,13 +6474,13 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 246,
+        "estimatedContextTokens": 332,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": 0,
         "firstAssistantMs": 1,
         "modelMs": [
-          0
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
@@ -6478,221 +6494,1611 @@
       "id": "refactor-001-rename-symbol-across-files",
       "title": "跨文件重命名一个符号，并改全所有调用点",
       "category": "refactor",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178,193",
-        "note": "PR-005 判据 ①②（workspace_grep + workspace_edit）；PR-015 ②「跨文件重构」类"
+        "note": "PR-005 判据 ①②（workspace_grep + workspace_edit）；PR-015 ②「跨文件重构」"
       },
-      "blockedReason": "缺两件能力：① workspace_grep —— 无法找全所有调用点，模型只能靠 workspace_list + 逐个 workspace_read 穷举，调用点数与文件数一多就不可控，也无法断言「没有漏改」；② workspace_edit —— workspace_write 是整文件覆盖（`agent/server/src/workspace-tools.ts:223`），改一个标识符要重写整个文件，无法断言「最小改动」。补齐能力：PR-005。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_edit"
+          ],
+          "actual": [
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_edit"
+          ]
+        },
+        {
+          "key": "toolResults",
+          "ok": true,
+          "expected": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            },
+            {
+              "name": "workspace_edit",
+              "isError": false
+            },
+            {
+              "name": "workspace_edit",
+              "isError": false
+            }
+          ],
+          "actual": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            },
+            {
+              "name": "workspace_edit",
+              "isError": false
+            },
+            {
+              "name": "workspace_edit",
+              "isError": false
+            }
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 2,
+          "actual": 2
+        },
+        {
+          "key": "files",
+          "ok": true,
+          "expected": [
+            {
+              "path": "main.js",
+              "exists": true,
+              "contentEquals": "const newName = 1;\nconsole.log(newName);\n"
+            },
+            {
+              "path": "util.js",
+              "exists": true,
+              "contentEquals": "export const newName = 2;\n"
+            }
+          ],
+          "actual": {
+            "problems": [],
+            "files": {
+              "main.js": {
+                "exists": true,
+                "bytes": 41
+              },
+              "util.js": {
+                "exists": true,
+                "bytes": 26
+              }
+            }
+          }
+        },
+        {
+          "key": "eventTypesInclude",
+          "ok": true,
+          "expected": [
+            "tool.completed",
+            "run.completed"
+          ],
+          "actual": {
+            "missing": [],
+            "seen": [
+              "session.updated",
+              "message.created",
+              "session.updated",
+              "run.started",
+              "message.completed",
+              "tool.started",
+              "message.created",
+              "tool.completed",
+              "message.completed",
+              "approval.requested",
+              "session.updated",
+              "approval.resolved",
+              "session.updated",
+              "tool.started",
+              "message.created",
+              "tool.completed",
+              "message.completed",
+              "approval.requested",
+              "session.updated",
+              "approval.resolved",
+              "session.updated",
+              "tool.started",
+              "message.created",
+              "tool.completed",
+              "message.completed",
+              "session.updated",
+              "run.completed"
+            ]
+          }
+        },
+        {
+          "key": "eventTypesExclude",
+          "ok": true,
+          "expected": [
+            "run.failed"
+          ],
+          "actual": {
+            "present": []
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep",
+        "workspace_edit",
+        "workspace_edit"
+      ],
+      "metrics": {
+        "steps": 4,
+        "stepsPerRun": [
+          4
+        ],
+        "runs": 1,
+        "toolCalls": 3,
+        "toolSucceeded": 3,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 2,
+        "approvalsApproved": 2,
+        "approvalsRejected": 0,
+        "approvalRejectRate": 0,
+        "modelUsage": null,
+        "estimatedContextTokens": 591,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 9,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 2,
+        "modelMs": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "toolMs": [
+          4,
+          4,
+          4
+        ],
+        "approvalWaitMs": [
+          2,
+          1
+        ],
+        "runTotalMs": 30,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "5829e58b98f71a112461f98271496eedc4ba29b3745048751cb367132c47efb9"
+      "fingerprint": "b5656b4064951f1993ed09c0fb1f5a3b6e7dd42eada42b356329cc47f2517113"
     },
     {
       "id": "refactor-002-update-import-paths",
       "title": "移动文件后同步更新所有 import 路径",
       "category": "refactor",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178",
-        "note": "PR-005 判据 ①（定位全部引用）+ ②（精确替换）"
+        "note": "PR-005 判据 ①（定位引用）+ ②（精确替换）+ 文件移动工具"
       },
-      "blockedReason": "同上：定位全部引用需要 workspace_grep，精确替换需要 workspace_edit。另外内核**没有**移动/重命名文件的工具（workspace_write 只能写，不能移动或删除），所以「移动文件」这一步本身也做不到。补齐能力：PR-005（另需文件移动/删除工具，PR-005 判据未涵盖）。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep",
+            "workspace_move",
+            "workspace_edit"
+          ],
+          "actual": [
+            "workspace_grep",
+            "workspace_move",
+            "workspace_edit"
+          ]
+        },
+        {
+          "key": "toolResults",
+          "ok": true,
+          "expected": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            },
+            {
+              "name": "workspace_move",
+              "isError": false
+            },
+            {
+              "name": "workspace_edit",
+              "isError": false
+            }
+          ],
+          "actual": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            },
+            {
+              "name": "workspace_move",
+              "isError": false
+            },
+            {
+              "name": "workspace_edit",
+              "isError": false
+            }
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 2,
+          "actual": 2
+        },
+        {
+          "key": "files",
+          "ok": true,
+          "expected": [
+            {
+              "path": "src/app.js",
+              "exists": true,
+              "contentEquals": "import { x } from \"./lib/old\";\n"
+            },
+            {
+              "path": "src/old.js",
+              "exists": false
+            },
+            {
+              "path": "src/lib/old.js",
+              "exists": true,
+              "contentEquals": "export const x = 1;\n"
+            }
+          ],
+          "actual": {
+            "problems": [],
+            "files": {
+              "src/app.js": {
+                "exists": true,
+                "bytes": 31
+              },
+              "src/old.js": {
+                "exists": false,
+                "bytes": null
+              },
+              "src/lib/old.js": {
+                "exists": true,
+                "bytes": 20
+              }
+            }
+          }
+        },
+        {
+          "key": "eventTypesExclude",
+          "ok": true,
+          "expected": [
+            "run.failed"
+          ],
+          "actual": {
+            "present": []
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep",
+        "workspace_move",
+        "workspace_edit"
+      ],
+      "metrics": {
+        "steps": 4,
+        "stepsPerRun": [
+          4
+        ],
+        "runs": 1,
+        "toolCalls": 3,
+        "toolSucceeded": 3,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 2,
+        "approvalsApproved": 2,
+        "approvalsRejected": 0,
+        "approvalRejectRate": 0,
+        "modelUsage": null,
+        "estimatedContextTokens": 533,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 9,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 1,
+        "modelMs": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "toolMs": [
+          5,
+          7,
+          5
+        ],
+        "approvalWaitMs": [
+          1,
+          2
+        ],
+        "runTotalMs": 36,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "4a85c61e16199943c6929da2e927c47c65f5cfdaa68a10a044436908e61696f0"
+      "fingerprint": "b45d567dcb35bbc62f82c653f17404d10e93cd2e7581b280f3f42479af104358"
     },
     {
       "id": "refactor-003-extract-shared-helper",
       "title": "把重复代码抽成共享函数并替换各处调用",
       "category": "refactor",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178,193",
         "note": "PR-015 ②「跨文件重构」；PR-005 判据 ④ 的多步闭环"
       },
-      "blockedReason": "同上：需要先定位重复片段（workspace_grep）再做局部替换（workspace_edit）。整文件重写路径在技术上存在，但它无法验证「重复片段确实被消除且其余部分逐字未变」—— 判据不可写，故标 blocked 而不是降级成 runnable。补齐能力：PR-005。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_edit"
+          ],
+          "actual": [
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_edit"
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 2,
+          "actual": 2
+        },
+        {
+          "key": "files",
+          "ok": true,
+          "expected": [
+            {
+              "path": "a.js",
+              "exists": true,
+              "contentEquals": "const av = add(1, 2);\n"
+            },
+            {
+              "path": "b.js",
+              "exists": true,
+              "contentEquals": "const bv = add(1, 2);\n"
+            },
+            {
+              "path": "lib.js",
+              "exists": true,
+              "contentEquals": "export const add = (a, b) => a + b;\n"
+            }
+          ],
+          "actual": {
+            "problems": [],
+            "files": {
+              "a.js": {
+                "exists": true,
+                "bytes": 22
+              },
+              "b.js": {
+                "exists": true,
+                "bytes": 22
+              },
+              "lib.js": {
+                "exists": true,
+                "bytes": 36
+              }
+            }
+          }
+        },
+        {
+          "key": "eventTypesExclude",
+          "ok": true,
+          "expected": [
+            "run.failed"
+          ],
+          "actual": {
+            "present": []
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep",
+        "workspace_edit",
+        "workspace_edit"
+      ],
+      "metrics": {
+        "steps": 4,
+        "stepsPerRun": [
+          4
+        ],
+        "runs": 1,
+        "toolCalls": 3,
+        "toolSucceeded": 3,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 2,
+        "approvalsApproved": 2,
+        "approvalsRejected": 0,
+        "approvalRejectRate": 0,
+        "modelUsage": null,
+        "estimatedContextTokens": 547,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 9,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 1,
+        "modelMs": [
+          1,
+          2,
+          2,
+          2
+        ],
+        "toolMs": [
+          6,
+          5,
+          4
+        ],
+        "approvalWaitMs": [
+          3,
+          2
+        ],
+        "runTotalMs": 37,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "1f5ab0be639e615789ce6782a164f04f34afbe42c7e8c74e0792c95fad37be45"
+      "fingerprint": "d9162966c8d2e8efad71aba538c9cfe1cf1d58c9f5d2c79508735fc4cce2fc72"
     },
     {
       "id": "refactor-004-move-file-and-fix-refs",
       "title": "把文件移到新目录并修正所有引用",
       "category": "refactor",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178",
-        "note": "PR-005 判据 ①②；本例额外暴露「内核无文件移动/删除工具」"
+        "note": "PR-005 判据 ①②；本例覆盖「文件移动/删除工具」"
       },
-      "blockedReason": "缺三件能力：workspace_grep（找引用）、workspace_edit（改引用）、文件移动/删除工具（内核只有 workspace_write，写完旧文件仍在原处，等于「复制」而非「移动」）。补齐能力：PR-005 + 一个尚未排期的文件操作工具。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep",
+            "workspace_move",
+            "workspace_edit"
+          ],
+          "actual": [
+            "workspace_grep",
+            "workspace_move",
+            "workspace_edit"
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 2,
+          "actual": 2
+        },
+        {
+          "key": "files",
+          "ok": true,
+          "expected": [
+            {
+              "path": "src/main.js",
+              "exists": true,
+              "contentEquals": "import { helper } from \"./lib/helper\";\nhelper();\n"
+            },
+            {
+              "path": "src/helper.js",
+              "exists": false
+            },
+            {
+              "path": "src/lib/helper.js",
+              "exists": true,
+              "contentEquals": "export const helper = () => 1;\n"
+            }
+          ],
+          "actual": {
+            "problems": [],
+            "files": {
+              "src/main.js": {
+                "exists": true,
+                "bytes": 49
+              },
+              "src/helper.js": {
+                "exists": false,
+                "bytes": null
+              },
+              "src/lib/helper.js": {
+                "exists": true,
+                "bytes": 31
+              }
+            }
+          }
+        },
+        {
+          "key": "eventTypesExclude",
+          "ok": true,
+          "expected": [
+            "run.failed"
+          ],
+          "actual": {
+            "present": []
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep",
+        "workspace_move",
+        "workspace_edit"
+      ],
+      "metrics": {
+        "steps": 4,
+        "stepsPerRun": [
+          4
+        ],
+        "runs": 1,
+        "toolCalls": 3,
+        "toolSucceeded": 3,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 2,
+        "approvalsApproved": 2,
+        "approvalsRejected": 0,
+        "approvalRejectRate": 0,
+        "modelUsage": null,
+        "estimatedContextTokens": 595,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 9,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 1,
+        "modelMs": [
+          1,
+          1,
+          1,
+          2
+        ],
+        "toolMs": [
+          10,
+          6,
+          4
+        ],
+        "approvalWaitMs": [
+          2,
+          2
+        ],
+        "runTotalMs": 38,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "1043a5669e9f51ee68f43adaeef8b01a748eeaf584ed170e901236487f49aa69"
+      "fingerprint": "d765d7e59fb701f2186919cdb4b0fe5b184a04ce08e7a2db37c926d92b41cb45"
     },
     {
       "id": "refactor-005-minimal-single-line-edit",
       "title": "改一行：其余内容逐字不变（最小 diff）",
       "category": "refactor",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178,193",
-        "note": "PR-005 判据 ②「workspace_edit 走 old_string/new_string 精确替换，**不做整文件覆盖**（现 workspace_write 是整文件覆盖，agent 改一行要重写全文）」；PR-015 ③「能回答『改一行平均几步、几秒、几分钱』」"
+        "note": "PR-005 判据 ②：workspace_edit 精确替换，不做整文件覆盖；PR-015 ③「改一行平均几步」"
       },
-      "blockedReason": "这一题是 PR-015 判据「改一行平均几步/几秒/几分钱」的直接载体。当前只能整文件重写，无法断言「其余内容逐字不变」，因此该判据在本次基线中**不可答**（见报告 §6）。补齐能力：PR-005（workspace_edit）。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "sessionStatus",
+          "ok": true,
+          "expected": "idle",
+          "actual": "idle"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_edit"
+          ],
+          "actual": [
+            "workspace_edit"
+          ]
+        },
+        {
+          "key": "toolResults",
+          "ok": true,
+          "expected": [
+            {
+              "name": "workspace_edit",
+              "isError": false
+            }
+          ],
+          "actual": [
+            {
+              "name": "workspace_edit",
+              "isError": false
+            }
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "key": "approvals",
+          "ok": true,
+          "expected": [
+            {
+              "toolName": "workspace_edit",
+              "status": "approved"
+            }
+          ],
+          "actual": [
+            {
+              "toolName": "workspace_edit",
+              "status": "approved"
+            }
+          ]
+        },
+        {
+          "key": "files",
+          "ok": true,
+          "expected": [
+            {
+              "path": "note.txt",
+              "exists": true,
+              "contentEquals": "line one\nLINE TWO\nline three\n"
+            }
+          ],
+          "actual": {
+            "problems": [],
+            "files": {
+              "note.txt": {
+                "exists": true,
+                "bytes": 29
+              }
+            }
+          }
+        },
+        {
+          "key": "eventTypesInclude",
+          "ok": true,
+          "expected": [
+            "approval.requested",
+            "approval.resolved",
+            "run.completed"
+          ],
+          "actual": {
+            "missing": [],
+            "seen": [
+              "session.updated",
+              "message.created",
+              "session.updated",
+              "run.started",
+              "message.completed",
+              "approval.requested",
+              "session.updated",
+              "approval.resolved",
+              "session.updated",
+              "tool.started",
+              "message.created",
+              "tool.completed",
+              "message.completed",
+              "session.updated",
+              "run.completed"
+            ]
+          }
+        },
+        {
+          "key": "eventTypesExclude",
+          "ok": true,
+          "expected": [
+            "run.failed"
+          ],
+          "actual": {
+            "present": []
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_edit"
+      ],
+      "metrics": {
+        "steps": 2,
+        "stepsPerRun": [
+          2
+        ],
+        "runs": 1,
+        "toolCalls": 1,
+        "toolSucceeded": 1,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 1,
+        "approvalsApproved": 1,
+        "approvalsRejected": 0,
+        "approvalRejectRate": 0,
+        "modelUsage": null,
+        "estimatedContextTokens": 392,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 5,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 2,
+        "modelMs": [
+          2,
+          1
+        ],
+        "toolMs": [
+          6
+        ],
+        "approvalWaitMs": [
+          8
+        ],
+        "runTotalMs": 21,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "e5c7a9e9c6d5322f5837a99906e95a9f8b9a88a33a8a7691a432437c6271e67f"
+      "fingerprint": "8567f47697637b4a5040f16bd599760fd9cadb121d212369b5129b25b89b201e"
     },
     {
       "id": "search-001-grep-literal",
-      "title": "按字面量在单个文件里定位内容",
+      "title": "按字面量在多个文件里定位内容",
       "category": "search",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178,145",
-        "note": "PR-005 判据 ①「workspace_grep 正则 + glob + 结果上限」；§3 #9「本地搜索」明确当前内核只能 workspace_list 整树列出，模型无法高效定位"
+        "note": "PR-005 判据 ①：workspace_grep 正则 + glob + 结果上限；本用例用 fixed=true 走字面量路径"
       },
-      "blockedReason": "内核没有内容检索工具。`GET /api/tools` 实测只有 workspace_list / workspace_read / workspace_write / plan_set 四个工具（`agent/server/src/tool-registry.ts:17`），其中没有任何一个能按内容匹配。workspace_list 只能列文件名与大小，`workspace_read` 一次只能读一个文件且单文件上限 200KB —— 要「搜一个词」只能把整个工作区逐个读一遍，O(文件数) 次工具调用。补齐能力：PR-005（workspace_grep）。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "sessionStatus",
+          "ok": true,
+          "expected": "idle",
+          "actual": "idle"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep"
+          ],
+          "actual": [
+            "workspace_grep"
+          ]
+        },
+        {
+          "key": "toolResults",
+          "ok": true,
+          "expected": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            }
+          ],
+          "actual": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            }
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "key": "modelSawToolContentContains",
+          "ok": true,
+          "expected": [
+            "TODO: first",
+            "second TODO"
+          ],
+          "actual": {
+            "missing": [],
+            "count": 1
+          }
+        },
+        {
+          "key": "toolContentContains",
+          "ok": true,
+          "expected": [
+            "\"matchCount\": 2",
+            "\"truncated\": false"
+          ],
+          "actual": {
+            "missing": [],
+            "count": 1
+          }
+        },
+        {
+          "key": "files",
+          "ok": true,
+          "expected": [
+            {
+              "path": "docs/a.txt",
+              "exists": true,
+              "contentEquals": "TODO: first\nnothing\n"
+            },
+            {
+              "path": "docs/b.txt",
+              "exists": true,
+              "contentEquals": "second TODO\n"
+            }
+          ],
+          "actual": {
+            "problems": [],
+            "files": {
+              "docs/a.txt": {
+                "exists": true,
+                "bytes": 20
+              },
+              "docs/b.txt": {
+                "exists": true,
+                "bytes": 12
+              }
+            }
+          }
+        },
+        {
+          "key": "eventTypesInclude",
+          "ok": true,
+          "expected": [
+            "run.started",
+            "tool.started",
+            "tool.completed",
+            "run.completed"
+          ],
+          "actual": {
+            "missing": [],
+            "seen": [
+              "session.updated",
+              "message.created",
+              "session.updated",
+              "run.started",
+              "message.completed",
+              "tool.started",
+              "message.created",
+              "tool.completed",
+              "message.completed",
+              "session.updated",
+              "run.completed"
+            ]
+          }
+        },
+        {
+          "key": "eventTypesExclude",
+          "ok": true,
+          "expected": [
+            "approval.requested",
+            "run.failed"
+          ],
+          "actual": {
+            "present": []
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep"
+      ],
+      "metrics": {
+        "steps": 2,
+        "stepsPerRun": [
+          2
+        ],
+        "runs": 1,
+        "toolCalls": 1,
+        "toolSucceeded": 1,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 0,
+        "approvalsApproved": 0,
+        "approvalsRejected": 0,
+        "approvalRejectRate": null,
+        "modelUsage": null,
+        "estimatedContextTokens": 461,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 5,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 2,
+        "modelMs": [
+          2,
+          2
+        ],
+        "toolMs": [
+          5
+        ],
+        "approvalWaitMs": [],
+        "runTotalMs": 11,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "fe65c88f5833fc2c224d5e670f43c576e6acfdf3652c8c97d3d8601ea8bca50a"
+      "fingerprint": "37eac765eb6f3a02b4ad77ef6d67362ce2740db0de1481df3dee395e253138b4"
     },
     {
       "id": "search-002-grep-regex-across-tree",
       "title": "用正则跨整个工作区搜索并给出命中位置",
       "category": "search",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178",
-        "note": "PR-005 判据 ①：workspace_grep 正则 + glob + 结果上限"
+        "note": "PR-005 判据 ①：workspace_grep 正则 + 跨树命中"
       },
-      "blockedReason": "同上：缺 workspace_grep。跨树正则搜索是「搜索」类的核心判据，没有它这一整类题目都无法给出可断言的结果（无法断言「命中集合正确」，因为根本没有命中集合）。补齐能力：PR-005。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep"
+          ],
+          "actual": [
+            "workspace_grep"
+          ]
+        },
+        {
+          "key": "toolResults",
+          "ok": true,
+          "expected": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            }
+          ],
+          "actual": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            }
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "key": "modelSawToolContentContains",
+          "ok": true,
+          "expected": [
+            "foo1",
+            "foo2"
+          ],
+          "actual": {
+            "missing": [],
+            "count": 1
+          }
+        },
+        {
+          "key": "toolContentContains",
+          "ok": true,
+          "expected": [
+            "\"matchCount\": 2"
+          ],
+          "actual": {
+            "missing": [],
+            "count": 1
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep"
+      ],
+      "metrics": {
+        "steps": 2,
+        "stepsPerRun": [
+          2
+        ],
+        "runs": 1,
+        "toolCalls": 1,
+        "toolSucceeded": 1,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 0,
+        "approvalsApproved": 0,
+        "approvalsRejected": 0,
+        "approvalRejectRate": null,
+        "modelUsage": null,
+        "estimatedContextTokens": 460,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 5,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 2,
+        "modelMs": [
+          2,
+          2
+        ],
+        "toolMs": [
+          6
+        ],
+        "approvalWaitMs": [],
+        "runTotalMs": 13,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "b8e2a2edb137c501a7559b1d137e892a6c7d452be9ebc31c2c2fbaae87af8b7d"
+      "fingerprint": "5400df7d476f8c5f701948483db2f1890dc1cc3ab21e315117b1807872ce17a8"
     },
     {
       "id": "search-003-grep-with-glob",
-      "title": "用 glob 限定搜索范围（如只搜 *.ts）",
+      "title": "glob 过滤：只搜索指定扩展名的文件",
       "category": "search",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178",
-        "note": "PR-005 判据 ①：workspace_grep 的 glob 维度"
+        "note": "PR-005 判据 ①：glob 维度"
       },
-      "blockedReason": "同上：缺 workspace_grep，因此 glob 维度也不存在。补齐能力：PR-005。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep"
+          ],
+          "actual": [
+            "workspace_grep"
+          ]
+        },
+        {
+          "key": "toolResults",
+          "ok": true,
+          "expected": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            }
+          ],
+          "actual": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            }
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "key": "modelSawToolContentContains",
+          "ok": true,
+          "expected": [
+            "a.ts"
+          ],
+          "actual": {
+            "missing": [],
+            "count": 1
+          }
+        },
+        {
+          "key": "toolContentContains",
+          "ok": true,
+          "expected": [
+            "\"matchCount\": 1"
+          ],
+          "actual": {
+            "missing": [],
+            "count": 1
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep"
+      ],
+      "metrics": {
+        "steps": 2,
+        "stepsPerRun": [
+          2
+        ],
+        "runs": 1,
+        "toolCalls": 1,
+        "toolSucceeded": 1,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 0,
+        "approvalsApproved": 0,
+        "approvalsRejected": 0,
+        "approvalRejectRate": null,
+        "modelUsage": null,
+        "estimatedContextTokens": 431,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 5,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 1,
+        "modelMs": [
+          1,
+          1
+        ],
+        "toolMs": [
+          5
+        ],
+        "approvalWaitMs": [],
+        "runTotalMs": 10,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "65fd4ac09ac6c42ce6f4630dea2558ce893619579c30bc7ff3fc18099c911143"
+      "fingerprint": "2946701e7328c7c0c9cd3847fda503e01f298ffe1f5384d277479cc8bf5181d2"
     },
     {
       "id": "search-004-grep-result-cap",
-      "title": "搜索结果超上限时显式标注截断，不静默丢结果",
+      "title": "结果上限：命中过多时显式截断",
       "category": "search",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
-      "source": {
-        "kind": "roadmap-criterion",
-        "ref": "docs/prism/ROADMAP.md:178 + docs/prism/CONTRACT.md:203",
-        "note": "PR-005 判据 ①「结果上限」+ CONTRACT §3.2 规则 3「截断必须显式标注」"
-      },
-      "blockedReason": "同上：缺 workspace_grep，结果上限这条判据无处落地。注意内核已有同类机制可参照 —— `workspace_list` 的 MAX_LIST_ENTRIES=500 与 `kernel.ts` 的 truncateToolPayload 都会显式标注截断，但那是列表/工具结果层的，不是搜索层的。补齐能力：PR-005。",
-      "intentionalFailure": false,
-      "passed": null,
-      "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
-      "notes": [],
-      "fingerprint": "c6d323e68d3df5a8cd3a102baa91b18ab30b3a054d44a873923cef313dcc5789"
-    },
-    {
-      "id": "search-005-search-then-edit",
-      "title": "搜到位置后做最小改动（搜索与编辑的组合闭环）",
-      "category": "search",
-      "status": "blocked",
-      "harness": null,
-      "model": null,
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
       "source": {
         "kind": "roadmap-criterion",
         "ref": "docs/prism/ROADMAP.md:178",
-        "note": "PR-005 判据 ④「端到端：自然语言完成『改一处 → 跑 lint → 读输出 → 再改』全程不需人工粘贴」的前两段"
+        "note": "PR-005 判据 ①：结果上限；truncated=true 必须如实返回"
       },
-      "blockedReason": "同时缺两件能力：workspace_grep（定位）与 workspace_edit（最小改动）。即便用 workspace_read + workspace_write 硬凑，也只能整文件重写，无法断言「只改了目标那一处」—— 用整文件覆盖冒充「最小改动」等于伪造通过，故标 blocked。补齐能力：PR-005。",
+      "blockedReason": null,
       "intentionalFailure": false,
-      "passed": null,
+      "passed": true,
       "failures": [],
-      "checks": [],
-      "toolSequence": [],
-      "metrics": null,
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep"
+          ],
+          "actual": [
+            "workspace_grep"
+          ]
+        },
+        {
+          "key": "toolResults",
+          "ok": true,
+          "expected": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            }
+          ],
+          "actual": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            }
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "key": "toolContentContains",
+          "ok": true,
+          "expected": [
+            "\"matchCount\": 2",
+            "\"truncated\": true"
+          ],
+          "actual": {
+            "missing": [],
+            "count": 1
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep"
+      ],
+      "metrics": {
+        "steps": 2,
+        "stepsPerRun": [
+          2
+        ],
+        "runs": 1,
+        "toolCalls": 1,
+        "toolSucceeded": 1,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 0,
+        "approvalsApproved": 0,
+        "approvalsRejected": 0,
+        "approvalRejectRate": null,
+        "modelUsage": null,
+        "estimatedContextTokens": 457,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 5,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 2,
+        "modelMs": [
+          2,
+          2
+        ],
+        "toolMs": [
+          3
+        ],
+        "approvalWaitMs": [],
+        "runTotalMs": 9,
+        "egressAttempts": 0
+      },
       "notes": [],
-      "fingerprint": "86b9d78616b1cda7bc9a45636bee989099dc7b7e1e06c71e36f48236bf3a3b48"
+      "fingerprint": "14933a920c279ef153a2e71b7b57596f41153b3144e7763088b1d3b7edea12bf"
+    },
+    {
+      "id": "search-005-search-then-edit",
+      "title": "先搜索定位，再做最小编辑",
+      "category": "search",
+      "status": "runnable",
+      "harness": "inproc",
+      "model": "scripted",
+      "source": {
+        "kind": "roadmap-criterion",
+        "ref": "docs/prism/ROADMAP.md:178,193",
+        "note": "PR-005 判据 ① + ② 的组合：grep 定位 → edit 最小改动"
+      },
+      "blockedReason": null,
+      "intentionalFailure": false,
+      "passed": true,
+      "failures": [],
+      "checks": [
+        {
+          "key": "runOutcome",
+          "ok": true,
+          "expected": "completed",
+          "actual": "completed"
+        },
+        {
+          "key": "sessionStatus",
+          "ok": true,
+          "expected": "idle",
+          "actual": "idle"
+        },
+        {
+          "key": "toolCallNames",
+          "ok": true,
+          "expected": [
+            "workspace_grep",
+            "workspace_edit"
+          ],
+          "actual": [
+            "workspace_grep",
+            "workspace_edit"
+          ]
+        },
+        {
+          "key": "toolResults",
+          "ok": true,
+          "expected": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            },
+            {
+              "name": "workspace_edit",
+              "isError": false
+            }
+          ],
+          "actual": [
+            {
+              "name": "workspace_grep",
+              "isError": false
+            },
+            {
+              "name": "workspace_edit",
+              "isError": false
+            }
+          ]
+        },
+        {
+          "key": "approvalCount",
+          "ok": true,
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "key": "approvals",
+          "ok": true,
+          "expected": [
+            {
+              "toolName": "workspace_edit",
+              "status": "approved"
+            }
+          ],
+          "actual": [
+            {
+              "toolName": "workspace_edit",
+              "status": "approved"
+            }
+          ]
+        },
+        {
+          "key": "files",
+          "ok": true,
+          "expected": [
+            {
+              "path": "doc.md",
+              "exists": true,
+              "contentEquals": "alpha DONE beta\n"
+            }
+          ],
+          "actual": {
+            "problems": [],
+            "files": {
+              "doc.md": {
+                "exists": true,
+                "bytes": 16
+              }
+            }
+          }
+        },
+        {
+          "key": "eventTypesInclude",
+          "ok": true,
+          "expected": [
+            "approval.requested",
+            "approval.resolved",
+            "tool.completed",
+            "run.completed"
+          ],
+          "actual": {
+            "missing": [],
+            "seen": [
+              "session.updated",
+              "message.created",
+              "session.updated",
+              "run.started",
+              "message.completed",
+              "tool.started",
+              "message.created",
+              "tool.completed",
+              "message.completed",
+              "approval.requested",
+              "session.updated",
+              "approval.resolved",
+              "session.updated",
+              "tool.started",
+              "message.created",
+              "tool.completed",
+              "message.completed",
+              "session.updated",
+              "run.completed"
+            ]
+          }
+        },
+        {
+          "key": "eventTypesExclude",
+          "ok": true,
+          "expected": [
+            "run.failed"
+          ],
+          "actual": {
+            "present": []
+          }
+        },
+        {
+          "key": "noEgress",
+          "ok": true,
+          "expected": true,
+          "actual": []
+        }
+      ],
+      "toolSequence": [
+        "workspace_grep",
+        "workspace_edit"
+      ],
+      "metrics": {
+        "steps": 3,
+        "stepsPerRun": [
+          3
+        ],
+        "runs": 1,
+        "toolCalls": 2,
+        "toolSucceeded": 2,
+        "toolFailed": 0,
+        "toolSuccessRate": 1,
+        "failureCodes": {},
+        "approvals": 1,
+        "approvalsApproved": 1,
+        "approvalsRejected": 0,
+        "approvalRejectRate": 0,
+        "modelUsage": null,
+        "estimatedContextTokens": 480,
+        "contextTokenBudget": 12000,
+        "messagesInContext": 7,
+        "firstDeltaMs": null,
+        "firstAssistantMs": 1,
+        "modelMs": [
+          1,
+          1,
+          1
+        ],
+        "toolMs": [
+          4,
+          5
+        ],
+        "approvalWaitMs": [
+          2
+        ],
+        "runTotalMs": 19,
+        "egressAttempts": 0
+      },
+      "notes": [],
+      "fingerprint": "684f37583a987c9d8a445e82c33fbc1f2fc971cf38769f7af254697d3728cb4c"
     },
     {
       "id": "write-001-new-file-approved",
@@ -6885,7 +8291,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 297,
+        "estimatedContextTokens": 383,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -6895,12 +8301,12 @@
           1
         ],
         "toolMs": [
-          3
+          7
         ],
         "approvalWaitMs": [
           8
         ],
-        "runTotalMs": 18,
+        "runTotalMs": 24,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7087,20 +8493,20 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 1,
         "modelUsage": null,
-        "estimatedContextTokens": 297,
+        "estimatedContextTokens": 383,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 1,
         "modelMs": [
           1,
-          2
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          15
+          19
         ],
-        "runTotalMs": 22,
+        "runTotalMs": 28,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7197,12 +8603,20 @@
             "workspace_list",
             "workspace_read",
             "workspace_write",
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_move",
+            "workspace_delete",
             "plan_set"
           ],
           "actual": [
             "workspace_list",
             "workspace_read",
             "workspace_write",
+            "workspace_grep",
+            "workspace_edit",
+            "workspace_move",
+            "workspace_delete",
             "plan_set"
           ]
         },
@@ -7234,14 +8648,14 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 303,
+        "estimatedContextTokens": 389,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          2
+          2,
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
@@ -7337,22 +8751,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 283,
+        "estimatedContextTokens": 369,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 2,
         "modelMs": [
           2,
-          1
+          2
         ],
         "toolMs": [
-          4
+          7
         ],
         "approvalWaitMs": [
-          12
+          3
         ],
-        "runTotalMs": 23,
+        "runTotalMs": 22,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7443,22 +8857,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 291,
+        "estimatedContextTokens": 377,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          1
+          2,
+          2
         ],
         "toolMs": [
-          5
+          9
         ],
         "approvalWaitMs": [
-          12
+          2
         ],
-        "runTotalMs": 23,
+        "runTotalMs": 21,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7545,7 +8959,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 289,
+        "estimatedContextTokens": 375,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -7555,12 +8969,12 @@
           2
         ],
         "toolMs": [
-          3
+          5
         ],
         "approvalWaitMs": [
-          12
+          9
         ],
-        "runTotalMs": 23,
+        "runTotalMs": 22,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7701,24 +9115,24 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 345,
+        "estimatedContextTokens": 431,
         "contextTokenBudget": 12000,
         "messagesInContext": 7,
         "firstDeltaMs": null,
         "firstAssistantMs": 2,
         "modelMs": [
           2,
-          1,
-          1
-        ],
-        "toolMs": [
-          4,
+          2,
           2
         ],
-        "approvalWaitMs": [
-          12
+        "toolMs": [
+          8,
+          5
         ],
-        "runTotalMs": 27,
+        "approvalWaitMs": [
+          16
+        ],
+        "runTotalMs": 42,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7822,22 +9236,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 288,
+        "estimatedContextTokens": 374,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 3,
         "modelMs": [
-          2,
-          1
+          3,
+          2
         ],
         "toolMs": [
-          3
+          8
         ],
         "approvalWaitMs": [
-          10
+          3
         ],
-        "runTotalMs": 20,
+        "runTotalMs": 21,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7928,22 +9342,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 235,
+        "estimatedContextTokens": 321,
         "contextTokenBudget": 12000,
         "messagesInContext": 2,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 3,
         "modelMs": [
-          2,
-          2
+          3,
+          3
         ],
         "toolMs": [
-          4
+          9
         ],
         "approvalWaitMs": [
           3
         ],
-        "runTotalMs": 19,
+        "runTotalMs": 27,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8037,18 +9451,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 242,
+        "estimatedContextTokens": 328,
         "contextTokenBudget": 12000,
         "messagesInContext": 2,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 3,
         "modelMs": [
-          2,
-          2
+          3,
+          4
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 15,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8125,18 +9539,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 235,
+        "estimatedContextTokens": 321,
         "contextTokenBudget": 12000,
         "messagesInContext": 2,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 5,
         "modelMs": [
-          2,
+          5,
           3
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 9,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8235,7 +9649,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 322,
+        "estimatedContextTokens": 408,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -8245,12 +9659,12 @@
           1
         ],
         "toolMs": [
-          4
+          6
         ],
         "approvalWaitMs": [
-          15
+          11
         ],
-        "runTotalMs": 24,
+        "runTotalMs": 25,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8418,23 +9832,23 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 0.5,
         "modelUsage": null,
-        "estimatedContextTokens": 318,
+        "estimatedContextTokens": 404,
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          1
+          2,
+          2
         ],
         "toolMs": [
-          4
+          7
         ],
         "approvalWaitMs": [
-          17,
-          1
+          3,
+          2
         ],
-        "runTotalMs": 32,
+        "runTotalMs": 29,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8620,22 +10034,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 322,
+        "estimatedContextTokens": 408,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          1
+          2,
+          2
         ],
         "toolMs": [
-          4
+          8
         ],
         "approvalWaitMs": [
-          3
+          4
         ],
-        "runTotalMs": 13,
+        "runTotalMs": 20,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8759,20 +10173,20 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 1,
         "modelUsage": null,
-        "estimatedContextTokens": 324,
+        "estimatedContextTokens": 410,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          1,
-          1
+          2,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          3
+          4
         ],
-        "runTotalMs": 10,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8876,7 +10290,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 337,
+        "estimatedContextTokens": 423,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -9060,22 +10474,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 305,
+        "estimatedContextTokens": 391,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2,
+          1,
           2
         ],
         "toolMs": [
           3
         ],
         "approvalWaitMs": [
-          3
+          15
         ],
-        "runTotalMs": 15,
+        "runTotalMs": 25,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9201,22 +10615,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 303,
+        "estimatedContextTokens": 389,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2,
+          1,
           2
         ],
         "toolMs": [
           3
         ],
         "approvalWaitMs": [
-          16
+          9
         ],
-        "runTotalMs": 28,
+        "runTotalMs": 19,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9332,7 +10746,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 301,
+        "estimatedContextTokens": 387,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -9342,12 +10756,12 @@
           1
         ],
         "toolMs": [
-          4
+          3
         ],
         "approvalWaitMs": [
-          9
+          7
         ],
-        "runTotalMs": 22,
+        "runTotalMs": 16,
         "egressAttempts": 0
       },
       "notes": [],

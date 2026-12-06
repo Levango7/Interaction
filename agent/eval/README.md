@@ -143,9 +143,9 @@ node agent/eval/run.mjs --list         # 只列题库 + 校验 schema，不跑
 
 ### 「改一行平均几步 / 几秒 / 几分钱」
 
-PR-015 ③ 的判据。当前**三问都不可答**：
+PR-015 ③ 的判据。当前**一步可答、两问仍不可答**：
 
-- 几步：内核没有 `workspace_edit`，改一行只能整文件重写；对应题目全部 blocked。
+- 几步：**已可答**。`workspace_edit`（PR-005）落地后，`refactor-005-minimal-single-line-edit` 直接测「改一行」的步数。
 - 几秒：需要真实模型延迟；FakeModel / 脚本模型的模型段耗时接近 0。
 - 几分钱：需要模型侧 token usage × 单价；token usage 不可采。
 
@@ -161,8 +161,8 @@ PR-015 ③ 的判据。当前**三问都不可答**：
 |---|---|---|
 | `read.json` | 读文件 | ✅ |
 | `write.json` | 改文件 | ✅ |
-| `search.json` | 搜索 | ✅（**全部 blocked**） |
-| `refactor.json` | 跨文件重构 | ✅（**全部 blocked**） |
+| `search.json` | 搜索 | ✅ |
+| `refactor.json` | 跨文件重构 | ✅ |
 | `recovery.json` | 失败恢复 | ✅ |
 | `contract.json` | 契约与生命周期 | ❌（本评测集附加的第六类） |
 
@@ -275,9 +275,9 @@ agent/eval/
    不是**模型聪不聪明**；步数、失败分布、延迟都不能外推到真实模型。
 2. **token usage 与首 token 延迟不可采**：FakeModel 不返回 usage、不发 delta。
    脚本模型注入的 usage / delta 只验证事件管线，数字无业务含义。
-3. **「搜索」与「跨文件重构」两类题全部 blocked**：内核没有 `workspace_grep` 与 `workspace_edit`（PR-005）。
-   `workspace_write` 是整文件覆盖，无法验证「最小改动」，也没有内容检索能力定位全部调用点。
-   题库照实收录这些题并标 blocked，**没有**用整文件重写冒充通过。
+3. ~~**「搜索」与「跨文件重构」两类题全部 blocked**~~ **已解除**：`workspace_grep` /
+   `workspace_edit` / `workspace_move` / `workspace_delete` 由 PR-005 落地后，10 道 blocked 题
+   全部改写为 runnable（81/81 通过、blocked 0）。
 4. ~~**符号链接相关路径未覆盖**~~ **已覆盖**（`write-017` / `018` / `019`）：
    Windows 上 `fs.symlinkSync(real, link, "junction")` 对目录**无需特权**（已实测），
    据此建 junction 指向工作区外目录，覆盖 `resolveWritable` 的三条分支：

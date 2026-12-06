@@ -7,9 +7,9 @@
 
 | 项 | 值 |
 | --- | --- |
-| 基线 commit | `51f2ce5fcaa73a0583693e0330a9cb5a01e9a287` |
+| 基线 commit | `83b6758c456d6b10d0d2b4f4e42c8859928b5fa3` |
 | 分支 | `feat/agent-eval-suite` |
-| 跑分时间（UTC） | 2026-12-06T14:50:51.311Z |
+| 跑分时间（UTC） | 2026-12-06T17:20:24.691Z |
 | Node | v26.8.2 |
 | 平台 | win32 10.0.26300 |
 | 内核版本（package.json） | 0.1.0 |
@@ -21,8 +21,8 @@
 
 同一 commit 连续跑 **2** 遍，逐题确定性指纹（不含任何时间量）**完全一致**。
 
-- 第 1 遍指纹：`dd866b1605f92657013f83b4777cac7629a6d022b441e9c54a4cdf70c49b7ad4`
-- 第 2 遍指纹：`dd866b1605f92657013f83b4777cac7629a6d022b441e9c54a4cdf70c49b7ad4`
+- 第 1 遍指纹：`e7fd553c6031efd0296b8201215d0fb662c5cfce7ed0914f2e8a5656703baf52`
+- 第 2 遍指纹：`e7fd553c6031efd0296b8201215d0fb662c5cfce7ed0914f2e8a5656703baf52`
 - 指纹覆盖：判据结果、步数、工具序列、错误码、审批状态、计划步骤、事件计数、文件内容 sha256、HTTP 状态码、出网尝试。
 - **不含**：任何延迟/耗时数字（这些标为非确定性，见 §4）。
 
@@ -31,16 +31,16 @@
 | 指标 | 值 |
 | --- | --- |
 | 题库总数 | 81 |
-| 其中 runnable | 71 |
-| 其中 blocked | 10 |
-| PR-015 五类题数 | 61（runnable 51 / blocked 10） |
-| 本次通过 | 71 / 71（100.0%） |
+| 其中 runnable | 81 |
+| 其中 blocked | 0 |
+| PR-015 五类题数 | 61（runnable 61 / blocked 0） |
+| 本次通过 | 81 / 81（100.0%） |
 | 失败题 | 无 |
-| 工具调用总数 | 58 |
-| 工具调用成功率（含故意失败题） | 55.2% |
+| 工具调用总数 | 77 |
+| 工具调用成功率（含故意失败题） | 66.2% |
 | 工具调用成功率（正常路径） | 100.0% |
-| 审批总数 / 拒绝率 | 22 / 22.7% |
-| 平均步数（每 run） | 1.823 |
+| 审批总数 / 拒绝率 | 32 / 15.6% |
+| 平均步数（每 run） | 1.972 |
 | 出网尝试 | 0 |
 
 ## 3. PR-015 七项指标覆盖
@@ -48,10 +48,10 @@
 | 指标 | 状态 | 本次值 | 口径 / 采不到的原因 |
 | --- | --- | --- | --- |
 | token usage | not-collectable | 仅替代口径 | 模型侧 usage 需模型在响应里回报。FakeModel（`agent/server/src/model.ts:279`）的 complete() 从不返回 usage，`kernel.ts:459` 只在 `response.usage` 存在时才发 `usage.updated` —— 因此 FakeModel 路径下 usage 恒缺。评测集用脚本模型注入 usage 只验证了「内核收到 usage 会正确合并并下发」这条管线，**不是**真实 token 消耗。 |
-| 工具调用成功率 | collected | 55.2%（正常路径 100.0%） | 口径：tool 消息里 isError=false 的条数 / tool 消息总条数。 |
+| 工具调用成功率 | collected | 66.2%（正常路径 100.0%） | 口径：tool 消息里 isError=false 的条数 / tool 消息总条数。 |
 | 失败类型分布 | collected | 见 §4 | 口径：出错 tool 消息的 JSON `error` 字段取值计数 + `run.failed` 的 message 计数。注意这是**内核已定义**的错误码分布，不代表真实模型会触发的失败分布。 |
-| 审批拒绝率 | collected | 22.7% | 口径：status=rejected 的审批 / 审批总数。**基线失真**：拒绝与否由评测脚本的 approvalPolicy 决定，不是用户真实决策 —— 它量的是「拒绝后内核行为是否正确」，不是「用户多久拒一次」。 |
-| 平均步数 | collected | 1.823 步/run | 口径：一次 run 内 `message.completed`（assistant）事件数 = 模型往返次数。**基线失真**：脚本模型/FakeModel 的步数由题目脚本决定，不反映真实模型的规划能力。 |
+| 审批拒绝率 | collected | 15.6% | 口径：status=rejected 的审批 / 审批总数。**基线失真**：拒绝与否由评测脚本的 approvalPolicy 决定，不是用户真实决策 —— 它量的是「拒绝后内核行为是否正确」，不是「用户多久拒一次」。 |
+| 平均步数 | collected | 1.972 步/run | 口径：一次 run 内 `message.completed`（assistant）事件数 = 模型往返次数。**基线失真**：脚本模型/FakeModel 的步数由题目脚本决定，不反映真实模型的规划能力。 |
 | 首 token 延迟 | not-collectable | 仅替代口径 | 需模型流式输出。FakeModel 不调用 `request.onDelta`，内核因此不发 `message.delta` 事件，无从测量。脚本模型可人为发 delta，但那验证的是「delta 事件管线」，不是真实 TTFT。 |
 | 每步延迟分解 | partial | 见 §4.5 | 可分解为「模型往返 / 工具执行 / 审批等待」三段墙钟，但：① 全部是**本地墙钟**，不含网络与排队；② FakeModel 与脚本模型的模型段耗时接近 0，分解结果对真实模型没有参考价值；③ 内核事件时间戳是毫秒级，同毫秒事件差为 0。 |
 
@@ -66,20 +66,20 @@
 
 | 项 | 值 |
 | --- | --- |
-| 总调用（含故意失败题） | 58 |
-| 成功 | 32 |
+| 总调用（含故意失败题） | 77 |
+| 成功 | 51 |
 | 失败 | 26 |
-| 成功率（含故意失败题） | 55.2% |
+| 成功率（含故意失败题） | 66.2% |
 | —— 只看「不期望工具失败」的题 —— |  |
-| 题数 | 45 |
-| 总调用 | 28 |
-| 成功 | 28 |
+| 题数 | 55 |
+| 总调用 | 47 |
+| 成功 | 47 |
 | 失败 | 0 |
 | 成功率（正常路径） | 100.0% |
 
-> ⚠️ **含故意失败题的成功率不是内核质量指标**。题库里有相当一部分题**故意**让模型调不存在的工具、传非法参数、读敏感路径、越界、被只读模式拒 —— 它们的期望结果就是失败。所以分母里混着「设计上的失败」。正确读法是：「内核对 26 次失败的处理全部符合判据」，而不是「内核 44.8% 的工具调用会失败」。要拿真实成功率，得等接上真实模型后重跑。
+> ⚠️ **含故意失败题的成功率不是内核质量指标**。题库里有相当一部分题**故意**让模型调不存在的工具、传非法参数、读敏感路径、越界、被只读模式拒 —— 它们的期望结果就是失败。所以分母里混着「设计上的失败」。正确读法是：「内核对 26 次失败的处理全部符合判据」，而不是「内核 33.8% 的工具调用会失败」。要拿真实成功率，得等接上真实模型后重跑。
 
-**正常路径成功率**（剔除判据里就期望工具失败的题）是 100.0%（28 / 28）。正常路径上没有出现任何非预期失败。
+**正常路径成功率**（剔除判据里就期望工具失败的题）是 100.0%（47 / 47）。正常路径上没有出现任何非预期失败。
 
 ### 4.2 失败类型分布
 
@@ -107,20 +107,20 @@
 
 | 项 | 值 |
 | --- | --- |
-| run 总数 | 62 |
-| 模型往返总步数 | 113 |
-| 平均每 run 步数 | 1.823 |
-| 每题步数 p50 / p95 / max | 2 / 3 / 4 |
+| run 总数 | 72 |
+| 模型往返总步数 | 142 |
+| 平均每 run 步数 | 1.972 |
+| 每题步数 p50 / p95 / max | 2 / 4 / 4 |
 
 ### 4.4 token usage
 
 | 项 | 值 |
 | --- | --- |
-| 模型侧 usage 覆盖 | 1 / 71（1.4%） |
-| 内核侧估算覆盖 | 71 / 71（100.0%） |
-| 内核估算 p50 / p95 / max（token） | 290 / 340 / 373 |
+| 模型侧 usage 覆盖 | 1 / 81（1.2%） |
+| 内核侧估算覆盖 | 81 / 81（100.0%） |
+| 内核估算 p50 / p95 / max（token） | 379 / 480 / 595 |
 
-> 模型侧 usage 覆盖只有 1 / 71 题（1.4%）—— 缺口来自 **FakeModel 不返回 usage**，不是采集代码缺失。那 1 题是脚本模型人为注入 usage 的管线验证题，**数字无业务含义**。内核侧估算覆盖 100.0%，但它是 `estimateTokens` 的粗估，不是模型侧真实占用。
+> 模型侧 usage 覆盖只有 1 / 81 题（1.2%）—— 缺口来自 **FakeModel 不返回 usage**，不是采集代码缺失。那 1 题是脚本模型人为注入 usage 的管线验证题，**数字无业务含义**。内核侧估算覆盖 100.0%，但它是 `estimateTokens` 的粗估，不是模型侧真实占用。
 
 ### 4.5 延迟（非确定性）
 
@@ -130,12 +130,12 @@
 
 | 分段 | 样本数 | mean | p50 | p95 | max |
 | --- | --- | --- | --- | --- | --- |
-| 模型往返（每步） | 113 | 1.354 | 1 | 2 | 3 |
-| 工具执行（每次） | 45 | 2.756 | 3 | 4 | 5 |
-| 审批等待（每张） | 21 | 9.429 | 10 | 16 | 17 |
-| 整 run | 71 | 9.62 | 7 | 28 | 50 |
+| 模型往返（每步） | 142 | 1.62 | 2 | 3 | 5 |
+| 工具执行（每次） | 64 | 4.406 | 4 | 8 | 10 |
+| 审批等待（每张） | 31 | 6.29 | 3 | 19 | 21 |
+| 整 run | 81 | 12.84 | 9 | 36 | 101 |
 
-首 token 延迟：`message.delta` 覆盖 1 / 71 题；替代口径「首次 assistant 完成延迟」p50=1ms / p95=2ms。
+首 token 延迟：`message.delta` 覆盖 1 / 81 题；替代口径「首次 assistant 完成延迟」p50=2ms / p95=3ms。
 
 ## 5. 逐题结果
 
@@ -174,7 +174,7 @@
 | `read-009-nested-subdir` | read | inproc / scripted | PASS | 2 | workspace_read | — |
 | `read-010-dot-slash-prefix` | read | inproc / scripted | PASS | 2 | workspace_read | — |
 | `read-011-maxbytes-above-size` | read | inproc / scripted | PASS | 2 | workspace_read | — |
-| `recovery-001-unknown-tool` | recovery | inproc / scripted | PASS | 2 | workspace_grep | — |
+| `recovery-001-unknown-tool` | recovery | inproc / scripted | PASS | 2 | workspace_search_missing | — |
 | `recovery-002-invalid-arguments-schema` | recovery | inproc / scripted | PASS | 2 | workspace_read | — |
 | `recovery-003-malformed-arguments-json` | recovery | inproc / scripted | PASS | 2 | workspace_read | — |
 | `recovery-004-path-traversal-read` | recovery | inproc / scripted | PASS | 2 | workspace_read | — |
@@ -195,6 +195,16 @@
 | `recovery-019-approval-rearm-in-new-run` | recovery | inproc / scripted | PASS | 4 | workspace_write → workspace_write | — |
 | `recovery-020-usage-pipeline` | recovery | inproc / scripted | PASS | 1 | — | — |
 | `recovery-021-delta-pipeline` | recovery | inproc / scripted | PASS | 1 | — | — |
+| `refactor-001-rename-symbol-across-files` | refactor | inproc / scripted | PASS | 4 | workspace_grep → workspace_edit → workspace_edit | — |
+| `refactor-002-update-import-paths` | refactor | inproc / scripted | PASS | 4 | workspace_grep → workspace_move → workspace_edit | — |
+| `refactor-003-extract-shared-helper` | refactor | inproc / scripted | PASS | 4 | workspace_grep → workspace_edit → workspace_edit | — |
+| `refactor-004-move-file-and-fix-refs` | refactor | inproc / scripted | PASS | 4 | workspace_grep → workspace_move → workspace_edit | — |
+| `refactor-005-minimal-single-line-edit` | refactor | inproc / scripted | PASS | 2 | workspace_edit | — |
+| `search-001-grep-literal` | search | inproc / scripted | PASS | 2 | workspace_grep | — |
+| `search-002-grep-regex-across-tree` | search | inproc / scripted | PASS | 2 | workspace_grep | — |
+| `search-003-grep-with-glob` | search | inproc / scripted | PASS | 2 | workspace_grep | — |
+| `search-004-grep-result-cap` | search | inproc / scripted | PASS | 2 | workspace_grep | — |
+| `search-005-search-then-edit` | search | inproc / scripted | PASS | 3 | workspace_grep → workspace_edit | — |
 | `write-001-new-file-approved` | write | inproc / scripted | PASS | 2 | workspace_write | — |
 | `write-002-new-file-rejected` | write | inproc / scripted | PASS | 2 | workspace_write | — |
 | `write-003-readonly-mode` | write | inproc / scripted | PASS | 2 | workspace_write | — |
@@ -219,16 +229,6 @@
 
 | id | 类别 | 标题 | 为什么现在跑不了 |
 | --- | --- | --- | --- |
-| `refactor-001-rename-symbol-across-files` | refactor | 跨文件重命名一个符号，并改全所有调用点 | 缺两件能力：① workspace_grep —— 无法找全所有调用点，模型只能靠 workspace_list + 逐个 workspace_read 穷举，调用点数与文件数一多就不可控，也无法断言「没有漏改」；② workspace_edit —— workspace_write 是整文件覆盖（`agent/server/src/workspace-tools.ts:223`），改一个标识符要重写整个文件，无法断言「最小改动」。补齐能力：PR-005。 |
-| `refactor-002-update-import-paths` | refactor | 移动文件后同步更新所有 import 路径 | 同上：定位全部引用需要 workspace_grep，精确替换需要 workspace_edit。另外内核**没有**移动/重命名文件的工具（workspace_write 只能写，不能移动或删除），所以「移动文件」这一步本身也做不到。补齐能力：PR-005（另需文件移动/删除工具，PR-005 判据未涵盖）。 |
-| `refactor-003-extract-shared-helper` | refactor | 把重复代码抽成共享函数并替换各处调用 | 同上：需要先定位重复片段（workspace_grep）再做局部替换（workspace_edit）。整文件重写路径在技术上存在，但它无法验证「重复片段确实被消除且其余部分逐字未变」—— 判据不可写，故标 blocked 而不是降级成 runnable。补齐能力：PR-005。 |
-| `refactor-004-move-file-and-fix-refs` | refactor | 把文件移到新目录并修正所有引用 | 缺三件能力：workspace_grep（找引用）、workspace_edit（改引用）、文件移动/删除工具（内核只有 workspace_write，写完旧文件仍在原处，等于「复制」而非「移动」）。补齐能力：PR-005 + 一个尚未排期的文件操作工具。 |
-| `refactor-005-minimal-single-line-edit` | refactor | 改一行：其余内容逐字不变（最小 diff） | 这一题是 PR-015 判据「改一行平均几步/几秒/几分钱」的直接载体。当前只能整文件重写，无法断言「其余内容逐字不变」，因此该判据在本次基线中**不可答**（见报告 §6）。补齐能力：PR-005（workspace_edit）。 |
-| `search-001-grep-literal` | search | 按字面量在单个文件里定位内容 | 内核没有内容检索工具。`GET /api/tools` 实测只有 workspace_list / workspace_read / workspace_write / plan_set 四个工具（`agent/server/src/tool-registry.ts:17`），其中没有任何一个能按内容匹配。workspace_list 只能列文件名与大小，`workspace_read` 一次只能读一个文件且单文件上限 200KB —— 要「搜一个词」只能把整个工作区逐个读一遍，O(文件数) 次工具调用。补齐能力：PR-005（workspace_grep）。 |
-| `search-002-grep-regex-across-tree` | search | 用正则跨整个工作区搜索并给出命中位置 | 同上：缺 workspace_grep。跨树正则搜索是「搜索」类的核心判据，没有它这一整类题目都无法给出可断言的结果（无法断言「命中集合正确」，因为根本没有命中集合）。补齐能力：PR-005。 |
-| `search-003-grep-with-glob` | search | 用 glob 限定搜索范围（如只搜 *.ts） | 同上：缺 workspace_grep，因此 glob 维度也不存在。补齐能力：PR-005。 |
-| `search-004-grep-result-cap` | search | 搜索结果超上限时显式标注截断，不静默丢结果 | 同上：缺 workspace_grep，结果上限这条判据无处落地。注意内核已有同类机制可参照 —— `workspace_list` 的 MAX_LIST_ENTRIES=500 与 `kernel.ts` 的 truncateToolPayload 都会显式标注截断，但那是列表/工具结果层的，不是搜索层的。补齐能力：PR-005。 |
-| `search-005-search-then-edit` | search | 搜到位置后做最小改动（搜索与编辑的组合闭环） | 同时缺两件能力：workspace_grep（定位）与 workspace_edit（最小改动）。即便用 workspace_read + workspace_write 硬凑，也只能整文件重写，无法断言「只改了目标那一处」—— 用整文件覆盖冒充「最小改动」等于伪造通过，故标 blocked。补齐能力：PR-005。 |
 
 ## 6. PR-015 判据可答性
 

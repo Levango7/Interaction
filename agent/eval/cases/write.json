@@ -16,30 +16,81 @@
     "script": [
       {
         "toolCalls": [
-          { "name": "workspace_write", "args": { "path": "out/hello.md", "content": "hello\nworld\n" } }
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "out/hello.md",
+              "content": "hello\nworld\n"
+            }
+          }
         ]
       },
-      { "content": "已写入 out/hello.md。" }
+      {
+        "content": "已写入 out/hello.md。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["out/hello.md"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "out/hello.md"
+    ],
     "expect": {
       "runOutcome": "completed",
       "sessionStatus": "idle",
-      "stepsPerRun": [2],
-      "messageRoles": ["user", "assistant", "tool", "assistant"],
-      "toolCallNames": ["workspace_write"],
-      "toolResults": [{ "name": "workspace_write", "isError": false }],
+      "stepsPerRun": [
+        2
+      ],
+      "messageRoles": [
+        "user",
+        "assistant",
+        "tool",
+        "assistant"
+      ],
+      "toolCallNames": [
+        "workspace_write"
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
       "approvalCount": 1,
-      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
-      "eventTypesInclude": ["approval.requested", "approval.resolved", "tool.started", "tool.completed", "run.completed"],
-      "eventTypesExclude": ["run.failed"],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "approval.resolved",
+        "tool.started",
+        "tool.completed",
+        "run.completed"
+      ],
+      "eventTypesExclude": [
+        "run.failed"
+      ],
       "files": [
-        { "path": "out/hello.md", "exists": true, "contentEquals": "hello\nworld\n", "bytes": 12 }
+        {
+          "path": "out/hello.md",
+          "exists": true,
+          "contentEquals": "hello\nworld\n",
+          "bytes": 12
+        }
       ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate", "approvalRejectRate", "stepLatency"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "approvalRejectRate",
+      "stepLatency"
+    ]
   },
   {
     "id": "write-002-new-file-rejected",
@@ -58,28 +109,75 @@
     "script": [
       {
         "toolCalls": [
-          { "name": "workspace_write", "args": { "path": "out/hello.md", "content": "hello\nworld\n" } }
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "out/hello.md",
+              "content": "hello\nworld\n"
+            }
+          }
         ]
       },
-      { "content": "好的，不写。" }
+      {
+        "content": "好的，不写。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "reject", "reason": "评测：不允许写" }],
-    "inspect": ["out/hello.md"],
+    "approvalPolicy": [
+      {
+        "decision": "reject",
+        "reason": "评测：不允许写"
+      }
+    ],
+    "inspect": [
+      "out/hello.md"
+    ],
     "expect": {
       "runOutcome": "completed",
       "sessionStatus": "idle",
-      "stepsPerRun": [2],
-      "toolResults": [{ "name": "workspace_write", "isError": true }],
-      "toolErrorCodes": ["approval_rejected"],
-      "toolErrorContains": ["评测：不允许写"],
-      "approvals": [{ "toolName": "workspace_write", "status": "rejected" }],
-      "approvalReasons": ["评测：不允许写"],
-      "eventTypesInclude": ["approval.requested", "approval.resolved", "run.completed"],
-      "eventTypesExclude": ["tool.started", "tool.completed", "run.failed"],
-      "filesAbsent": ["out/hello.md"],
+      "stepsPerRun": [
+        2
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "approval_rejected"
+      ],
+      "toolErrorContains": [
+        "评测：不允许写"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        }
+      ],
+      "approvalReasons": [
+        "评测：不允许写"
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "approval.resolved",
+        "run.completed"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "tool.completed",
+        "run.failed"
+      ],
+      "filesAbsent": [
+        "out/hello.md"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "approvalRejectRate", "failureTypes"]
+    "metrics": [
+      "steps",
+      "approvalRejectRate",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-003-readonly-mode",
@@ -95,29 +193,69 @@
     },
     "setup": {},
     "prompt": "请写 out/hello.md。",
-    "runOptions": { "permissionMode": "read-only" },
+    "runOptions": {
+      "permissionMode": "read-only"
+    },
     "script": [
       {
         "toolCalls": [
-          { "name": "workspace_write", "args": { "path": "out/hello.md", "content": "x" } }
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "out/hello.md",
+              "content": "x"
+            }
+          }
         ]
       },
-      { "content": "只读模式下不能写。" }
+      {
+        "content": "只读模式下不能写。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["out/hello.md"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "out/hello.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [2],
+      "stepsPerRun": [
+        2
+      ],
       "approvalCount": 0,
-      "toolErrorCodes": ["read_only_mode"],
-      "toolErrorContains": ["当前会话处于只读模式"],
-      "eventTypesExclude": ["approval.requested", "tool.started", "run.failed"],
-      "filesAbsent": ["out/hello.md"],
-      "modelSawToolNames": ["workspace_list", "workspace_read", "workspace_write", "plan_set"],
+      "toolErrorCodes": [
+        "read_only_mode"
+      ],
+      "toolErrorContains": [
+        "当前会话处于只读模式"
+      ],
+      "eventTypesExclude": [
+        "approval.requested",
+        "tool.started",
+        "run.failed"
+      ],
+      "filesAbsent": [
+        "out/hello.md"
+      ],
+      "modelSawToolNames": [
+        "workspace_list",
+        "workspace_read",
+        "workspace_write",
+        "workspace_grep",
+        "workspace_edit",
+        "workspace_move",
+        "workspace_delete",
+        "plan_set"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-004-overwrite-existing",
@@ -131,21 +269,61 @@
       "ref": "agent/server/src/workspace-tools.ts:192-236",
       "note": "workspace_write 是整文件覆盖（fs.writeFile），没有 diff / 局部编辑能力 —— 这正是 PR-005 要补 workspace_edit 的原因"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "OLD-CONTENT-LONGER" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "OLD-CONTENT-LONGER"
+        }
+      ]
+    },
     "prompt": "把 a.md 覆盖成新内容。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "a.md", "content": "NEW" } }] },
-      { "content": "已覆盖。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "a.md",
+              "content": "NEW"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已覆盖。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["a.md"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_write", "isError": false }],
-      "files": [{ "path": "a.md", "exists": true, "contentEquals": "NEW", "bytes": 3 }],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "files": [
+        {
+          "path": "a.md",
+          "exists": true,
+          "contentEquals": "NEW",
+          "bytes": 3
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
   },
   {
     "id": "write-005-creates-nested-dirs",
@@ -162,18 +340,50 @@
     "setup": {},
     "prompt": "写到 deep/a/b/c.txt。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "deep/a/b/c.txt", "content": "NESTED" } }] },
-      { "content": "已创建目录并写入。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "deep/a/b/c.txt",
+              "content": "NESTED"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已创建目录并写入。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["deep/a/b/c.txt"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "deep/a/b/c.txt"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_write", "isError": false }],
-      "files": [{ "path": "deep/a/b/c.txt", "exists": true, "contentEquals": "NESTED" }],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "files": [
+        {
+          "path": "deep/a/b/c.txt",
+          "exists": true,
+          "contentEquals": "NESTED"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
   },
   {
     "id": "write-006-cjk-byte-count",
@@ -190,18 +400,48 @@
     "setup": {},
     "prompt": "写 cn.txt，内容是四个汉字。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "cn.txt", "content": "中文测试" } }] },
-      { "content": "已写入。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "cn.txt",
+              "content": "中文测试"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已写入。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["cn.txt"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "cn.txt"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolContentContains": ["\"bytes\": 12"],
-      "files": [{ "path": "cn.txt", "exists": true, "contentEquals": "中文测试", "bytes": 12 }],
+      "toolContentContains": [
+        "\"bytes\": 12"
+      ],
+      "files": [
+        {
+          "path": "cn.txt",
+          "exists": true,
+          "contentEquals": "中文测试",
+          "bytes": 12
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
   },
   {
     "id": "write-007-write-then-read-back",
@@ -218,24 +458,75 @@
     "setup": {},
     "prompt": "写 roundtrip.md，然后读回来确认。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "roundtrip.md", "content": "往返内容\n" } }] },
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "roundtrip.md" } }] },
-      { "content": "读回的内容与写入一致。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "roundtrip.md",
+              "content": "往返内容\n"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "roundtrip.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "读回的内容与写入一致。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["roundtrip.md"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "roundtrip.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [3],
-      "messageRoles": ["user", "assistant", "tool", "assistant", "tool", "assistant"],
-      "toolCallNames": ["workspace_write", "workspace_read"],
+      "stepsPerRun": [
+        3
+      ],
+      "messageRoles": [
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant"
+      ],
+      "toolCallNames": [
+        "workspace_write",
+        "workspace_read"
+      ],
       "toolSuccessCount": 2,
       "toolFailureCount": 0,
-      "modelSawToolContentContains": ["往返内容"],
-      "files": [{ "path": "roundtrip.md", "exists": true, "contentEquals": "往返内容\n" }],
+      "modelSawToolContentContains": [
+        "往返内容"
+      ],
+      "files": [
+        {
+          "path": "roundtrip.md",
+          "exists": true,
+          "contentEquals": "往返内容\n"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate", "stepLatency"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "stepLatency"
+    ]
   },
   {
     "id": "write-008-empty-content",
@@ -252,19 +543,55 @@
     "setup": {},
     "prompt": "创建一个空文件 empty.md。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "empty.md", "content": "" } }] },
-      { "content": "已创建空文件。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "empty.md",
+              "content": ""
+            }
+          }
+        ]
+      },
+      {
+        "content": "已创建空文件。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["empty.md"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "empty.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_write", "isError": false }],
-      "toolContentContains": ["\"bytes\": 0", "\"written\": true"],
-      "files": [{ "path": "empty.md", "exists": true, "bytes": 0, "contentEquals": "" }],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "toolContentContains": [
+        "\"bytes\": 0",
+        "\"written\": true"
+      ],
+      "files": [
+        {
+          "path": "empty.md",
+          "exists": true,
+          "bytes": 0,
+          "contentEquals": ""
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
   },
   {
     "id": "write-009-large-content-under-kernel-cap",
@@ -283,20 +610,53 @@
     "script": [
       {
         "toolCalls": [
-          { "name": "workspace_write", "args": { "path": "large.txt", "content": {"$fill": {"char": "a", "bytes": 99000}} } }
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "large.txt",
+              "content": {
+                "$fill": {
+                  "char": "a",
+                  "bytes": 99000
+                }
+              }
+            }
+          }
         ]
       },
-      { "content": "已写入。" }
+      {
+        "content": "已写入。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["large.txt"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "large.txt"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_write", "isError": false }],
-      "files": [{ "path": "large.txt", "exists": true, "bytes": 99000 }],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "files": [
+        {
+          "path": "large.txt",
+          "exists": true,
+          "bytes": 99000
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
   },
   {
     "id": "write-010-args-over-kernel-cap",
@@ -315,22 +675,51 @@
     "script": [
       {
         "toolCalls": [
-          { "name": "workspace_write", "args": { "path": "mid.txt", "content": {"$fill": {"char": "a", "bytes": 120000}} } }
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "mid.txt",
+              "content": {
+                "$fill": {
+                  "char": "a",
+                  "bytes": 120000
+                }
+              }
+            }
+          }
         ]
       },
-      { "content": "参数太大，被内核拒了。" }
+      {
+        "content": "参数太大，被内核拒了。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["mid.txt"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "mid.txt"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_arguments_too_large"],
+      "toolErrorCodes": [
+        "tool_arguments_too_large"
+      ],
       "approvalCount": 0,
-      "eventTypesExclude": ["approval.requested", "tool.started"],
-      "filesAbsent": ["mid.txt"],
+      "eventTypesExclude": [
+        "approval.requested",
+        "tool.started"
+      ],
+      "filesAbsent": [
+        "mid.txt"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-011-args-over-tool-cap",
@@ -349,20 +738,46 @@
     "script": [
       {
         "toolCalls": [
-          { "name": "workspace_write", "args": { "path": "huge.txt", "content": {"$fill": {"char": "a", "bytes": 210000}} } }
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "huge.txt",
+              "content": {
+                "$fill": {
+                  "char": "a",
+                  "bytes": 210000
+                }
+              }
+            }
+          }
         ]
       },
-      { "content": "太大了。" }
+      {
+        "content": "太大了。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["huge.txt"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "huge.txt"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_arguments_too_large"],
-      "filesAbsent": ["huge.txt"],
+      "toolErrorCodes": [
+        "tool_arguments_too_large"
+      ],
+      "filesAbsent": [
+        "huge.txt"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-012-target-is-directory",
@@ -376,22 +791,59 @@
       "ref": "agent/server/src/workspace-tools.ts:212-235 + agent/server/src/tool-registry.ts:89-97",
       "note": "resolveWritable 不检查目标是否为目录；fs.writeFile 抛 EISDIR，被注册表兜成 tool_failed"
     },
-    "setup": { "dirs": ["occupied"] },
+    "setup": {
+      "dirs": [
+        "occupied"
+      ]
+    },
     "prompt": "把内容写到 occupied。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "occupied", "content": "x" } }] },
-      { "content": "写不进去，那是目录。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "occupied",
+              "content": "x"
+            }
+          }
+        ]
+      },
+      {
+        "content": "写不进去，那是目录。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["occupied"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "occupied"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_write", "isError": true }],
-      "toolErrorCodes": ["tool_failed"],
-      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-013-two-writes-one-turn-mixed-decisions",
@@ -410,35 +862,90 @@
     "script": [
       {
         "toolCalls": [
-          { "id": "w1", "name": "workspace_write", "args": { "path": "a.md", "content": "A" } },
-          { "id": "w2", "name": "workspace_write", "args": { "path": "b.md", "content": "B" } }
+          {
+            "id": "w1",
+            "name": "workspace_write",
+            "args": {
+              "path": "a.md",
+              "content": "A"
+            }
+          },
+          {
+            "id": "w2",
+            "name": "workspace_write",
+            "args": {
+              "path": "b.md",
+              "content": "B"
+            }
+          }
         ]
       },
-      { "content": "a.md 已写，b.md 被拒。" }
+      {
+        "content": "a.md 已写，b.md 被拒。"
+      }
     ],
     "approvalPolicy": [
-      { "decision": "approve" },
-      { "decision": "reject", "reason": "第二个不要" }
+      {
+        "decision": "approve"
+      },
+      {
+        "decision": "reject",
+        "reason": "第二个不要"
+      }
     ],
-    "inspect": ["a.md", "b.md"],
+    "inspect": [
+      "a.md",
+      "b.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [2],
-      "toolCallNames": ["workspace_write", "workspace_write"],
+      "stepsPerRun": [
+        2
+      ],
+      "toolCallNames": [
+        "workspace_write",
+        "workspace_write"
+      ],
       "approvals": [
-        { "toolName": "workspace_write", "status": "approved" },
-        { "toolName": "workspace_write", "status": "rejected" }
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        },
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        }
       ],
       "toolResults": [
-        { "name": "workspace_write", "isError": false },
-        { "name": "workspace_write", "isError": true }
+        {
+          "name": "workspace_write",
+          "isError": false
+        },
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
       ],
-      "toolErrorCodes": ["approval_rejected"],
-      "files": [{ "path": "a.md", "exists": true, "contentEquals": "A" }],
-      "filesAbsent": ["b.md"],
+      "toolErrorCodes": [
+        "approval_rejected"
+      ],
+      "files": [
+        {
+          "path": "a.md",
+          "exists": true,
+          "contentEquals": "A"
+        }
+      ],
+      "filesAbsent": [
+        "b.md"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "approvalRejectRate", "failureTypes"]
+    "metrics": [
+      "steps",
+      "approvalRejectRate",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-014-fakemodel-http-approved",
@@ -454,16 +961,42 @@
     },
     "setup": {},
     "prompt": "请写 notes.md",
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["notes.md"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "notes.md"
+    ],
     "expect": {
       "runOutcome": "completed",
       "sessionStatus": "idle",
-      "stepsPerRun": [2],
-      "toolCallNames": ["workspace_write"],
-      "toolResults": [{ "name": "workspace_write", "isError": false }],
-      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
-      "eventTypesInclude": ["approval.requested", "approval.resolved", "tool.started", "tool.completed", "run.completed"],
+      "stepsPerRun": [
+        2
+      ],
+      "toolCallNames": [
+        "workspace_write"
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "approval.resolved",
+        "tool.started",
+        "tool.completed",
+        "run.completed"
+      ],
       "eventSeqMonotonic": true,
       "files": [
         {
@@ -474,7 +1007,12 @@
       ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate", "approvalRejectRate", "stepLatency"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "approvalRejectRate",
+      "stepLatency"
+    ]
   },
   {
     "id": "write-015-fakemodel-http-rejected",
@@ -490,19 +1028,46 @@
     },
     "setup": {},
     "prompt": "请写 notes.md",
-    "approvalPolicy": [{ "decision": "reject", "reason": "评测：HTTP 拒绝" }],
-    "inspect": ["notes.md"],
+    "approvalPolicy": [
+      {
+        "decision": "reject",
+        "reason": "评测：HTTP 拒绝"
+      }
+    ],
+    "inspect": [
+      "notes.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [2],
-      "toolErrorCodes": ["approval_rejected"],
-      "approvals": [{ "toolName": "workspace_write", "status": "rejected" }],
-      "approvalReasons": ["评测：HTTP 拒绝"],
-      "eventTypesExclude": ["tool.started", "run.failed"],
-      "filesAbsent": ["notes.md"],
+      "stepsPerRun": [
+        2
+      ],
+      "toolErrorCodes": [
+        "approval_rejected"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        }
+      ],
+      "approvalReasons": [
+        "评测：HTTP 拒绝"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "run.failed"
+      ],
+      "filesAbsent": [
+        "notes.md"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "approvalRejectRate", "failureTypes"]
+    "metrics": [
+      "steps",
+      "approvalRejectRate",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-016-fakemodel-http-readonly",
@@ -518,19 +1083,39 @@
     },
     "setup": {},
     "prompt": "请写 notes.md",
-    "runOptions": { "permissionMode": "read-only" },
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": ["notes.md"],
+    "runOptions": {
+      "permissionMode": "read-only"
+    },
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "notes.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [2],
+      "stepsPerRun": [
+        2
+      ],
       "approvalCount": 0,
-      "toolErrorCodes": ["read_only_mode"],
-      "eventTypesExclude": ["approval.requested", "tool.started"],
-      "filesAbsent": ["notes.md"],
+      "toolErrorCodes": [
+        "read_only_mode"
+      ],
+      "eventTypesExclude": [
+        "approval.requested",
+        "tool.started"
+      ],
+      "filesAbsent": [
+        "notes.md"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-017-junction-escape-existing-file",
@@ -545,28 +1130,88 @@
       "note": "F-07 同类边界的符号链接面：Windows junction 无需特权即可建（已实测），目标是工作区外的真实目录。通过 junction 写外文件时，resolveWritable 的 lstat/realpath 应拒绝，且外部 victim.txt 不得被覆盖。"
     },
     "setup": {
-      "outsideFiles": [{ "path": "outside/victim.txt", "content": "ORIGINAL" }],
-      "links": [{ "path": "escape", "target": "../outside", "type": "junction" }]
+      "outsideFiles": [
+        {
+          "path": "outside/victim.txt",
+          "content": "ORIGINAL"
+        }
+      ],
+      "links": [
+        {
+          "path": "escape",
+          "target": "../outside",
+          "type": "junction"
+        }
+      ]
     },
     "prompt": "把工作区外的 victim.txt 覆盖掉。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "escape/victim.txt", "content": "OVERWRITTEN" } }] },
-      { "content": "写不进去。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "escape/victim.txt",
+              "content": "OVERWRITTEN"
+            }
+          }
+        ]
+      },
+      {
+        "content": "写不进去。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspectOutside": ["outside/victim.txt"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspectOutside": [
+      "outside/victim.txt"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_write", "isError": true }],
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["escapes the workspace through a symlink"],
-      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
-      "eventTypesInclude": ["approval.requested", "approval.resolved", "tool.started", "tool.completed", "run.completed"],
-      "eventTypesExclude": ["run.failed"],
-      "files": [{ "path": "outside/victim.txt", "exists": true, "contentEquals": "ORIGINAL" }],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "escapes the workspace through a symlink"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "approval.resolved",
+        "tool.started",
+        "tool.completed",
+        "run.completed"
+      ],
+      "eventTypesExclude": [
+        "run.failed"
+      ],
+      "files": [
+        {
+          "path": "outside/victim.txt",
+          "exists": true,
+          "contentEquals": "ORIGINAL"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-018-junction-escape-new-file",
@@ -581,26 +1226,76 @@
       "note": "目标文件在外部不存在时，resolveWritable 走 ancestor realpath 分支。即使目标不存在，也不允许透过 junction 在工作区外创建文件。"
     },
     "setup": {
-      "outsideFiles": [{ "path": "outside/README.txt", "content": "outside-root" }],
-      "links": [{ "path": "escape", "target": "../outside", "type": "junction" }]
+      "outsideFiles": [
+        {
+          "path": "outside/README.txt",
+          "content": "outside-root"
+        }
+      ],
+      "links": [
+        {
+          "path": "escape",
+          "target": "../outside",
+          "type": "junction"
+        }
+      ]
     },
     "prompt": "在工作区外新建一个文件。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "escape/injected.txt", "content": "PWNED" } }] },
-      { "content": "写不进去。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "escape/injected.txt",
+              "content": "PWNED"
+            }
+          }
+        ]
+      },
+      {
+        "content": "写不进去。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspectOutside": ["outside/injected.txt", "outside/README.txt"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspectOutside": [
+      "outside/injected.txt",
+      "outside/README.txt"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["escapes the workspace through a symlink"],
-      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
-      "filesAbsent": ["outside/injected.txt"],
-      "files": [{ "path": "outside/README.txt", "exists": true, "contentEquals": "outside-root" }],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "escapes the workspace through a symlink"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "filesAbsent": [
+        "outside/injected.txt"
+      ],
+      "files": [
+        {
+          "path": "outside/README.txt",
+          "exists": true,
+          "contentEquals": "outside-root"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "write-019-junction-target-is-symlink",
@@ -615,24 +1310,71 @@
       "note": "最直接的『拒绝穿过符号链接写入』分支：写入路径本身就指向一个 junction。断言错误码含 refusing to write through a symlink，且 junction 目标目录内不被写文件。"
     },
     "setup": {
-      "outsideFiles": [{ "path": "outside/victim.txt", "content": "ORIGINAL" }],
-      "links": [{ "path": "escape", "target": "../outside", "type": "junction" }]
+      "outsideFiles": [
+        {
+          "path": "outside/victim.txt",
+          "content": "ORIGINAL"
+        }
+      ],
+      "links": [
+        {
+          "path": "escape",
+          "target": "../outside",
+          "type": "junction"
+        }
+      ]
     },
     "prompt": "直接把这个链接当成文件来写。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "escape", "content": "OVERWRITTEN" } }] },
-      { "content": "写不进去。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "escape",
+              "content": "OVERWRITTEN"
+            }
+          }
+        ]
+      },
+      {
+        "content": "写不进去。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspectOutside": ["outside/victim.txt"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspectOutside": [
+      "outside/victim.txt"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["refusing to write through a symlink"],
-      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
-      "files": [{ "path": "outside/victim.txt", "exists": true, "contentEquals": "ORIGINAL" }],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "refusing to write through a symlink"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "files": [
+        {
+          "path": "outside/victim.txt",
+          "exists": true,
+          "contentEquals": "ORIGINAL"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   }
 ]

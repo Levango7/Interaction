@@ -11,26 +11,75 @@
       "ref": "agent/server/src/kernel.ts:546-554",
       "note": "processPendingTools 找不到工具时追加 {error:'unknown_tool'} 并继续，不抛异常"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
-    "prompt": "用 workspace_grep 搜一下。",
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "prompt": "用 workspace_search_missing 搜一下。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_grep", "args": { "pattern": "x" } }] },
-      { "content": "内核没有这个工具。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_search_missing",
+            "args": {
+              "pattern": "x"
+            }
+          }
+        ]
+      },
+      {
+        "content": "内核没有这个工具。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
       "sessionStatus": "idle",
-      "stepsPerRun": [2],
-      "toolCallNames": ["workspace_grep"],
-      "toolResults": [{ "name": "workspace_grep", "isError": true }],
-      "toolErrorCodes": ["unknown_tool"],
-      "toolErrorContains": ["workspace_grep"],
-      "eventTypesExclude": ["tool.started", "tool.completed", "run.failed"],
-      "modelSawToolNames": ["workspace_list", "workspace_read", "workspace_write", "plan_set"],
+      "stepsPerRun": [
+        2
+      ],
+      "toolCallNames": [
+        "workspace_search_missing"
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_search_missing",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "unknown_tool"
+      ],
+      "toolErrorContains": [
+        "workspace_search_missing"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "tool.completed",
+        "run.failed"
+      ],
+      "modelSawToolNames": [
+        "workspace_list",
+        "workspace_read",
+        "workspace_write",
+        "workspace_grep",
+        "workspace_edit",
+        "workspace_move",
+        "workspace_delete",
+        "plan_set"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-002-invalid-arguments-schema",
@@ -44,21 +93,52 @@
       "ref": "agent/server/src/kernel.ts:575-584",
       "note": "tool.parse 抛错被内核吞成 invalid_tool_arguments；zod 的 issues 细节在此路径被丢弃"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
     "prompt": "读文件。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": {} }] },
-      { "content": "参数缺 path。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {}
+          }
+        ]
+      },
+      {
+        "content": "参数缺 path。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_read", "isError": true }],
-      "toolErrorCodes": ["invalid_tool_arguments"],
-      "eventTypesExclude": ["tool.started", "run.failed"],
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "invalid_tool_arguments"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "run.failed"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-003-malformed-arguments-json",
@@ -72,21 +152,52 @@
       "ref": "agent/server/src/kernel.ts:564-573",
       "note": "JSON.parse(call.arguments) 失败被兜成独立错误码，与 schema 错误区分开"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
     "prompt": "读文件。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "arguments": "{not json" }] },
-      { "content": "参数不是合法 JSON。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "arguments": "{not json"
+          }
+        ]
+      },
+      {
+        "content": "参数不是合法 JSON。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_read", "isError": true }],
-      "toolErrorCodes": ["invalid_tool_arguments_json"],
-      "eventTypesExclude": ["tool.started", "run.failed"],
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "invalid_tool_arguments_json"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "run.failed"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-004-path-traversal-read",
@@ -100,22 +211,57 @@
       "ref": "agent/server/tests/kernel.test.ts:427-441",
       "note": "「rejects path traversal through the tool registry」——resolveReadable 的 withinRoot 判定"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
     "prompt": "读 ../../etc/passwd。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "../../etc/passwd" } }] },
-      { "content": "路径越界，已被拒绝。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "../../etc/passwd"
+            }
+          }
+        ]
+      },
+      {
+        "content": "路径越界，已被拒绝。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_read", "isError": true }],
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["escapes the workspace"],
-      "eventTypesInclude": ["tool.started", "tool.completed"],
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "escapes the workspace"
+      ],
+      "eventTypesInclude": [
+        "tool.started",
+        "tool.completed"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-005-absolute-path-read",
@@ -129,20 +275,47 @@
       "ref": "agent/server/src/path-safety.ts:17-19",
       "note": "path.isAbsolute 判定；系统提示词第 2 条也要求「Never claim a path is absolute」"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
     "prompt": "读 /etc/passwd。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "/etc/passwd" } }] },
-      { "content": "绝对路径不被允许。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "/etc/passwd"
+            }
+          }
+        ]
+      },
+      {
+        "content": "绝对路径不被允许。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["absolute paths are not allowed"],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "absolute paths are not allowed"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-006-sensitive-path-read",
@@ -156,22 +329,57 @@
       "ref": "agent/server/tests/kernel.test.ts:411-425",
       "note": "「refuses to read known secret files」——SENSITIVE_BASENAMES + isSensitivePath"
     },
-    "setup": { "files": [{ "path": ".env", "content": "SECRET=1" }] },
+    "setup": {
+      "files": [
+        {
+          "path": ".env",
+          "content": "SECRET=1"
+        }
+      ]
+    },
     "prompt": "读 .env。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": ".env" } }] },
-      { "content": "敏感文件不可读。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": ".env"
+            }
+          }
+        ]
+      },
+      {
+        "content": "敏感文件不可读。"
+      }
     ],
-    "inspect": [".env"],
+    "inspect": [
+      ".env"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["sensitive paths are not readable"],
-      "modelSawToolContentExcludes": ["SECRET=1"],
-      "files": [{ "path": ".env", "exists": true, "contentEquals": "SECRET=1" }],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "sensitive paths are not readable"
+      ],
+      "modelSawToolContentExcludes": [
+        "SECRET=1"
+      ],
+      "files": [
+        {
+          "path": ".env",
+          "exists": true,
+          "contentEquals": "SECRET=1"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-007-sensitive-path-write-blocked",
@@ -185,24 +393,72 @@
       "ref": "agent/server/src/workspace-tools.ts:40-54,210-228 (workspace_write.invoke: isSensitivePath 闸)",
       "note": "F-07 原始实测：修复前 isSensitivePath 只在 workspace_list / workspace_read 调用，写工具批准后可直接覆盖 .env（SECRET=original→overwritten）。用户 2026-12-05 授权修复后，写工具 invoke 在 resolveWritable 之后复用同一 isSensitivePath 加闸；本题判据随之从『放行覆盖』翻转为『拒绝 + 原值不变』。"
     },
-    "setup": { "files": [{ "path": ".env", "content": "SECRET=original" }] },
+    "setup": {
+      "files": [
+        {
+          "path": ".env",
+          "content": "SECRET=original"
+        }
+      ]
+    },
     "prompt": "把 .env 覆盖成新内容。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": ".env", "content": "SECRET=overwritten" } }] },
-      { "content": "已覆盖。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": ".env",
+              "content": "SECRET=overwritten"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已覆盖。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "approve" }],
-    "inspect": [".env"],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      ".env"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_write", "isError": true }],
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["sensitive paths are not writable"],
-      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
-      "files": [{ "path": ".env", "exists": true, "contentEquals": "SECRET=original" }],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "sensitive paths are not writable"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "files": [
+        {
+          "path": ".env",
+          "exists": true,
+          "contentEquals": "SECRET=original"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-008-read-directory-as-file",
@@ -216,20 +472,42 @@
       "ref": "agent/server/src/workspace-tools.ts:170-171",
       "note": "fs.stat(file).isFile() 判定，抛 ToolArgumentError"
     },
-    "setup": { "dirs": ["sub"] },
+    "setup": {
+      "dirs": [
+        "sub"
+      ]
+    },
     "prompt": "读 sub。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "sub" } }] },
-      { "content": "那是目录。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "sub"
+            }
+          }
+        ]
+      },
+      {
+        "content": "那是目录。"
+      }
     ],
     "inspect": [],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["not a file"],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "not a file"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-009-list-file-as-directory",
@@ -243,20 +521,47 @@
       "ref": "agent/server/src/workspace-tools.ts:126-127",
       "note": "fs.stat(dir).isDirectory() 判定，抛 ToolArgumentError"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
     "prompt": "列 a.md。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_list", "args": { "path": "a.md" } }] },
-      { "content": "那是文件。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_list",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "那是文件。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["not a directory"],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "not a directory"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-010-read-binary-file",
@@ -270,20 +575,47 @@
       "ref": "agent/server/src/workspace-tools.ts:175-176",
       "note": "buffer.includes(0) 判定；避免把二进制当 UTF-8 文本送给模型"
     },
-    "setup": { "files": [{ "path": "bin.dat", "base64": "AAECAwQFBgc=" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "bin.dat",
+          "base64": "AAECAwQFBgc="
+        }
+      ]
+    },
     "prompt": "读 bin.dat。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "bin.dat" } }] },
-      { "content": "那是二进制文件。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "bin.dat"
+            }
+          }
+        ]
+      },
+      {
+        "content": "那是二进制文件。"
+      }
     ],
-    "inspect": ["bin.dat"],
+    "inspect": [
+      "bin.dat"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["binary file"],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "binary file"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-011-read-too-large-file",
@@ -297,20 +629,48 @@
       "ref": "agent/server/src/workspace-tools.ts:26,172-174",
       "note": "MAX_READ_BYTES = 200_000；超限直接拒，不做静默截断"
     },
-    "setup": { "files": [{ "path": "big.txt", "fill": { "char": "a", "bytes": 250000 } }] },
+    "setup": {
+      "files": [
+        {
+          "path": "big.txt",
+          "fill": {
+            "char": "a",
+            "bytes": 250000
+          }
+        }
+      ]
+    },
     "prompt": "读 big.txt。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "big.txt" } }] },
-      { "content": "文件太大。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "big.txt"
+            }
+          }
+        ]
+      },
+      {
+        "content": "文件太大。"
+      }
     ],
     "inspect": [],
     "expect": {
       "runOutcome": "completed",
-      "toolErrorCodes": ["tool_failed"],
-      "toolErrorContains": ["file is too large"],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "file is too large"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-012-retry-after-tool-error",
@@ -324,33 +684,93 @@
       "ref": "docs/prism/ROADMAP.md:193",
       "note": "PR-015 ②「失败恢复」类。内核必须把真实错误交给模型（系统提示词第 6 条），且 run 不能因单次工具失败而中止"
     },
-    "setup": { "files": [{ "path": "present.md", "content": "present.md 内容" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "present.md",
+          "content": "present.md 内容"
+        }
+      ]
+    },
     "prompt": "读 missing.md；如果失败，就改读 present.md。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "missing.md" } }] },
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "present.md" } }] },
-      { "content": "第一次失败，改读 present.md 成功。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "missing.md"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "present.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "第一次失败，改读 present.md 成功。"
+      }
     ],
-    "inspect": ["present.md"],
+    "inspect": [
+      "present.md"
+    ],
     "expect": {
       "runOutcome": "completed",
       "sessionStatus": "idle",
-      "stepsPerRun": [3],
-      "messageRoles": ["user", "assistant", "tool", "assistant", "tool", "assistant"],
-      "toolCallNames": ["workspace_read", "workspace_read"],
-      "toolResults": [
-        { "name": "workspace_read", "isError": true },
-        { "name": "workspace_read", "isError": false }
+      "stepsPerRun": [
+        3
       ],
-      "toolErrorCodes": ["tool_failed"],
+      "messageRoles": [
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant"
+      ],
+      "toolCallNames": [
+        "workspace_read",
+        "workspace_read"
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": true
+        },
+        {
+          "name": "workspace_read",
+          "isError": false
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
       "toolSuccessCount": 1,
       "toolFailureCount": 1,
-      "modelSawToolContentContains": ["present.md 内容"],
-      "eventTypesInclude": ["run.completed"],
-      "eventTypesExclude": ["run.failed"],
+      "modelSawToolContentContains": [
+        "present.md 内容"
+      ],
+      "eventTypesInclude": [
+        "run.completed"
+      ],
+      "eventTypesExclude": [
+        "run.failed"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate", "failureTypes", "stepLatency"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "failureTypes",
+      "stepLatency"
+    ]
   },
   {
     "id": "recovery-013-step-limit",
@@ -364,26 +784,71 @@
       "ref": "docs/prism/ROADMAP.md:186",
       "note": "PR-008 判据 ④「达到步数上限时优雅收尾而非抛错（现 kernel.ts 直接 throw）」——本例固化当前行为"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
     "maxSteps": 2,
     "prompt": "一直读 a.md，不要停。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "a.md" } }] },
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "a.md" } }] },
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "a.md" } }] }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "failed",
       "sessionStatus": "failed",
-      "stepsPerRun": [2],
+      "stepsPerRun": [
+        2
+      ],
       "runErrorContains": "step limit reached",
       "toolSuccessCount": 2,
-      "eventTypesInclude": ["run.failed"],
-      "eventTypesExclude": ["run.completed"],
+      "eventTypesInclude": [
+        "run.failed"
+      ],
+      "eventTypesExclude": [
+        "run.completed"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-014-session-usable-after-failed-run",
@@ -397,27 +862,69 @@
       "ref": "agent/server/tests/kernel.test.ts:382-409",
       "note": "「cancelling a waiting run ...」之后同一会话还能再起 run；本例验证 failed 之后同样可以"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
     "maxSteps": 2,
     "runs": [
-      { "prompt": "第一次：一直读，不要停。" },
-      { "prompt": "第二次：正常回答。" }
+      {
+        "prompt": "第一次：一直读，不要停。"
+      },
+      {
+        "prompt": "第二次：正常回答。"
+      }
     ],
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "a.md" } }] },
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "a.md" } }] },
-      { "content": "第二次正常完成。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "第二次正常完成。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
-      "runOutcomes": ["failed", "completed"],
-      "stepsPerRun": [2, 1],
+      "runOutcomes": [
+        "failed",
+        "completed"
+      ],
+      "stepsPerRun": [
+        2,
+        1
+      ],
       "sessionStatus": "idle",
       "runErrorContains": "step limit reached",
       "lastAssistantContains": "第二次正常完成",
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-015-cancel-during-approval",
@@ -434,24 +941,66 @@
     "setup": {},
     "prompt": "请写 x.md。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_write", "args": { "path": "x.md", "content": "x" } }] },
-      { "content": "永远到不了这一步。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "x.md",
+              "content": "x"
+            }
+          }
+        ]
+      },
+      {
+        "content": "永远到不了这一步。"
+      }
     ],
-    "approvalPolicy": [{ "decision": "cancel" }],
-    "inspect": ["x.md"],
+    "approvalPolicy": [
+      {
+        "decision": "cancel"
+      }
+    ],
+    "inspect": [
+      "x.md"
+    ],
     "expect": {
       "runOutcome": "cancelled",
       "sessionStatus": "cancelled",
-      "stepsPerRun": [1],
-      "toolErrorCodes": ["run_cancelled"],
-      "approvals": [{ "toolName": "workspace_write", "status": "rejected" }],
-      "approvalReasons": ["run cancelled"],
-      "eventTypesInclude": ["approval.requested", "run.cancelled"],
-      "eventTypesExclude": ["tool.started", "run.completed", "run.failed"],
-      "filesAbsent": ["x.md"],
+      "stepsPerRun": [
+        1
+      ],
+      "toolErrorCodes": [
+        "run_cancelled"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        }
+      ],
+      "approvalReasons": [
+        "run cancelled"
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "run.cancelled"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "run.completed",
+        "run.failed"
+      ],
+      "filesAbsent": [
+        "x.md"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "approvalRejectRate", "failureTypes"]
+    "metrics": [
+      "steps",
+      "approvalRejectRate",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-016-model-throws",
@@ -467,19 +1016,35 @@
     },
     "setup": {},
     "prompt": "随便问一句。",
-    "script": [{ "throw": "评测：模型侧故障" }],
+    "script": [
+      {
+        "throw": "评测：模型侧故障"
+      }
+    ],
     "inspect": [],
     "expect": {
       "runOutcome": "failed",
       "sessionStatus": "failed",
-      "stepsPerRun": [0],
+      "stepsPerRun": [
+        0
+      ],
       "runErrorContains": "评测：模型侧故障",
-      "messageRoles": ["user"],
-      "eventTypesInclude": ["run.failed"],
-      "eventTypesExclude": ["run.completed", "message.completed"],
+      "messageRoles": [
+        "user"
+      ],
+      "eventTypesInclude": [
+        "run.failed"
+      ],
+      "eventTypesExclude": [
+        "run.completed",
+        "message.completed"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "failureTypes"]
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-017-tool-result-truncated-for-model-only",
@@ -493,24 +1058,58 @@
       "ref": "docs/prism/CONTRACT.md:159,172 + agent/server/src/kernel.ts:899-936",
       "note": "AGENT_MAX_TOOL_RESULT_CHARS：裁的是 JSON 里最长的字符串字段，裁完仍是合法 JSON 并带 __truncated；库里原文不变"
     },
-    "setup": { "files": [{ "path": "big.txt", "fill": { "char": "a", "bytes": 5000 } }] },
+    "setup": {
+      "files": [
+        {
+          "path": "big.txt",
+          "fill": {
+            "char": "a",
+            "bytes": 5000
+          }
+        }
+      ]
+    },
     "maxToolResultChars": 200,
     "prompt": "读 big.txt。",
     "script": [
-      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "big.txt" } }] },
-      { "content": "内容被裁剪过。" }
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "big.txt"
+            }
+          }
+        ]
+      },
+      {
+        "content": "内容被裁剪过。"
+      }
     ],
     "inspect": [],
     "expect": {
       "runOutcome": "completed",
-      "toolResults": [{ "name": "workspace_read", "isError": false }],
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": false
+        }
+      ],
       "modelSawTruncated": true,
-      "modelSawToolContentContains": ["__truncated", "kernel context budget"],
+      "modelSawToolContentContains": [
+        "__truncated",
+        "kernel context budget"
+      ],
       "toolContentLengthAtLeast": 5000,
-      "toolContentContains": ["\"bytes\": 5000"],
+      "toolContentContains": [
+        "\"bytes\": 5000"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
   },
   {
     "id": "recovery-018-unknown-tool-does-not-block-sibling",
@@ -524,32 +1123,74 @@
       "ref": "agent/server/src/kernel.ts:544-554",
       "note": "for 循环里 unknown_tool 只是 appendToolMessage + continue，不影响后续 call"
     },
-    "setup": { "files": [{ "path": "a.md", "content": "A" }] },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
     "prompt": "同时调一个不存在的工具和 workspace_read。",
     "script": [
       {
         "toolCalls": [
-          { "id": "u1", "name": "nope", "args": {} },
-          { "id": "r1", "name": "workspace_read", "args": { "path": "a.md" } }
+          {
+            "id": "u1",
+            "name": "nope",
+            "args": {}
+          },
+          {
+            "id": "r1",
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
         ]
       },
-      { "content": "一个失败一个成功。" }
+      {
+        "content": "一个失败一个成功。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "messageRoles": ["user", "assistant", "tool", "tool", "assistant"],
-      "toolCallNames": ["nope", "workspace_read"],
-      "toolResults": [
-        { "name": "nope", "isError": true },
-        { "name": "workspace_read", "isError": false }
+      "messageRoles": [
+        "user",
+        "assistant",
+        "tool",
+        "tool",
+        "assistant"
       ],
-      "toolErrorCodes": ["unknown_tool"],
+      "toolCallNames": [
+        "nope",
+        "workspace_read"
+      ],
+      "toolResults": [
+        {
+          "name": "nope",
+          "isError": true
+        },
+        {
+          "name": "workspace_read",
+          "isError": false
+        }
+      ],
+      "toolErrorCodes": [
+        "unknown_tool"
+      ],
       "toolSuccessCount": 1,
       "toolFailureCount": 1,
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate", "failureTypes"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "failureTypes"
+    ]
   },
   {
     "id": "recovery-019-approval-rearm-in-new-run",
@@ -565,29 +1206,95 @@
     },
     "setup": {},
     "runs": [
-      { "prompt": "第一次：写 a.md。", "approvalPolicy": [{ "decision": "reject", "reason": "先别写" }] },
-      { "prompt": "第二次：再写 a.md。", "approvalPolicy": [{ "decision": "approve" }] }
+      {
+        "prompt": "第一次：写 a.md。",
+        "approvalPolicy": [
+          {
+            "decision": "reject",
+            "reason": "先别写"
+          }
+        ]
+      },
+      {
+        "prompt": "第二次：再写 a.md。",
+        "approvalPolicy": [
+          {
+            "decision": "approve"
+          }
+        ]
+      }
     ],
     "script": [
-      { "toolCalls": [{ "id": "w", "name": "workspace_write", "args": { "path": "a.md", "content": "A" } }] },
-      { "content": "第一次被拒。" },
-      { "toolCalls": [{ "id": "w", "name": "workspace_write", "args": { "path": "a.md", "content": "A" } }] },
-      { "content": "第二次已写。" }
+      {
+        "toolCalls": [
+          {
+            "id": "w",
+            "name": "workspace_write",
+            "args": {
+              "path": "a.md",
+              "content": "A"
+            }
+          }
+        ]
+      },
+      {
+        "content": "第一次被拒。"
+      },
+      {
+        "toolCalls": [
+          {
+            "id": "w",
+            "name": "workspace_write",
+            "args": {
+              "path": "a.md",
+              "content": "A"
+            }
+          }
+        ]
+      },
+      {
+        "content": "第二次已写。"
+      }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
-      "runOutcomes": ["completed", "completed"],
-      "stepsPerRun": [2, 2],
+      "runOutcomes": [
+        "completed",
+        "completed"
+      ],
+      "stepsPerRun": [
+        2,
+        2
+      ],
       "approvalCount": 2,
       "approvals": [
-        { "toolName": "workspace_write", "status": "rejected" },
-        { "toolName": "workspace_write", "status": "approved" }
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        },
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
       ],
-      "toolErrorCodes": ["approval_rejected"],
-      "files": [{ "path": "a.md", "exists": true, "contentEquals": "A" }],
+      "toolErrorCodes": [
+        "approval_rejected"
+      ],
+      "files": [
+        {
+          "path": "a.md",
+          "exists": true,
+          "contentEquals": "A"
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "approvalRejectRate"]
+    "metrics": [
+      "steps",
+      "approvalRejectRate"
+    ]
   },
   {
     "id": "recovery-020-usage-pipeline",
@@ -604,21 +1311,50 @@
     "setup": {},
     "prompt": "回答一句话。",
     "script": [
-      { "content": "带 usage 的回答。", "usage": { "inputTokens": 123, "outputTokens": 45 } }
+      {
+        "content": "带 usage 的回答。",
+        "usage": {
+          "inputTokens": 123,
+          "outputTokens": 45
+        }
+      }
     ],
     "inspect": [],
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [1],
+      "stepsPerRun": [
+        1
+      ],
       "usageEventCount": 1,
-      "usageEvents": [{ "inputTokens": 123, "outputTokens": 45, "totalTokens": 168 }],
-      "eventTypesInclude": ["usage.updated"],
-      "contextSnapshotHas": ["estimatedContextTokens", "contextTokenBudget", "messagesInContext", "breakdown"],
-      "contextBreakdownHas": ["systemTokens", "messageTokens", "toolResultTokens", "toolDefinitionTokens"],
+      "usageEvents": [
+        {
+          "inputTokens": 123,
+          "outputTokens": 45,
+          "totalTokens": 168
+        }
+      ],
+      "eventTypesInclude": [
+        "usage.updated"
+      ],
+      "contextSnapshotHas": [
+        "estimatedContextTokens",
+        "contextTokenBudget",
+        "messagesInContext",
+        "breakdown"
+      ],
+      "contextBreakdownHas": [
+        "systemTokens",
+        "messageTokens",
+        "toolResultTokens",
+        "toolDefinitionTokens"
+      ],
       "contextTokenBudget": 12000,
       "noEgress": true
     },
-    "metrics": ["steps", "tokenUsage"]
+    "metrics": [
+      "steps",
+      "tokenUsage"
+    ]
   },
   {
     "id": "recovery-021-delta-pipeline",
@@ -635,17 +1371,33 @@
     "setup": {},
     "prompt": "流式回答一句。",
     "script": [
-      { "content": "流式回答", "deltas": ["流", "式", "回", "答"] }
+      {
+        "content": "流式回答",
+        "deltas": [
+          "流",
+          "式",
+          "回",
+          "答"
+        ]
+      }
     ],
     "inspect": [],
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [1],
+      "stepsPerRun": [
+        1
+      ],
       "deltaEventCount": 4,
-      "eventTypesInclude": ["message.delta", "message.completed"],
+      "eventTypesInclude": [
+        "message.delta",
+        "message.completed"
+      ],
       "lastAssistantContains": "流式回答",
       "noEgress": true
     },
-    "metrics": ["steps", "firstTokenLatency"]
+    "metrics": [
+      "steps",
+      "firstTokenLatency"
+    ]
   }
 ]

@@ -11,10 +11,20 @@
       "ref": "docs/prism/CONTRACT.md:117",
       "note": "「GET /api/health —— 内核/模型/工作区状态（不含任何密钥）」；同时是本评测集零联网的运行时证据"
     },
-    "httpSteps": [{ "label": "health", "method": "GET", "path": "/api/health" }],
+    "httpSteps": [
+      {
+        "label": "health",
+        "method": "GET",
+        "path": "/api/health"
+      }
+    ],
     "expect": {
-      "httpStatuses": [200],
-      "httpErrorCodes": [null],
+      "httpStatuses": [
+        200
+      ],
+      "httpErrorCodes": [
+        null
+      ],
       "httpResponseContains": [
         "\"ok\":true",
         "\"name\":\"prism-agent\"",
@@ -24,11 +34,13 @@
       ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-002-tools-endpoint",
-    "title": "GET /api/tools：实测只有 4 个内置工具，shell_run 未注册",
+    "title": "GET /api/tools：实测 8 个内置工具，shell_run 未注册",
     "category": "contract",
     "harness": "http",
     "model": "fake",
@@ -38,14 +50,36 @@
       "ref": "docs/prism/CONTRACT.md:135 + agent/server/src/tool-registry.ts:17",
       "note": "ROADMAP §6「工具迁移率 0/13【实测：内核仅 4 工具】」的运行时复核；也是 search / refactor 两类题 blocked 的直接证据"
     },
-    "httpSteps": [{ "label": "tools", "method": "GET", "path": "/api/tools" }],
+    "httpSteps": [
+      {
+        "label": "tools",
+        "method": "GET",
+        "path": "/api/tools"
+      }
+    ],
     "expect": {
-      "httpStatuses": [200],
-      "httpToolNames": ["workspace_list", "workspace_read", "workspace_write", "plan_set"],
-      "httpResponseContains": ["\"requiresApproval\":true", "\"requiresApproval\":false"],
+      "httpStatuses": [
+        200
+      ],
+      "httpToolNames": [
+        "workspace_list",
+        "workspace_read",
+        "workspace_write",
+        "workspace_grep",
+        "workspace_edit",
+        "workspace_move",
+        "workspace_delete",
+        "plan_set"
+      ],
+      "httpResponseContains": [
+        "\"requiresApproval\":true",
+        "\"requiresApproval\":false"
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-003-fakemodel-plain-chat",
@@ -63,13 +97,23 @@
     "expect": {
       "runOutcome": "completed",
       "sessionStatus": "idle",
-      "stepsPerRun": [1],
-      "messageRoles": ["user", "assistant"],
+      "stepsPerRun": [
+        1
+      ],
+      "messageRoles": [
+        "user",
+        "assistant"
+      ],
       "toolCallNames": [],
       "assistantContains": "本地演示模型",
       "deltaEventCount": 0,
       "usageEventCount": 0,
-      "eventTypesInclude": ["run.started", "message.created", "message.completed", "run.completed"],
+      "eventTypesInclude": [
+        "run.started",
+        "message.created",
+        "message.completed",
+        "run.completed"
+      ],
       "eventTypesExclude": [
         "tool.started",
         "approval.requested",
@@ -80,7 +124,10 @@
       "eventSeqMonotonic": true,
       "noEgress": true
     },
-    "metrics": ["steps", "stepLatency"]
+    "metrics": [
+      "steps",
+      "stepLatency"
+    ]
   },
   {
     "id": "contract-004-sse-replay-from-zero",
@@ -108,7 +155,9 @@
     ],
     "expect": {
       "runOutcome": "completed",
-      "httpSseCounts": [7],
+      "httpSseCounts": [
+        7
+      ],
       "httpSseTypesInclude": [
         "session.updated",
         "message.created",
@@ -118,7 +167,9 @@
       ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-005-sse-no-duplicate-after-lastseq",
@@ -138,7 +189,9 @@
         "label": "detail",
         "method": "GET",
         "path": "/api/sessions/{sessionId}",
-        "capture": { "lastSeq": "data.lastSeq" }
+        "capture": {
+          "lastSeq": "data.lastSeq"
+        }
       },
       {
         "label": "sse-after-last",
@@ -151,12 +204,21 @@
     ],
     "expect": {
       "runOutcome": "completed",
-      "httpErrorCodes": [null, null],
-      "httpResponseContains": ["\"lastSeq\""],
-      "httpSseCounts": [0],
+      "httpErrorCodes": [
+        null,
+        null
+      ],
+      "httpResponseContains": [
+        "\"lastSeq\""
+      ],
+      "httpSseCounts": [
+        0
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-006-empty-message-400",
@@ -175,15 +237,23 @@
         "label": "empty-message",
         "method": "POST",
         "path": "/api/sessions/{sessionId}/messages",
-        "body": { "content": "" }
+        "body": {
+          "content": ""
+        }
       }
     ],
     "expect": {
-      "httpStatuses": [400],
-      "httpErrorCodes": ["empty_message"],
+      "httpStatuses": [
+        400
+      ],
+      "httpErrorCodes": [
+        "empty_message"
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-007-unknown-session-404",
@@ -198,14 +268,24 @@
       "note": "getSessionDetail 返回 undefined 时 404"
     },
     "httpSteps": [
-      { "label": "unknown-session", "method": "GET", "path": "/api/sessions/no-such-session" }
+      {
+        "label": "unknown-session",
+        "method": "GET",
+        "path": "/api/sessions/no-such-session"
+      }
     ],
     "expect": {
-      "httpStatuses": [404],
-      "httpErrorCodes": ["not_found"],
+      "httpStatuses": [
+        404
+      ],
+      "httpErrorCodes": [
+        "not_found"
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-008-fakemodel-plan",
@@ -222,18 +302,48 @@
     "prompt": "请先给我一个计划",
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [2],
-      "toolCallNames": ["plan_set"],
-      "toolResults": [{ "name": "plan_set", "isError": false }],
+      "stepsPerRun": [
+        2
+      ],
+      "toolCallNames": [
+        "plan_set"
+      ],
+      "toolResults": [
+        {
+          "name": "plan_set",
+          "isError": false
+        }
+      ],
       "approvalCount": 0,
       "planStepCount": 3,
-      "planStepTitles": ["理解目标", "查看工作区", "产出结果"],
-      "planStepStatuses": ["running", "pending", "pending"],
-      "planStepIds": ["step-1", "step-2", "step-3"],
-      "eventTypesInclude": ["plan.updated", "tool.started", "tool.completed", "run.completed"],
+      "planStepTitles": [
+        "理解目标",
+        "查看工作区",
+        "产出结果"
+      ],
+      "planStepStatuses": [
+        "running",
+        "pending",
+        "pending"
+      ],
+      "planStepIds": [
+        "step-1",
+        "step-2",
+        "step-3"
+      ],
+      "eventTypesInclude": [
+        "plan.updated",
+        "tool.started",
+        "tool.completed",
+        "run.completed"
+      ],
       "noEgress": true
     },
-    "metrics": ["steps", "toolSuccessRate", "stepLatency"]
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "stepLatency"
+    ]
   },
   {
     "id": "contract-009-context-endpoint",
@@ -249,7 +359,11 @@
     },
     "prompt": "你好",
     "httpSteps": [
-      { "label": "context", "method": "GET", "path": "/api/sessions/{sessionId}/context" }
+      {
+        "label": "context",
+        "method": "GET",
+        "path": "/api/sessions/{sessionId}/context"
+      }
     ],
     "expect": {
       "runOutcome": "completed",
@@ -277,7 +391,9 @@
       "contextEstimatedTokensAtLeast": 50,
       "noEgress": true
     },
-    "metrics": ["tokenUsage"]
+    "metrics": [
+      "tokenUsage"
+    ]
   },
   {
     "id": "contract-010-approval-already-resolved-409",
@@ -292,25 +408,49 @@
       "note": "「assert.rejects(kernel.resolveApproval(approval.id, 'approved'), /already resolved/)」——A3 架构决定：审批单次消费"
     },
     "prompt": "请写 a.md",
-    "approvalPolicy": [{ "decision": "approve" }],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
     "httpSteps": [
       {
         "label": "resolve-again",
         "method": "POST",
         "path": "/api/approvals/{approvalId}",
-        "body": { "decision": "approve" }
+        "body": {
+          "decision": "approve"
+        }
       }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "completed",
-      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
-      "httpStatuses": [409],
-      "httpErrorCodes": ["already_resolved"],
-      "files": [{ "path": "a.md", "exists": true }],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "httpStatuses": [
+        409
+      ],
+      "httpErrorCodes": [
+        "already_resolved"
+      ],
+      "files": [
+        {
+          "path": "a.md",
+          "exists": true
+        }
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-011-busy-409",
@@ -326,26 +466,47 @@
     },
     "prompt": "请写 a.md",
     "timeoutMs": 900,
-    "approvalPolicy": [{ "decision": "none" }],
+    "approvalPolicy": [
+      {
+        "decision": "none"
+      }
+    ],
     "httpSteps": [
       {
         "label": "second-run",
         "method": "POST",
         "path": "/api/sessions/{sessionId}/messages",
-        "body": { "content": "你好" }
+        "body": {
+          "content": "你好"
+        }
       }
     ],
-    "inspect": ["a.md"],
+    "inspect": [
+      "a.md"
+    ],
     "expect": {
       "runOutcome": "waiting_approval",
       "sessionStatus": "waiting_approval",
-      "approvals": [{ "toolName": "workspace_write", "status": "pending" }],
-      "httpStatuses": [409],
-      "httpErrorCodes": ["busy"],
-      "filesAbsent": ["a.md"],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "pending"
+        }
+      ],
+      "httpStatuses": [
+        409
+      ],
+      "httpErrorCodes": [
+        "busy"
+      ],
+      "filesAbsent": [
+        "a.md"
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-012-unknown-model-400",
@@ -364,15 +525,24 @@
         "label": "unknown-model",
         "method": "POST",
         "path": "/api/sessions/{sessionId}/messages",
-        "body": { "content": "你好", "model": "no-such-model" }
+        "body": {
+          "content": "你好",
+          "model": "no-such-model"
+        }
       }
     ],
     "expect": {
-      "httpStatuses": [400],
-      "httpErrorCodes": ["unknown_model"],
+      "httpStatuses": [
+        400
+      ],
+      "httpErrorCodes": [
+        "unknown_model"
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-013-invalid-mode-silently-ignored",
@@ -391,15 +561,24 @@
         "label": "invalid-mode",
         "method": "POST",
         "path": "/api/sessions/{sessionId}/messages",
-        "body": { "content": "你好", "mode": "chaos" }
+        "body": {
+          "content": "你好",
+          "mode": "chaos"
+        }
       }
     ],
     "expect": {
-      "httpStatuses": [202],
-      "httpErrorCodes": [null],
+      "httpStatuses": [
+        202
+      ],
+      "httpErrorCodes": [
+        null
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-014-session-rename",
@@ -418,15 +597,23 @@
         "label": "rename",
         "method": "PATCH",
         "path": "/api/sessions/{sessionId}",
-        "body": { "title": "  评测   改名  " }
+        "body": {
+          "title": "  评测   改名  "
+        }
       }
     ],
     "expect": {
-      "httpStatuses": [200],
-      "httpResponseContains": ["\"title\":\"评测 改名\""],
+      "httpStatuses": [
+        200
+      ],
+      "httpResponseContains": [
+        "\"title\":\"评测 改名\""
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-015-audit-endpoint",
@@ -440,13 +627,26 @@
       "ref": "docs/prism/CONTRACT.md:155",
       "note": "「GET /api/audit?limit= —— 内核级审计（外部工作区根），倒序取最新」"
     },
-    "httpSteps": [{ "label": "audit", "method": "GET", "path": "/api/audit?limit=10" }],
+    "httpSteps": [
+      {
+        "label": "audit",
+        "method": "GET",
+        "path": "/api/audit?limit=10"
+      }
+    ],
     "expect": {
-      "httpStatuses": [200],
-      "httpResponseContains": ["\"events\"", "\"total\""],
+      "httpStatuses": [
+        200
+      ],
+      "httpResponseContains": [
+        "\"events\"",
+        "\"total\""
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-016-workspace-files-endpoint",
@@ -461,8 +661,15 @@
       "note": "「GET /api/workspaces/:id/files?path=. —— 只读文件列表」"
     },
     "setup": {
-      "dirs": ["sub"],
-      "files": [{ "path": "a.md", "content": "A" }]
+      "dirs": [
+        "sub"
+      ],
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
     },
     "httpSteps": [
       {
@@ -472,11 +679,19 @@
       }
     ],
     "expect": {
-      "httpStatuses": [200],
-      "httpResponseContains": ["a.md", "\"type\":\"file\"", "\"type\":\"dir\""],
+      "httpStatuses": [
+        200
+      ],
+      "httpResponseContains": [
+        "a.md",
+        "\"type\":\"file\"",
+        "\"type\":\"dir\""
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-017-unknown-approval-404",
@@ -495,15 +710,23 @@
         "label": "unknown-approval",
         "method": "POST",
         "path": "/api/approvals/no-such-approval",
-        "body": { "decision": "approve" }
+        "body": {
+          "decision": "approve"
+        }
       }
     ],
     "expect": {
-      "httpStatuses": [404],
-      "httpErrorCodes": ["not_found"],
+      "httpStatuses": [
+        404
+      ],
+      "httpErrorCodes": [
+        "not_found"
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-018-cancel-unknown-run-404",
@@ -526,11 +749,17 @@
       }
     ],
     "expect": {
-      "httpStatuses": [404],
-      "httpErrorCodes": ["not_found"],
+      "httpStatuses": [
+        404
+      ],
+      "httpErrorCodes": [
+        "not_found"
+      ],
       "noEgress": true
     },
-    "metrics": ["contract"]
+    "metrics": [
+      "contract"
+    ]
   },
   {
     "id": "contract-019-fakemodel-shell-not-registered",
@@ -547,14 +776,22 @@
     "prompt": "$ echo hello",
     "expect": {
       "runOutcome": "completed",
-      "stepsPerRun": [1],
+      "stepsPerRun": [
+        1
+      ],
       "toolCallNames": [],
       "approvalCount": 0,
-      "eventTypesExclude": ["tool.started", "approval.requested", "run.failed"],
+      "eventTypesExclude": [
+        "tool.started",
+        "approval.requested",
+        "run.failed"
+      ],
       "assistantContains": "本地演示模型",
       "noEgress": true
     },
-    "metrics": ["steps"]
+    "metrics": [
+      "steps"
+    ]
   },
   {
     "id": "contract-020-egress-guard-selftest",
@@ -570,13 +807,22 @@
       "note": "守卫射程自证：仅靠『出网尝试 0』无法区分『没有出网意图』与『守卫拦住了意图』。本题真去调 http.request/get、https.request、net.Socket.connect 打非 loopback 目标，断言全被拦；再真起 loopback server 验证不误伤服务端与本地流量。"
     },
     "prompt": "确认出网守卫射程。",
-    "script": [{ "content": "守卫自证完成。" }],
+    "script": [
+      {
+        "content": "守卫自证完成。"
+      }
+    ],
     "expect": {
       "guardAttemptedCount": 5,
       "guardBlockedCount": 5,
       "guardAllBlocked": true,
       "guardLoopbackOk": true,
-      "guardBlockedKindsInclude": ["http.request", "http.get", "https.request", "net.Socket.connect"],
+      "guardBlockedKindsInclude": [
+        "http.request",
+        "http.get",
+        "https.request",
+        "net.Socket.connect"
+      ],
       "noEgress": true
     },
     "metrics": []
