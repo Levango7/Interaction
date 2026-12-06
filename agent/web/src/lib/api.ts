@@ -1,6 +1,9 @@
 import type {
   AgentEvent,
   Approval,
+  GitProviderId,
+  GitProviderStatus,
+  GitRepo,
   Health,
   Project,
   ProjectWithWorkspaces,
@@ -170,6 +173,35 @@ export function getTools(): Promise<{
   tools: Array<{ name: string; description: string; requiresApproval: boolean }>;
 }> {
   return request("/api/tools");
+}
+
+export function getGitStatus(): Promise<{ providers: GitProviderStatus[] }> {
+  return request("/api/git/status");
+}
+
+export function connectGit(
+  provider: GitProviderId,
+  token: string,
+): Promise<{ provider: GitProviderStatus }> {
+  return request("/api/git/connect", {
+    method: "POST",
+    body: JSON.stringify({ provider, token }),
+  });
+}
+
+export function disconnectGit(
+  provider: GitProviderId,
+): Promise<{ providers: GitProviderStatus[] }> {
+  return request("/api/git/disconnect", {
+    method: "POST",
+    body: JSON.stringify({ provider }),
+  });
+}
+
+export function listGitRepos(
+  provider: GitProviderId,
+): Promise<{ provider: GitProviderId; repos: GitRepo[] }> {
+  return request("/api/git/repos?provider=" + encodeURIComponent(provider));
 }
 
 export function getWorkspaceFiles(

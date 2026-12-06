@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SendOptions } from "../lib/api.js";
+import {
+  connectGit,
+  disconnectGit,
+  getGitStatus,
+  listGitRepos,
+  type SendOptions,
+} from "../lib/api.js";
 import { loadMode, modePlaceholder } from "../lib/mode.js";
 import { loadTheme } from "../lib/theme.js";
-import type { UsageSnapshot, Workspace } from "../lib/types.js";
+import { desktopApi } from "../lib/desktop.js";
+import type {
+  GitProviderId,
+  GitProviderStatus,
+  GitRepo,
+  UsageSnapshot,
+  Workspace,
+} from "../lib/types.js";
 import { Dropdown } from "./Dropdown.js";
 import { Icon } from "./Icon.js";
 
@@ -73,9 +86,16 @@ export function Composer({
   const [modelQuery, setModelQuery] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
-  /* 运行位置：本地 = 工作区目录；云端 = 代码托管仓库（尚未接入连接）。 */
+  /* 运行位置：本地 = 工作区目录；云端 = 代码托管仓库（连接 + 浏览）。 */
   const [scope, setScope] = useState<"local" | "cloud">("local");
   const [provider, setProvider] = useState("github");
+  const [gitProviders, setGitProviders] = useState<GitProviderStatus[]>([]);
+  const [repos, setRepos] = useState<GitRepo[]>([]);
+  const [selectedRepo, setSelectedRepo] = useState("");
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [gitToken, setGitToken] = useState("");
+  const [gitBusy, setGitBusy] = useState(false);
+  const [gitError, setGitError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contextRef = useRef<HTMLDivElement | null>(null);
@@ -177,6 +197,88 @@ export function Composer({
     }
     if (next.length) setAttachments((current) => [...current, ...next]);
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const providerLabel =
+    gitProviders.find((item) => item.provider === provider)?.label ??
+    (provider === "gitlab" ? "GitLab" : provider === "gitee" ? "Gitee" : "GitHub");
+  const activeGit = gitProviders.find((item) => item.provider === provider);
+
+  const refreshGitStatus = useCallback(async () => {
+    try {
+      const result = await getGitStatus();
+      setGitProviders(result.providers);
+    } catch {
+      /* 内核未连通时保持未连接状态，等下一次进入云端再试 */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (scope === "cloud") void refreshGitStatus();
+  }, [scope, refreshGitStatus]);
+
+  useEffect(() => {
+    if (scope !== "cloud" || !activeGit?.connected) {
+      setRepos([]);
+      return;
+    }
+    let cancelled = false;
+    setGitError(null);
+    void listGitRepos(provider as GitProviderId)
+      .then((result) => {
+        if (!cancelled) setRepos(result.repos);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setGitError(error instanceof Error ? error.message : String(error));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [scope, provider, activeGit?.connected]);
+
+  const submitGitToken = async () => {
+    const token = gitToken.trim();
+    if (!token || gitBusy) return;
+    setGitBusy(true);
+    setGitError(null);
+    try {
+      await connectGit(provider as GitProviderId, token);
+      const desktop = desktopApi();
+      if (desktop) {
+        const saved = await desktop.saveGitToken(provider, token);
+        if (!saved.ok) {
+          setGitError(
+            "已连接，但无法安全保存令牌：" + (saved.message ?? "系统密钥库不可用"),
+          );
+        }
+      }
+      setGitToken("");
+      setConnectOpen(false);
+      await refreshGitStatus();
+    } catch (error) {
+      setGitError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setGitBusy(false);
+    }
+  };
+
+  const disconnectProvider = async () => {
+    setGitBusy(true);
+    setGitError(null);
+    try {
+      await disconnectGit(provider as GitProviderId);
+      const desktop = desktopApi();
+      if (desktop) await desktop.clearGitToken(provider);
+      setSelectedRepo("");
+      setRepos([]);
+      await refreshGitStatus();
+    } catch (error) {
+      setGitError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setGitBusy(false);
+    }
   };
 
   const submit = async () => {
@@ -300,20 +402,93 @@ export function Composer({
                   { id: "gitlab", label: "GitLab" },
                   { id: "gitee", label: "Gitee" },
                 ]}
-                onChange={(id) => setProvider(id)}
+                onChange={(id) => {
+                  setProvider(id);
+                  setSelectedRepo("");
+                  setConnectOpen(false);
+                  setGitError(null);
+                }}
               />
-              <Dropdown
-                className="composer-workspace"
-                ariaLabel="云端仓库"
-                title="云端仓库（尚未连接）"
-                placement="top"
-                icon={<Icon name="layers" size={13} />}
-                value=""
-                options={[]}
-                onChange={() => undefined}
-                disabled
-                placeholder="未连接仓库"
-              />
+              {activeGit?.connected ? (
+                <>
+                  <Dropdown
+                    className="composer-workspace"
+                    ariaLabel="云端仓库"
+                    title="云端工作区尚未接入：此选择仅用于浏览仓库"
+                    placement="top"
+                    icon={<Icon name="layers" size={13} />}
+                    value={selectedRepo}
+                    options={repos.map((repo) => ({
+                      id: repo.id,
+                      label: repo.fullName,
+                      meta: repo.private ? "私有" : "",
+                    }))}
+                    onChange={(id) => setSelectedRepo(id)}
+                    disabled={repos.length === 0}
+                    placeholder={repos.length === 0 ? "加载仓库…" : "选择仓库"}
+                  />
+                  <span className="composer-git-note">仅浏览</span>
+                  <button
+                    type="button"
+                    className="composer-git-icon"
+                    title={"断开 " + providerLabel + " 连接"}
+                    aria-label="断开代码托管连接"
+                    onClick={() => void disconnectProvider()}
+                    disabled={gitBusy}
+                  >
+                    <Icon name="x" size={12} />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="composer-git-connect"
+                  onClick={() => {
+                    setConnectOpen((current) => !current);
+                    setGitError(null);
+                  }}
+                >
+                  <Icon name="globe" size={12} />
+                  连接 {providerLabel}
+                </button>
+              )}
+              {connectOpen && !activeGit?.connected && (
+                <form
+                  className="composer-git-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submitGitToken();
+                  }}
+                >
+                  <input
+                    type="password"
+                    aria-label={providerLabel + " 访问令牌"}
+                    placeholder="粘贴访问令牌"
+                    value={gitToken}
+                    autoComplete="off"
+                    onChange={(event) => setGitToken(event.target.value)}
+                  />
+                  <button type="submit" disabled={gitBusy || !gitToken.trim()}>
+                    连接
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConnectOpen(false);
+                      setGitToken("");
+                      setGitError(null);
+                    }}
+                  >
+                    取消
+                  </button>
+                  {gitError && (
+                    <span className="composer-git-error">{gitError}</span>
+                  )}
+                </form>
+              )}
+              {gitError && !connectOpen && (
+                <span className="composer-git-error">{gitError}</span>
+              )}
             </>
           )}
         </div>

@@ -90,6 +90,26 @@ export interface WorkspaceFile {
   type: "file" | "dir";
 }
 
+export type GitProviderId = "github" | "gitlab" | "gitee";
+
+export interface GitProviderStatus {
+  provider: GitProviderId;
+  label: string;
+  connected: boolean;
+  login?: string;
+  name?: string;
+}
+
+export interface GitRepo {
+  id: string;
+  name: string;
+  fullName: string;
+  private: boolean;
+  url: string;
+  defaultBranch: string;
+  updatedAt: string;
+}
+
 
 export interface ToolCall {
   id: string;

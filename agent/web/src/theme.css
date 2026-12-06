@@ -828,6 +828,78 @@ pre,
   color: var(--text);
 }
 
+/* ---------- 云端代码托管：连接 / 仓库浏览 ---------- */
+.composer-git-connect,
+.composer-git-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--muted);
+  font-size: 10.5px;
+  padding: 0 8px;
+}
+
+.composer-git-connect:hover,
+.composer-git-icon:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.composer-git-icon {
+  width: 26px;
+  padding: 0;
+}
+
+.composer-git-note {
+  font-size: 9.5px;
+  color: var(--muted-2);
+  white-space: nowrap;
+}
+
+.composer-git-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.composer-git-form input {
+  width: 150px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--text);
+  font-size: 10.5px;
+  padding: 0 7px;
+}
+
+.composer-git-form button {
+  height: 26px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 10.5px;
+  padding: 0 8px;
+}
+
+.composer-git-form button:disabled {
+  opacity: 0.55;
+}
+
+.composer-git-error {
+  flex-basis: 100%;
+  font-size: 10px;
+  color: var(--bad);
+  max-width: 220px;
+}
+
 /* ---------- 任务页：列表化，去掉巨型卡与巨大空框 ---------- */
 .content-view {
   padding-top: 20px;
