@@ -219,7 +219,11 @@ ignore unknown event types.
 |---|---|---|
 | `workspace_list` | no | List a directory (skips `.git`, `node_modules`, build dirs) |
 | `workspace_read` | no | Read a UTF-8 file up to 200 KB |
+| `workspace_grep` | no | Search file contents (safe regex or fixed string, glob filter, line/column, result cap) |
 | `workspace_write` | **yes** | Create/overwrite a file up to 200 KB |
+| `workspace_edit` | **yes** | Exact `oldText`→`newText` replacement without rewriting the rest of the file |
+| `workspace_move` | **yes** | Move/rename a file or directory (overwrite is opt-in) |
+| `workspace_delete` | **yes** | Delete a file, or a directory with `recursive=true` |
 | `plan_set` | no | Replace the visible plan (max 20 steps) |
 | `shell_run` | **yes** | Run one command through a **separately started local executor** (opt-in; see below) |
 
