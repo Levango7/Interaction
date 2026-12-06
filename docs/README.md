@@ -46,6 +46,7 @@
 | [prism/COMPAT-ENV-REQUEST.en.md](prism/COMPAT-ENV-REQUEST.en.md) | **English** runtime-compatibility environment request（海外 / 英文环境用）：Ubuntu / Debian / RHEL / macOS / Windows 机器清单，与信创版**同一探针、同一判据** |
 | [prism/COMPAT-ENV-CARD.en.html](prism/COMPAT-ENV-CARD.en.html) | 上一份的 **A4 one-page print edition** (English) |
 | [prism/POSITIONING-toC.md](prism/POSITIONING-toC.md) | **定位备忘：Prism 是 toC 产品**（2026-12-02 确认）：确认了什么、**优先级怎么重排**（信创降为条件触发 / CLI·桌面壳·零配置上手升 P0 / 高并发改为明确边界）、对决策单 D1–D8 的修正、toC 特有的三个必答题 |
+| [prism/CLOUD-WORKSPACE-AND-EXECUTOR.md](prism/CLOUD-WORKSPACE-AND-EXECUTOR.md) | **云端工作区与执行器设计与口径**（2026-12-07 定稿）：对标 Codex/Qoder/MiniMax Code/ZCode 的能力矩阵；D1–D8 决定（云端=本地镜像、不做远程执行/云沙箱、模型不碰 token、执行器随桌面打包默认关闭、pull 仅 ff、不自动 push）；PR-028/029 的接口与验收 |
 | [../desktop/README.md](../desktop/README.md) | **Prism Agent 桌面版**（Electron 宿主）：架构、三步验证、**当前验证状态（哪些实测过、哪些没跑过）**、toC 用户路径、已知边界 |
 | [cloud-sync-incremental-contract.md](cloud-sync-incremental-contract.md) | 云同步增量契约 |
 | [oauth-login-design.md](oauth-login-design.md) | 第三方登录设计与回调契约 |
