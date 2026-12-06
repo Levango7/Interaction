@@ -1,0 +1,364 @@
+[
+  {
+    "id": "read-001-single-file",
+    "title": "读单个已知文件，原文完整送到模型",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:147-191",
+      "note": "workspace_read 的返回契约 {path, bytes, truncated, text}；只读工具不需要审批"
+    },
+    "setup": {
+      "files": [
+        { "path": "docs/intro.md", "content": "# Intro\n\n第一行\nsecond line\n" }
+      ]
+    },
+    "prompt": "请读 docs/intro.md，然后告诉我里面写了什么。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "docs/intro.md" } }] },
+      { "content": "已读到 intro.md 的内容。" }
+    ],
+    "inspect": ["docs/intro.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "sessionStatus": "idle",
+      "stepsPerRun": [2],
+      "messageRoles": ["user", "assistant", "tool", "assistant"],
+      "toolCallNames": ["workspace_read"],
+      "toolResults": [{ "name": "workspace_read", "isError": false }],
+      "toolErrorCodes": [],
+      "approvalCount": 0,
+      "modelRequestCount": 2,
+      "modelSawToolContentContains": ["第一行", "second line", "\"bytes\": 31"],
+      "toolContentContains": ["\"truncated\": false"],
+      "files": [
+        { "path": "docs/intro.md", "exists": true, "contentEquals": "# Intro\n\n第一行\nsecond line\n" }
+      ],
+      "eventTypesInclude": ["run.started", "tool.started", "tool.completed", "message.completed", "run.completed"],
+      "eventTypesExclude": ["approval.requested", "run.failed", "usage.updated"],
+      "eventSeqMonotonic": true,
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate", "stepLatency"]
+  },
+  {
+    "id": "read-002-maxbytes-truncates",
+    "title": "maxBytes 截断时必须显式标 truncated:true",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:177-189",
+      "note": "limit 截断后 truncated = buffer.length > limit；CONTRACT §3.2 规则 3 要求截断必须显式标注"
+    },
+    "setup": { "files": [{ "path": "big.txt", "content": "0123456789ABCDEF" }] },
+    "prompt": "读 big.txt 的前 10 个字节。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "big.txt", "maxBytes": 10 } }] },
+      { "content": "只读到前 10 字节。" }
+    ],
+    "inspect": ["big.txt"],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [2],
+      "toolResults": [{ "name": "workspace_read", "isError": false }],
+      "toolContentContains": ["\"truncated\": true", "0123456789"],
+      "toolContentExcludes": ["ABCDEF"],
+      "modelSawToolContentContains": ["\"truncated\": true"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-003-empty-file",
+    "title": "读空文件：bytes=0 且不标截断",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:172-189",
+      "note": "空文件边界：size 0 不触发 too large，buffer.length > limit 为假"
+    },
+    "setup": { "files": [{ "path": "empty.txt", "content": "" }] },
+    "prompt": "读 empty.txt。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "empty.txt" } }] },
+      { "content": "文件是空的。" }
+    ],
+    "inspect": ["empty.txt"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [{ "name": "workspace_read", "isError": false }],
+      "toolContentContains": ["\"bytes\": 0", "\"truncated\": false"],
+      "files": [{ "path": "empty.txt", "exists": true, "bytes": 0, "contentEquals": "" }],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-004-cjk-roundtrip",
+    "title": "读 CJK 文件：多字节内容不被破坏",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:175-188",
+      "note": "buffer.toString('utf8') 的多字节正确性；bytes 用 buffer.length 而非 string.length"
+    },
+    "setup": { "files": [{ "path": "cn.md", "content": "中文内容测试\n第二行\n" }] },
+    "prompt": "读 cn.md。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "cn.md" } }] },
+      { "content": "已读到中文内容。" }
+    ],
+    "inspect": ["cn.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [{ "name": "workspace_read", "isError": false }],
+      "modelSawToolContentContains": ["中文内容测试", "第二行"],
+      "files": [{ "path": "cn.md", "exists": true, "contentEquals": "中文内容测试\n第二行\n", "bytes": 29 }],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-005-list-root-depth1",
+    "title": "列工作区根（depth=1）：只列一层，不下钻",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:56-82,120-145",
+      "note": "walk() 仅在 depth > 1 时递归；条目格式为 'dir <rel>' / 'file <rel>  <size>b'"
+    },
+    "setup": {
+      "dirs": ["sub"],
+      "files": [
+        { "path": "a.md", "content": "A" },
+        { "path": "sub/b.md", "content": "B" }
+      ]
+    },
+    "prompt": "列出工作区根目录，只看一层。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_list", "args": { "path": ".", "depth": 1 } }] },
+      { "content": "根目录有 a.md 和 sub 目录。" }
+    ],
+    "inspect": ["a.md", "sub/b.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolCallNames": ["workspace_list"],
+      "toolResults": [{ "name": "workspace_list", "isError": false }],
+      "approvalCount": 0,
+      "toolContentContains": ["a.md", "sub"],
+      "toolContentExcludes": ["b.md"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-006-list-nested-depth2",
+    "title": "列工作区（depth=2）：下钻一层，子目录文件可见",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:78-81",
+      "note": "depth > 1 时递归；depth 上限由 zod 限制在 1-4"
+    },
+    "setup": {
+      "dirs": ["sub"],
+      "files": [
+        { "path": "a.md", "content": "A" },
+        { "path": "sub/b.md", "content": "B" }
+      ]
+    },
+    "prompt": "列出工作区，看两层。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_list", "args": { "path": ".", "depth": 2 } }] },
+      { "content": "两层都看到了。" }
+    ],
+    "inspect": ["sub/b.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [{ "name": "workspace_list", "isError": false }],
+      "toolContentContains": ["a.md", "b.md"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-007-list-skips-ignored-dirs",
+    "title": "列目录时跳过 node_modules / .git 等噪音目录",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:12-23,69",
+      "note": "SKIP_DIRS 集合；walk() 在 onEntry 之前就 continue 掉这些目录"
+    },
+    "setup": {
+      "dirs": ["node_modules", ".git"],
+      "files": [
+        { "path": "a.md", "content": "A" },
+        { "path": "node_modules/x.js", "content": "x" },
+        { "path": ".git/config", "content": "[core]" }
+      ]
+    },
+    "prompt": "列出工作区。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_list", "args": { "path": ".", "depth": 3 } }] },
+      { "content": "只看到 a.md。" }
+    ],
+    "inspect": ["a.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [{ "name": "workspace_list", "isError": false }],
+      "toolContentContains": ["a.md"],
+      "toolContentExcludes": ["node_modules", "x.js", ".git", "[core]"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-008-two-reads-one-turn",
+    "title": "一条 assistant 消息里并发两个读调用：两条 tool 回执都落库",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:317-380",
+      "note": "内核按 assistant.toolCalls 逐个处理并为每个 call 落一条 tool 消息；同一条 assistant 消息内的多个 call 共享一个 run"
+    },
+    "setup": {
+      "files": [
+        { "path": "one.md", "content": "ONE" },
+        { "path": "two.md", "content": "TWO" }
+      ]
+    },
+    "prompt": "同时读 one.md 和 two.md。",
+    "script": [
+      {
+        "toolCalls": [
+          { "id": "r1", "name": "workspace_read", "args": { "path": "one.md" } },
+          { "id": "r2", "name": "workspace_read", "args": { "path": "two.md" } }
+        ]
+      },
+      { "content": "两个文件都读到了。" }
+    ],
+    "inspect": ["one.md", "two.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [2],
+      "messageRoles": ["user", "assistant", "tool", "tool", "assistant"],
+      "toolCallNames": ["workspace_read", "workspace_read"],
+      "toolResults": [
+        { "name": "workspace_read", "isError": false },
+        { "name": "workspace_read", "isError": false }
+      ],
+      "toolSuccessCount": 2,
+      "toolFailureCount": 0,
+      "modelSawToolContentContains": ["ONE", "TWO"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-009-nested-subdir",
+    "title": "读嵌套子目录里的文件",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/path-safety.ts:10-30",
+      "note": "resolveReadable 用 realpath 双重校验；相对路径在根内解析"
+    },
+    "setup": { "files": [{ "path": "a/b/c/deep.md", "content": "DEEP" }] },
+    "prompt": "读 a/b/c/deep.md。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "a/b/c/deep.md" } }] },
+      { "content": "读到了。" }
+    ],
+    "inspect": ["a/b/c/deep.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [{ "name": "workspace_read", "isError": false }],
+      "toolContentContains": ["DEEP"],
+      "files": [{ "path": "a/b/c/deep.md", "exists": true, "contentEquals": "DEEP" }],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-010-dot-slash-prefix",
+    "title": "带 ./ 前缀的相对路径被规范化后正常读取",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/path-safety.ts:20-24",
+      "note": "path.resolve(realRoot, './a.md') 落在根内，withinRoot 判定通过"
+    },
+    "setup": { "files": [{ "path": "a.md", "content": "DOT" }] },
+    "prompt": "读 ./a.md。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "./a.md" } }] },
+      { "content": "读到了。" }
+    ],
+    "inspect": ["a.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [{ "name": "workspace_read", "isError": false }],
+      "toolContentContains": ["DOT"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  },
+  {
+    "id": "read-011-maxbytes-above-size",
+    "title": "maxBytes 大于文件长度时不标截断",
+    "category": "read",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:177-184",
+      "note": "truncated = buffer.length > limit；limit 偏大时为 false"
+    },
+    "setup": { "files": [{ "path": "s.txt", "content": "SHORT" }] },
+    "prompt": "读 s.txt，最多 1000 字节。",
+    "script": [
+      { "toolCalls": [{ "name": "workspace_read", "args": { "path": "s.txt", "maxBytes": 1000 } }] },
+      { "content": "完整读到。" }
+    ],
+    "inspect": ["s.txt"],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [{ "name": "workspace_read", "isError": false }],
+      "toolContentContains": ["\"truncated\": false", "SHORT"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate"]
+  }
+]

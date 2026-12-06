@@ -1,0 +1,62 @@
+[
+  {
+    "id": "search-001-grep-literal",
+    "title": "按字面量在单个文件里定位内容",
+    "category": "search",
+    "status": "blocked",
+    "source": {
+      "kind": "roadmap-criterion",
+      "ref": "docs/prism/ROADMAP.md:178,145",
+      "note": "PR-005 判据 ①「workspace_grep 正则 + glob + 结果上限」；§3 #9「本地搜索」明确当前内核只能 workspace_list 整树列出，模型无法高效定位"
+    },
+    "blockedReason": "内核没有内容检索工具。`GET /api/tools` 实测只有 workspace_list / workspace_read / workspace_write / plan_set 四个工具（`agent/server/src/tool-registry.ts:17`），其中没有任何一个能按内容匹配。workspace_list 只能列文件名与大小，`workspace_read` 一次只能读一个文件且单文件上限 200KB —— 要「搜一个词」只能把整个工作区逐个读一遍，O(文件数) 次工具调用。补齐能力：PR-005（workspace_grep）。"
+  },
+  {
+    "id": "search-002-grep-regex-across-tree",
+    "title": "用正则跨整个工作区搜索并给出命中位置",
+    "category": "search",
+    "status": "blocked",
+    "source": {
+      "kind": "roadmap-criterion",
+      "ref": "docs/prism/ROADMAP.md:178",
+      "note": "PR-005 判据 ①：workspace_grep 正则 + glob + 结果上限"
+    },
+    "blockedReason": "同上：缺 workspace_grep。跨树正则搜索是「搜索」类的核心判据，没有它这一整类题目都无法给出可断言的结果（无法断言「命中集合正确」，因为根本没有命中集合）。补齐能力：PR-005。"
+  },
+  {
+    "id": "search-003-grep-with-glob",
+    "title": "用 glob 限定搜索范围（如只搜 *.ts）",
+    "category": "search",
+    "status": "blocked",
+    "source": {
+      "kind": "roadmap-criterion",
+      "ref": "docs/prism/ROADMAP.md:178",
+      "note": "PR-005 判据 ①：workspace_grep 的 glob 维度"
+    },
+    "blockedReason": "同上：缺 workspace_grep，因此 glob 维度也不存在。补齐能力：PR-005。"
+  },
+  {
+    "id": "search-004-grep-result-cap",
+    "title": "搜索结果超上限时显式标注截断，不静默丢结果",
+    "category": "search",
+    "status": "blocked",
+    "source": {
+      "kind": "roadmap-criterion",
+      "ref": "docs/prism/ROADMAP.md:178 + docs/prism/CONTRACT.md:203",
+      "note": "PR-005 判据 ①「结果上限」+ CONTRACT §3.2 规则 3「截断必须显式标注」"
+    },
+    "blockedReason": "同上：缺 workspace_grep，结果上限这条判据无处落地。注意内核已有同类机制可参照 —— `workspace_list` 的 MAX_LIST_ENTRIES=500 与 `kernel.ts` 的 truncateToolPayload 都会显式标注截断，但那是列表/工具结果层的，不是搜索层的。补齐能力：PR-005。"
+  },
+  {
+    "id": "search-005-search-then-edit",
+    "title": "搜到位置后做最小改动（搜索与编辑的组合闭环）",
+    "category": "search",
+    "status": "blocked",
+    "source": {
+      "kind": "roadmap-criterion",
+      "ref": "docs/prism/ROADMAP.md:178",
+      "note": "PR-005 判据 ④「端到端：自然语言完成『改一处 → 跑 lint → 读输出 → 再改』全程不需人工粘贴」的前两段"
+    },
+    "blockedReason": "同时缺两件能力：workspace_grep（定位）与 workspace_edit（最小改动）。即便用 workspace_read + workspace_write 硬凑，也只能整文件重写，无法断言「只改了目标那一处」—— 用整文件覆盖冒充「最小改动」等于伪造通过，故标 blocked。补齐能力：PR-005。"
+  }
+]

@@ -1,0 +1,584 @@
+[
+  {
+    "id": "contract-001-health",
+    "title": "GET /api/health：免鉴权可达，报 provider=fake、shell 未启用",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:117",
+      "note": "「GET /api/health —— 内核/模型/工作区状态（不含任何密钥）」；同时是本评测集零联网的运行时证据"
+    },
+    "httpSteps": [{ "label": "health", "method": "GET", "path": "/api/health" }],
+    "expect": {
+      "httpStatuses": [200],
+      "httpErrorCodes": [null],
+      "httpResponseContains": [
+        "\"ok\":true",
+        "\"name\":\"prism-agent\"",
+        "\"id\":\"fake\"",
+        "\"demo\":true",
+        "\"enabled\":false"
+      ],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-002-tools-endpoint",
+    "title": "GET /api/tools：实测只有 4 个内置工具，shell_run 未注册",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:135 + agent/server/src/tool-registry.ts:17",
+      "note": "ROADMAP §6「工具迁移率 0/13【实测：内核仅 4 工具】」的运行时复核；也是 search / refactor 两类题 blocked 的直接证据"
+    },
+    "httpSteps": [{ "label": "tools", "method": "GET", "path": "/api/tools" }],
+    "expect": {
+      "httpStatuses": [200],
+      "httpToolNames": ["workspace_list", "workspace_read", "workspace_write", "plan_set"],
+      "httpResponseContains": ["\"requiresApproval\":true", "\"requiresApproval\":false"],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-003-fakemodel-plain-chat",
+    "title": "FakeModel 普通对话：一次模型往返、无工具、无 delta、无 usage",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:62-71",
+      "note": "「streams a plain assistant answer and completes the run」——同时固化 F-02：FakeModel 不发 delta、不报 usage"
+    },
+    "prompt": "你好，请介绍一下你自己。",
+    "expect": {
+      "runOutcome": "completed",
+      "sessionStatus": "idle",
+      "stepsPerRun": [1],
+      "messageRoles": ["user", "assistant"],
+      "toolCallNames": [],
+      "assistantContains": "本地演示模型",
+      "deltaEventCount": 0,
+      "usageEventCount": 0,
+      "eventTypesInclude": ["run.started", "message.created", "message.completed", "run.completed"],
+      "eventTypesExclude": [
+        "tool.started",
+        "approval.requested",
+        "run.failed",
+        "message.delta",
+        "usage.updated"
+      ],
+      "eventSeqMonotonic": true,
+      "noEgress": true
+    },
+    "metrics": ["steps", "stepLatency"]
+  },
+  {
+    "id": "contract-004-sse-replay-from-zero",
+    "title": "SSE 按 seq 回放：after=0 重连能拿全 7 条 backlog",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:132,144",
+      "note": "「GET /api/sessions/:id/events?after=N —— SSE，按 seq 回放」；「after=N 补发 ≤2000 条 backlog」"
+    },
+    "prompt": "你好",
+    "httpSteps": [
+      {
+        "label": "replay-from-zero",
+        "sse": true,
+        "path": "/api/sessions/{sessionId}/events",
+        "after": 0,
+        "waitForType": "run.completed",
+        "timeoutMs": 4000,
+        "idleMs": 200
+      }
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "httpSseCounts": [7],
+      "httpSseTypesInclude": [
+        "session.updated",
+        "message.created",
+        "run.started",
+        "message.completed",
+        "run.completed"
+      ],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-005-sse-no-duplicate-after-lastseq",
+    "title": "SSE 续传：after=lastSeq 不重复推送任何事件",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:144",
+      "note": "「seq 在单会话内单调递增；前端按 seq 续传」——after 已见最大 seq 必须补 0 条"
+    },
+    "prompt": "你好",
+    "httpSteps": [
+      {
+        "label": "detail",
+        "method": "GET",
+        "path": "/api/sessions/{sessionId}",
+        "capture": { "lastSeq": "data.lastSeq" }
+      },
+      {
+        "label": "sse-after-last",
+        "sse": true,
+        "path": "/api/sessions/{sessionId}/events",
+        "after": "{lastSeq}",
+        "timeoutMs": 800,
+        "idleMs": 0
+      }
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "httpErrorCodes": [null, null],
+      "httpResponseContains": ["\"lastSeq\""],
+      "httpSseCounts": [0],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-006-empty-message-400",
+    "title": "空消息起 run：400 empty_message",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:109,131 + agent/server/src/kernel.ts:189-190",
+      "note": "统一信封 { ok:false, error:{ code, message } }；内核对空消息抛 400"
+    },
+    "httpSteps": [
+      {
+        "label": "empty-message",
+        "method": "POST",
+        "path": "/api/sessions/{sessionId}/messages",
+        "body": { "content": "" }
+      }
+    ],
+    "expect": {
+      "httpStatuses": [400],
+      "httpErrorCodes": ["empty_message"],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-007-unknown-session-404",
+    "title": "查不存在的会话：404 not_found",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:128 + agent/server/src/index.ts:671-680",
+      "note": "getSessionDetail 返回 undefined 时 404"
+    },
+    "httpSteps": [
+      { "label": "unknown-session", "method": "GET", "path": "/api/sessions/no-such-session" }
+    ],
+    "expect": {
+      "httpStatuses": [404],
+      "httpErrorCodes": ["not_found"],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-008-fakemodel-plan",
+    "title": "FakeModel 出计划：plan_set 整表替换，step id 按序号生成（F-05）",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:265-284",
+      "note": "「plan_set updates the visible plan」——3 步、首个 running；本例额外固化 step id 为 step-1..3"
+    },
+    "prompt": "请先给我一个计划",
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [2],
+      "toolCallNames": ["plan_set"],
+      "toolResults": [{ "name": "plan_set", "isError": false }],
+      "approvalCount": 0,
+      "planStepCount": 3,
+      "planStepTitles": ["理解目标", "查看工作区", "产出结果"],
+      "planStepStatuses": ["running", "pending", "pending"],
+      "planStepIds": ["step-1", "step-2", "step-3"],
+      "eventTypesInclude": ["plan.updated", "tool.started", "tool.completed", "run.completed"],
+      "noEgress": true
+    },
+    "metrics": ["steps", "toolSuccessRate", "stepLatency"]
+  },
+  {
+    "id": "contract-009-context-endpoint",
+    "title": "GET /api/sessions/:id/context：返回估算占用、预算、窗口条数与四段分解",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:154,158",
+      "note": "「上下文占用快照：token 估算 / 预算 / 窗口内条数 / 最近一次模型 usage」；预算缺省 12000"
+    },
+    "prompt": "你好",
+    "httpSteps": [
+      { "label": "context", "method": "GET", "path": "/api/sessions/{sessionId}/context" }
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "httpResponseContains": [
+        "\"estimatedContextTokens\"",
+        "\"contextTokenBudget\"",
+        "\"messagesInContext\"",
+        "\"breakdown\"",
+        "\"systemTokens\"",
+        "\"toolDefinitionTokens\""
+      ],
+      "contextSnapshotHas": [
+        "estimatedContextTokens",
+        "contextTokenBudget",
+        "messagesInContext",
+        "breakdown"
+      ],
+      "contextBreakdownHas": [
+        "systemTokens",
+        "messageTokens",
+        "toolResultTokens",
+        "toolDefinitionTokens"
+      ],
+      "contextTokenBudget": 12000,
+      "contextEstimatedTokensAtLeast": 50,
+      "noEgress": true
+    },
+    "metrics": ["tokenUsage"]
+  },
+  {
+    "id": "contract-010-approval-already-resolved-409",
+    "title": "重复裁决同一张审批卡：409 already_resolved（单次消费）",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:392-396",
+      "note": "「assert.rejects(kernel.resolveApproval(approval.id, 'approved'), /already resolved/)」——A3 架构决定：审批单次消费"
+    },
+    "prompt": "请写 a.md",
+    "approvalPolicy": [{ "decision": "approve" }],
+    "httpSteps": [
+      {
+        "label": "resolve-again",
+        "method": "POST",
+        "path": "/api/approvals/{approvalId}",
+        "body": { "decision": "approve" }
+      }
+    ],
+    "inspect": ["a.md"],
+    "expect": {
+      "runOutcome": "completed",
+      "approvals": [{ "toolName": "workspace_write", "status": "approved" }],
+      "httpStatuses": [409],
+      "httpErrorCodes": ["already_resolved"],
+      "files": [{ "path": "a.md", "exists": true }],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-011-busy-409",
+    "title": "会话有活跃 run 时再起 run：409 busy",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "agent/server/src/kernel.ts:225-232",
+      "note": "startRun 在会话 running / waiting_approval 时抛 409 busy；本例让审批悬空以制造 waiting_approval"
+    },
+    "prompt": "请写 a.md",
+    "timeoutMs": 900,
+    "approvalPolicy": [{ "decision": "none" }],
+    "httpSteps": [
+      {
+        "label": "second-run",
+        "method": "POST",
+        "path": "/api/sessions/{sessionId}/messages",
+        "body": { "content": "你好" }
+      }
+    ],
+    "inspect": ["a.md"],
+    "expect": {
+      "runOutcome": "waiting_approval",
+      "sessionStatus": "waiting_approval",
+      "approvals": [{ "toolName": "workspace_write", "status": "pending" }],
+      "httpStatuses": [409],
+      "httpErrorCodes": ["busy"],
+      "filesAbsent": ["a.md"],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-012-unknown-model-400",
+    "title": "指定不存在的模型：400 unknown_model",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "agent/server/src/kernel.ts:194-197",
+      "note": "startRun 校验 modelName 是否在已注册模型表里"
+    },
+    "httpSteps": [
+      {
+        "label": "unknown-model",
+        "method": "POST",
+        "path": "/api/sessions/{sessionId}/messages",
+        "body": { "content": "你好", "model": "no-such-model" }
+      }
+    ],
+    "expect": {
+      "httpStatuses": [400],
+      "httpErrorCodes": ["unknown_model"],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-013-invalid-mode-silently-ignored",
+    "title": "非法 mode 被 HTTP 层静默丢弃（内核的 invalid_mode 400 不可达，F-08）",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-defect-guard",
+      "ref": "agent/server/src/index.ts:757-759 + agent/server/src/kernel.ts:219-222",
+      "note": "F-08：index.ts 只在 mode ∈ {code,work,design} 时才透传，非法值被丢弃；内核的 invalid_mode 校验因此在 HTTP 契约层不可达。permissionMode / reasoningEffort 同理"
+    },
+    "httpSteps": [
+      {
+        "label": "invalid-mode",
+        "method": "POST",
+        "path": "/api/sessions/{sessionId}/messages",
+        "body": { "content": "你好", "mode": "chaos" }
+      }
+    ],
+    "expect": {
+      "httpStatuses": [202],
+      "httpErrorCodes": [null],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-014-session-rename",
+    "title": "PATCH /api/sessions/:id：标题空白被规范化",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:157-161",
+      "note": "「renames a session with normalized whitespace」——连续空白折成一个并 trim"
+    },
+    "httpSteps": [
+      {
+        "label": "rename",
+        "method": "PATCH",
+        "path": "/api/sessions/{sessionId}",
+        "body": { "title": "  评测   改名  " }
+      }
+    ],
+    "expect": {
+      "httpStatuses": [200],
+      "httpResponseContains": ["\"title\":\"评测 改名\""],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-015-audit-endpoint",
+    "title": "GET /api/audit：审计事件挂在保留 session id 下，不混进会话流",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:155",
+      "note": "「GET /api/audit?limit= —— 内核级审计（外部工作区根），倒序取最新」"
+    },
+    "httpSteps": [{ "label": "audit", "method": "GET", "path": "/api/audit?limit=10" }],
+    "expect": {
+      "httpStatuses": [200],
+      "httpResponseContains": ["\"events\"", "\"total\""],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-016-workspace-files-endpoint",
+    "title": "GET /api/workspaces/:id/files：只读文件列表，区分 file / dir",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:125 + agent/server/src/index.ts:621-662",
+      "note": "「GET /api/workspaces/:id/files?path=. —— 只读文件列表」"
+    },
+    "setup": {
+      "dirs": ["sub"],
+      "files": [{ "path": "a.md", "content": "A" }]
+    },
+    "httpSteps": [
+      {
+        "label": "files",
+        "method": "GET",
+        "path": "/api/workspaces/{workspaceId}/files?path=."
+      }
+    ],
+    "expect": {
+      "httpStatuses": [200],
+      "httpResponseContains": ["a.md", "\"type\":\"file\"", "\"type\":\"dir\""],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-017-unknown-approval-404",
+    "title": "裁决不存在的审批卡：404 not_found",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "agent/server/src/kernel.ts:278-279",
+      "note": "resolveApproval 对未知 approvalId 抛 404"
+    },
+    "httpSteps": [
+      {
+        "label": "unknown-approval",
+        "method": "POST",
+        "path": "/api/approvals/no-such-approval",
+        "body": { "decision": "approve" }
+      }
+    ],
+    "expect": {
+      "httpStatuses": [404],
+      "httpErrorCodes": ["not_found"],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-018-cancel-unknown-run-404",
+    "title": "取消不存在的 run：404 not_found",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:134 + agent/server/src/index.ts:864-878",
+      "note": "「POST /api/runs/:id/cancel —— 中断 run」；kernel.cancel 返回 false 时 404"
+    },
+    "httpSteps": [
+      {
+        "label": "cancel-unknown",
+        "method": "POST",
+        "path": "/api/runs/no-such-run/cancel",
+        "body": {}
+      }
+    ],
+    "expect": {
+      "httpStatuses": [404],
+      "httpErrorCodes": ["not_found"],
+      "noEgress": true
+    },
+    "metrics": ["contract"]
+  },
+  {
+    "id": "contract-019-fakemodel-shell-not-registered",
+    "title": "未配执行器时 `$ ` 前缀消息退化为普通对话，不伪造执行成功",
+    "category": "contract",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/model.ts:298-317",
+      "note": "「没配执行器时保持普通聊天，不会伪造『执行成功』」——诚实性原则（README §七）"
+    },
+    "prompt": "$ echo hello",
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [1],
+      "toolCallNames": [],
+      "approvalCount": 0,
+      "eventTypesExclude": ["tool.started", "approval.requested", "run.failed"],
+      "assistantContains": "本地演示模型",
+      "noEgress": true
+    },
+    "metrics": ["steps"]
+  },
+  {
+    "id": "contract-020-egress-guard-selftest",
+    "title": "零联网守卫自证：真发非 loopback 的 http/https/net 意图必须全被拦，loopback 服务不误伤",
+    "category": "contract",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "guardSelfTest": true,
+    "source": {
+      "kind": "security-boundary",
+      "ref": "agent/eval/lib/no-egress.mjs:verifyGuard",
+      "note": "守卫射程自证：仅靠『出网尝试 0』无法区分『没有出网意图』与『守卫拦住了意图』。本题真去调 http.request/get、https.request、net.Socket.connect 打非 loopback 目标，断言全被拦；再真起 loopback server 验证不误伤服务端与本地流量。"
+    },
+    "prompt": "确认出网守卫射程。",
+    "script": [{ "content": "守卫自证完成。" }],
+    "expect": {
+      "guardAttemptedCount": 5,
+      "guardBlockedCount": 5,
+      "guardAllBlocked": true,
+      "guardLoopbackOk": true,
+      "guardBlockedKindsInclude": ["http.request", "http.get", "https.request", "net.Socket.connect"],
+      "noEgress": true
+    },
+    "metrics": []
+  }
+]
