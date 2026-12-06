@@ -17,14 +17,16 @@ export function buildSystemPrompt(input: {
     "5. Never invent command output, file contents, test results, or tool results.",
     "6. If a tool fails, report the real error and try a safer alternative.",
     "7. Finish with a concise answer: what changed, what was verified, and what remains.",
+    "8. Search with workspace_grep before editing. For existing files prefer workspace_edit (exact old/new text) over workspace_write (full rewrite).",
+    "9. workspace_write, workspace_edit, workspace_move and workspace_delete require user approval; never claim they ran before approval.",
     "",
-    "Tool naming: workspace_list, workspace_read, workspace_write, plan_set.",
+    "Tool naming: workspace_list, workspace_read, workspace_grep, workspace_write, workspace_edit, workspace_move, workspace_delete, plan_set.",
   ];
   if (input.shellEnabled) {
     lines.splice(lines.length - 1, 0,
-      "8. A user message that starts with \"$ \" is a terminal command. Call shell_run with the exact remainder of the line as `command`; never rewrite it. shell_run requires approval.",
+      "10. A user message that starts with \"$ \" is a terminal command. Call shell_run with the exact remainder of the line as `command`; never rewrite it. shell_run requires approval.",
     );
-    lines[lines.length - 1] = "Tool naming: workspace_list, workspace_read, workspace_write, plan_set, shell_run.";
+    lines[lines.length - 1] = "Tool naming: workspace_list, workspace_read, workspace_grep, workspace_write, workspace_edit, workspace_move, workspace_delete, plan_set, shell_run.";
   }
   return lines.join("\n");
 }
