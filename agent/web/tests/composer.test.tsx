@@ -275,15 +275,22 @@ describe("Composer 输入区", () => {
     expect(order).toBeGreaterThan(selectOrder);
   });
 
-  it("本地/云端切换：本地选工作区，云端选托管平台与仓库", async () => {
+  it("本地/云端切换：本地选工作区，云端未连接时给真实连接入口", async () => {
     renderComposer();
     expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "云端" }));
     expect(screen.getByRole("button", { name: "代码托管" })).toBeInTheDocument();
-    const repo = screen.getByRole("button", { name: "云端仓库" });
-    expect(repo).toBeDisabled();
-    expect(repo.textContent).toContain("未连接仓库");
+    expect(
+      screen.getByRole("button", { name: /连接 GitHub/ }),
+    ).toBeInTheDocument();
+    /* 未连接时不显示仓库下拉，也不伪造仓库列表。 */
+    expect(screen.queryByRole("button", { name: "云端仓库" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /连接 GitHub/ }));
+    expect(screen.getByLabelText("GitHub 访问令牌")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByLabelText("GitHub 访问令牌")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "本地" }));
     expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();

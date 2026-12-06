@@ -25,6 +25,15 @@ contextBridge.exposeInMainWorld("prismDesktop", {
    */
   setModelConfig: (cfg) => ipcRenderer.invoke("prism:set-model-config", cfg),
 
+  /**
+   * 代码托管 token：经 IPC 交主进程 safeStorage 加密保存；
+   * 渲染进程只拿 { ok, code? }，永远读不回明文。
+   */
+  saveGitToken: (provider, token) =>
+    ipcRenderer.invoke("prism:save-git-token", provider, token),
+  clearGitToken: (provider) =>
+    ipcRenderer.invoke("prism:clear-git-token", provider),
+
   /** 交系统浏览器打开（主进程校验 http/https）。 */
   openExternal: (url) => ipcRenderer.invoke("prism:open-external", url),
 

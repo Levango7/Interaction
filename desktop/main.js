@@ -34,6 +34,11 @@ const {
   loadModelConfig,
   saveModelConfig,
 } = require("./lib/model-config.js");
+const {
+  loadGitTokens,
+  saveGitToken,
+  clearGitToken,
+} = require("./lib/git-config.js");
 
 const APP_NAME = "Prism Agent";
 
@@ -235,7 +240,33 @@ async function startKernel() {
   const info = await kernel.start();
   kernelInfo = { port: info.port, token: info.token, base: kernel.apiBase };
   console.log("[prism-desktop] kernel ready on " + kernelInfo.base);
+  await applyStoredGitTokens();
   return kernelInfo;
+}
+
+/** 把 safeStorage 里的代码托管 token 回填给新内核（token 不进渲染进程）。 */
+async function applyStoredGitTokens() {
+  if (!kernelInfo) return;
+  const tokens = loadGitTokens();
+  for (const [provider, token] of Object.entries(tokens)) {
+    try {
+      await fetch(kernelInfo.base + "/api/git/connect", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer " + kernelInfo.token,
+        },
+        body: JSON.stringify({ provider, token }),
+      });
+    } catch (error) {
+      console.warn(
+        "[prism-desktop] git token restore failed for " +
+          provider +
+          ": " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
 }
 
 async function restartKernel() {
@@ -243,6 +274,7 @@ async function restartKernel() {
   console.log("[prism-desktop] restarting kernel…");
   const info = await kernel.restart();
   kernelInfo = { port: info.port, token: info.token, base: kernel.apiBase };
+  await applyStoredGitTokens();
   return kernelInfo;
 }
 
@@ -355,6 +387,34 @@ ipcMain.handle("prism:set-model-config", async (event, payload) => {
       ok: false,
       message: error instanceof Error ? error.message : String(error),
       code: error && error.code ? error.code : "save_failed",
+    };
+  }
+});
+
+ipcMain.handle("prism:save-git-token", async (event, provider, token) => {
+  assertTrustedSender(event);
+  try {
+    saveGitToken(String(provider || ""), String(token || ""));
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+      code: error && error.code ? error.code : "save_failed",
+    };
+  }
+});
+
+ipcMain.handle("prism:clear-git-token", async (event, provider) => {
+  assertTrustedSender(event);
+  try {
+    clearGitToken(String(provider || ""));
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+      code: error && error.code ? error.code : "clear_failed",
     };
   }
 });

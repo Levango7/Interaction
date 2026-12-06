@@ -12,6 +12,7 @@ import { buildSystemPrompt } from "./prompts.js";
 import { AgentStore } from "./store.js";
 import { ToolRegistry } from "./tool-registry.js";
 import { createShellTool } from "./shell-tool.js";
+import { GitRepository, isGitProvider } from "./git-providers.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
@@ -31,6 +32,8 @@ if (recovered.running || recovered.waiting) {
 }
 const bus = new EventBus();
 const tools = new ToolRegistry();
+/* 云端代码托管连接：token 只存进程内存，重启失效（桌面端另行 safeStorage 回填）。 */
+const gitRepos = new GitRepository();
 if (config.shellExecutor) {
   tools.register(createShellTool(config.shellExecutor));
   console.log("[prism-agent] shell executor enabled: " + config.shellExecutor.url);
@@ -459,6 +462,68 @@ async function route(
         requiresApproval: tool.requiresApproval,
       })),
     });
+    return;
+  }
+
+  if (pathname === "/api/git/status" && method === "GET") {
+    sendOk(response, { providers: gitRepos.status() });
+    return;
+  }
+
+  if (pathname === "/api/git/connect" && method === "POST") {
+    const body = objectBody(await readBody(request, config.bodyLimitBytes));
+    if (!isGitProvider(body.provider)) {
+      sendError(response, 400, "bad_request", "provider must be github, gitlab or gitee");
+      return;
+    }
+    if (typeof body.token !== "string") {
+      sendError(response, 400, "bad_request", "token must be a string");
+      return;
+    }
+    try {
+      const provider = await gitRepos.connect(body.provider, body.token);
+      sendOk(response, { provider });
+    } catch (error) {
+      sendError(
+        response,
+        400,
+        "git_connect_failed",
+        error instanceof Error ? error.message : "connect failed",
+      );
+    }
+    return;
+  }
+
+  if (pathname === "/api/git/disconnect" && method === "POST") {
+    const body = objectBody(await readBody(request, config.bodyLimitBytes));
+    if (!isGitProvider(body.provider)) {
+      sendError(response, 400, "bad_request", "provider must be github, gitlab or gitee");
+      return;
+    }
+    gitRepos.disconnect(body.provider);
+    sendOk(response, { providers: gitRepos.status() });
+    return;
+  }
+
+  if (pathname === "/api/git/repos" && method === "GET") {
+    const provider = url.searchParams.get("provider");
+    if (!isGitProvider(provider)) {
+      sendError(response, 400, "bad_request", "provider must be github, gitlab or gitee");
+      return;
+    }
+    try {
+      sendOk(response, {
+        provider,
+        repos: await gitRepos.listRepos(provider),
+      });
+    } catch (error) {
+      sendError(
+        response,
+        502,
+        "git_provider_error",
+        error instanceof Error ? error.message : "provider request failed",
+      );
+    }
     return;
   }
 

@@ -39,6 +39,14 @@ export interface DesktopApi {
     /** 省略 = 保留原 Key；null 或 "" = 清除 Key。 */
     key?: string | null;
   }): Promise<{ ok: boolean; hasKey?: boolean; message?: string; code?: string }>;
+  /** 代码托管 token：只交给主进程 safeStorage 保存，读不回明文。 */
+  saveGitToken(
+    provider: string,
+    token: string,
+  ): Promise<{ ok: boolean; message?: string; code?: string }>;
+  clearGitToken(
+    provider: string,
+  ): Promise<{ ok: boolean; message?: string; code?: string }>;
   openExternal(url: string): Promise<{ ok: boolean }>;
   /** 打开桌面端自带的「模型接入」窗口（模型配置的**唯一**入口）。 */
   openModelSetup(): Promise<{ ok: boolean }>;

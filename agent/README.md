@@ -184,6 +184,10 @@ All JSON endpoints use `{ ok: true, data }` or `{ ok: false, error: { code, mess
 | `POST` | `/api/approvals/:id` | `{ decision: "approve" \| "reject", reason? }` |
 | `POST` | `/api/runs/:id/cancel` | Abort a run |
 | `GET` | `/api/tools` | Tool metadata |
+| `GET` | `/api/git/status` | GitHub / GitLab / Gitee connection status |
+| `POST` | `/api/git/connect` | `{ provider, token }` → validate with the provider and keep the token in process memory |
+| `POST` | `/api/git/disconnect` | `{ provider }` |
+| `GET` | `/api/git/repos?provider=` | List up to 100 repositories for a connected provider |
 
 Event types: `session.updated`, `message.created`, `message.delta`, `message.completed`,
 `tool.started`, `tool.completed`, `approval.requested`, `approval.resolved`, `plan.updated`,
@@ -192,6 +196,17 @@ Event types: `session.updated`, `message.created`, `message.delta`, `message.com
 `usage.updated` is emitted **only when the model endpoint actually reports usage** — a missing
 usage is reported as missing rather than estimated to a plausible-looking number. Clients must
 ignore unknown event types.
+
+### Cloud repositories (GitHub / GitLab / Gitee)
+
+The composer’s **云端** mode can connect a code-hosting account with a personal access token
+and list repositories. The kernel only talks to the three fixed provider APIs (no
+user-supplied URLs), caps responses at 2 MB / 10 s, and keeps tokens **in process memory
+only** — a kernel restart drops them. The desktop shell is the persistence layer: it stores
+tokens through Electron `safeStorage` (`git-tokens.enc`, fail-closed when the OS keychain is
+unavailable) and re-injects them into a freshly started kernel. **Cloud workspaces are not
+implemented yet**: selecting a repository is browsing-only, and the UI labels it 仅浏览 rather
+than pretending the agent can edit a remote checkout.
 
 ## Context and usage
 
