@@ -72,6 +72,7 @@
 
   <div class="row">
     <button id="save">保存并启动</button>
+    <button id="test" class="ghost">测试连接</button>
     <button id="skip" class="ghost">先用演示内核</button>
   </div>
 
@@ -133,6 +134,25 @@
       }
     } catch (error) {
       msg(error instanceof Error ? error.message : String(error), "err");
+      button.disabled = false;
+    }
+  });
+
+  $("test").addEventListener("click", async () => {
+    if (!api) return;
+    const button = $("test");
+    button.disabled = true;
+    msg("测试连接中…");
+    try {
+      const result = await api.testModelConnection({
+        base: $("base").value.trim(),
+        model: $("model").value.trim(),
+        key: $("key").value.trim() || undefined,
+      });
+      msg(result.message, result.ok ? "ok" : "err");
+    } catch (error) {
+      msg(error instanceof Error ? error.message : String(error), "err");
+    } finally {
       button.disabled = false;
     }
   });
