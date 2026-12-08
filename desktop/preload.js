@@ -26,6 +26,13 @@ contextBridge.exposeInMainWorld("prismDesktop", {
   setModelConfig: (cfg) => ipcRenderer.invoke("prism:set-model-config", cfg),
 
   /**
+   * 测试模型连通性（不保存配置）。
+   * Key 只在主进程内存里参与这一次请求，不落盘、不回传渲染进程。
+   */
+  testModelConnection: (cfg) =>
+    ipcRenderer.invoke("prism:test-model-connection", cfg),
+
+  /**
    * 代码托管 token：经 IPC 交主进程 safeStorage 加密保存；
    * 渲染进程只拿 { ok, code? }，永远读不回明文。
    */
