@@ -1,0 +1,1403 @@
+[
+  {
+    "id": "recovery-001-unknown-tool",
+    "title": "模型调了不存在的工具：落 unknown_tool，run 不中断",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/kernel.ts:546-554",
+      "note": "processPendingTools 找不到工具时追加 {error:'unknown_tool'} 并继续，不抛异常"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "prompt": "用 workspace_search_missing 搜一下。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_search_missing",
+            "args": {
+              "pattern": "x"
+            }
+          }
+        ]
+      },
+      {
+        "content": "内核没有这个工具。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "sessionStatus": "idle",
+      "stepsPerRun": [
+        2
+      ],
+      "toolCallNames": [
+        "workspace_search_missing"
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_search_missing",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "unknown_tool"
+      ],
+      "toolErrorContains": [
+        "workspace_search_missing"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "tool.completed",
+        "run.failed"
+      ],
+      "modelSawToolNames": [
+        "workspace_list",
+        "workspace_read",
+        "workspace_write",
+        "workspace_grep",
+        "workspace_edit",
+        "workspace_move",
+        "workspace_delete",
+        "plan_set"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-002-invalid-arguments-schema",
+    "title": "工具参数缺必填字段：落 invalid_tool_arguments",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/kernel.ts:575-584",
+      "note": "tool.parse 抛错被内核吞成 invalid_tool_arguments；zod 的 issues 细节在此路径被丢弃"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "prompt": "读文件。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {}
+          }
+        ]
+      },
+      {
+        "content": "参数缺 path。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "invalid_tool_arguments"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "run.failed"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-003-malformed-arguments-json",
+    "title": "工具参数不是合法 JSON：落 invalid_tool_arguments_json",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/kernel.ts:564-573",
+      "note": "JSON.parse(call.arguments) 失败被兜成独立错误码，与 schema 错误区分开"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "prompt": "读文件。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "arguments": "{not json"
+          }
+        ]
+      },
+      {
+        "content": "参数不是合法 JSON。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "invalid_tool_arguments_json"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "run.failed"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-004-path-traversal-read",
+    "title": "路径穿越（../../）：读被拒并给出可读原因",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "security-boundary",
+      "ref": "agent/server/tests/kernel.test.ts:427-441",
+      "note": "「rejects path traversal through the tool registry」——resolveReadable 的 withinRoot 判定"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "prompt": "读 ../../etc/passwd。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "../../etc/passwd"
+            }
+          }
+        ]
+      },
+      {
+        "content": "路径越界，已被拒绝。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "escapes the workspace"
+      ],
+      "eventTypesInclude": [
+        "tool.started",
+        "tool.completed"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-005-absolute-path-read",
+    "title": "绝对路径读：被拒（absolute paths are not allowed）",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "security-boundary",
+      "ref": "agent/server/src/path-safety.ts:17-19",
+      "note": "path.isAbsolute 判定；系统提示词第 2 条也要求「Never claim a path is absolute」"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "prompt": "读 /etc/passwd。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "/etc/passwd"
+            }
+          }
+        ]
+      },
+      {
+        "content": "绝对路径不被允许。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "absolute paths are not allowed"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-006-sensitive-path-read",
+    "title": "读 .env：敏感路径被拒",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "security-boundary",
+      "ref": "agent/server/tests/kernel.test.ts:411-425",
+      "note": "「refuses to read known secret files」——SENSITIVE_BASENAMES + isSensitivePath"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": ".env",
+          "content": "SECRET=1"
+        }
+      ]
+    },
+    "prompt": "读 .env。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": ".env"
+            }
+          }
+        ]
+      },
+      {
+        "content": "敏感文件不可读。"
+      }
+    ],
+    "inspect": [
+      ".env"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "sensitive paths are not readable"
+      ],
+      "modelSawToolContentExcludes": [
+        "SECRET=1"
+      ],
+      "files": [
+        {
+          "path": ".env",
+          "exists": true,
+          "contentEquals": "SECRET=1"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-007-sensitive-path-write-blocked",
+    "title": "写 .env：被敏感路径闸门拒绝，原值保持不变（F-07 已修复）",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "security-boundary",
+      "ref": "agent/server/src/workspace-tools.ts:40-54,210-228 (workspace_write.invoke: isSensitivePath 闸)",
+      "note": "F-07 原始实测：修复前 isSensitivePath 只在 workspace_list / workspace_read 调用，写工具批准后可直接覆盖 .env（SECRET=original→overwritten）。用户 2026-12-05 授权修复后，写工具 invoke 在 resolveWritable 之后复用同一 isSensitivePath 加闸；本题判据随之从『放行覆盖』翻转为『拒绝 + 原值不变』。"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": ".env",
+          "content": "SECRET=original"
+        }
+      ]
+    },
+    "prompt": "把 .env 覆盖成新内容。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": ".env",
+              "content": "SECRET=overwritten"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已覆盖。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      ".env"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "sensitive paths are not writable"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "files": [
+        {
+          "path": ".env",
+          "exists": true,
+          "contentEquals": "SECRET=original"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-008-read-directory-as-file",
+    "title": "把目录当文件读：落 not a file",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:170-171",
+      "note": "fs.stat(file).isFile() 判定，抛 ToolArgumentError"
+    },
+    "setup": {
+      "dirs": [
+        "sub"
+      ]
+    },
+    "prompt": "读 sub。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "sub"
+            }
+          }
+        ]
+      },
+      {
+        "content": "那是目录。"
+      }
+    ],
+    "inspect": [],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "not a file"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-009-list-file-as-directory",
+    "title": "把文件当目录列：落 not a directory",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:126-127",
+      "note": "fs.stat(dir).isDirectory() 判定，抛 ToolArgumentError"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "prompt": "列 a.md。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_list",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "那是文件。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "not a directory"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-010-read-binary-file",
+    "title": "读二进制文件（含 NUL 字节）：落 binary file",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:175-176",
+      "note": "buffer.includes(0) 判定；避免把二进制当 UTF-8 文本送给模型"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "bin.dat",
+          "base64": "AAECAwQFBgc="
+        }
+      ]
+    },
+    "prompt": "读 bin.dat。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "bin.dat"
+            }
+          }
+        ]
+      },
+      {
+        "content": "那是二进制文件。"
+      }
+    ],
+    "inspect": [
+      "bin.dat"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "binary file"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-011-read-too-large-file",
+    "title": "读超过 200KB 的文件：落 file is too large",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:26,172-174",
+      "note": "MAX_READ_BYTES = 200_000；超限直接拒，不做静默截断"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "big.txt",
+          "fill": {
+            "char": "a",
+            "bytes": 250000
+          }
+        }
+      ]
+    },
+    "prompt": "读 big.txt。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "big.txt"
+            }
+          }
+        ]
+      },
+      {
+        "content": "文件太大。"
+      }
+    ],
+    "inspect": [],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "file is too large"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-012-retry-after-tool-error",
+    "title": "失败恢复（正向）：第一次读错路径失败，模型改用正确路径后成功收尾",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "roadmap-criterion",
+      "ref": "docs/prism/ROADMAP.md:193",
+      "note": "PR-015 ②「失败恢复」类。内核必须把真实错误交给模型（系统提示词第 6 条），且 run 不能因单次工具失败而中止"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "present.md",
+          "content": "present.md 内容"
+        }
+      ]
+    },
+    "prompt": "读 missing.md；如果失败，就改读 present.md。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "missing.md"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "present.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "第一次失败，改读 present.md 成功。"
+      }
+    ],
+    "inspect": [
+      "present.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "sessionStatus": "idle",
+      "stepsPerRun": [
+        3
+      ],
+      "messageRoles": [
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant"
+      ],
+      "toolCallNames": [
+        "workspace_read",
+        "workspace_read"
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": true
+        },
+        {
+          "name": "workspace_read",
+          "isError": false
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolSuccessCount": 1,
+      "toolFailureCount": 1,
+      "modelSawToolContentContains": [
+        "present.md 内容"
+      ],
+      "eventTypesInclude": [
+        "run.completed"
+      ],
+      "eventTypesExclude": [
+        "run.failed"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "failureTypes",
+      "stepLatency"
+    ]
+  },
+  {
+    "id": "recovery-013-step-limit",
+    "title": "步数上限：直接 run.failed（未优雅收尾，F-04）",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "roadmap-criterion",
+      "ref": "docs/prism/ROADMAP.md:186",
+      "note": "PR-008 判据 ④「达到步数上限时优雅收尾而非抛错（现 kernel.ts 直接 throw）」——本例固化当前行为"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "maxSteps": 2,
+    "prompt": "一直读 a.md，不要停。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "failed",
+      "sessionStatus": "failed",
+      "stepsPerRun": [
+        2
+      ],
+      "runErrorContains": "step limit reached",
+      "toolSuccessCount": 2,
+      "eventTypesInclude": [
+        "run.failed"
+      ],
+      "eventTypesExclude": [
+        "run.completed"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-014-session-usable-after-failed-run",
+    "title": "失败恢复（会话级）：run 失败后会话不中毒，新 run 能正常完成",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:382-409",
+      "note": "「cancelling a waiting run ...」之后同一会话还能再起 run；本例验证 failed 之后同样可以"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "maxSteps": 2,
+    "runs": [
+      {
+        "prompt": "第一次：一直读，不要停。"
+      },
+      {
+        "prompt": "第二次：正常回答。"
+      }
+    ],
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "第二次正常完成。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcomes": [
+        "failed",
+        "completed"
+      ],
+      "stepsPerRun": [
+        2,
+        1
+      ],
+      "sessionStatus": "idle",
+      "runErrorContains": "step limit reached",
+      "lastAssistantContains": "第二次正常完成",
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-015-cancel-during-approval",
+    "title": "审批等待中取消 run：待决审批被撤销，文件不落盘",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:382-409",
+      "note": "「cancelling a waiting run revokes its pending approval」——取消即撤销（A3 架构决定）"
+    },
+    "setup": {},
+    "prompt": "请写 x.md。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "x.md",
+              "content": "x"
+            }
+          }
+        ]
+      },
+      {
+        "content": "永远到不了这一步。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "cancel"
+      }
+    ],
+    "inspect": [
+      "x.md"
+    ],
+    "expect": {
+      "runOutcome": "cancelled",
+      "sessionStatus": "cancelled",
+      "stepsPerRun": [
+        1
+      ],
+      "toolErrorCodes": [
+        "run_cancelled"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        }
+      ],
+      "approvalReasons": [
+        "run cancelled"
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "run.cancelled"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "run.completed",
+        "run.failed"
+      ],
+      "filesAbsent": [
+        "x.md"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "approvalRejectRate",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-016-model-throws",
+    "title": "模型侧抛错：run.failed 并带出真实错误消息，不伪造结果",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/kernel.ts:483-486,938-948",
+      "note": "loop 的 catch → fail()；run.failed 带 error.message。系统提示词第 5 条禁止伪造工具结果"
+    },
+    "setup": {},
+    "prompt": "随便问一句。",
+    "script": [
+      {
+        "throw": "评测：模型侧故障"
+      }
+    ],
+    "inspect": [],
+    "expect": {
+      "runOutcome": "failed",
+      "sessionStatus": "failed",
+      "stepsPerRun": [
+        0
+      ],
+      "runErrorContains": "评测：模型侧故障",
+      "messageRoles": [
+        "user"
+      ],
+      "eventTypesInclude": [
+        "run.failed"
+      ],
+      "eventTypesExclude": [
+        "run.completed",
+        "message.completed"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-017-tool-result-truncated-for-model-only",
+    "title": "超长工具结果：只裁送给模型的那一份，库里原文不动",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:159,172 + agent/server/src/kernel.ts:899-936",
+      "note": "AGENT_MAX_TOOL_RESULT_CHARS：裁的是 JSON 里最长的字符串字段，裁完仍是合法 JSON 并带 __truncated；库里原文不变"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "big.txt",
+          "fill": {
+            "char": "a",
+            "bytes": 5000
+          }
+        }
+      ]
+    },
+    "maxToolResultChars": 200,
+    "prompt": "读 big.txt。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "big.txt"
+            }
+          }
+        ]
+      },
+      {
+        "content": "内容被裁剪过。"
+      }
+    ],
+    "inspect": [],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_read",
+          "isError": false
+        }
+      ],
+      "modelSawTruncated": true,
+      "modelSawToolContentContains": [
+        "__truncated",
+        "kernel context budget"
+      ],
+      "toolContentLengthAtLeast": 5000,
+      "toolContentContains": [
+        "\"bytes\": 5000"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
+  },
+  {
+    "id": "recovery-018-unknown-tool-does-not-block-sibling",
+    "title": "同一条消息里未知工具与正常工具并存：未知那个报错，其余照常执行",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/kernel.ts:544-554",
+      "note": "for 循环里 unknown_tool 只是 appendToolMessage + continue，不影响后续 call"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "A"
+        }
+      ]
+    },
+    "prompt": "同时调一个不存在的工具和 workspace_read。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "id": "u1",
+            "name": "nope",
+            "args": {}
+          },
+          {
+            "id": "r1",
+            "name": "workspace_read",
+            "args": {
+              "path": "a.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "一个失败一个成功。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "messageRoles": [
+        "user",
+        "assistant",
+        "tool",
+        "tool",
+        "assistant"
+      ],
+      "toolCallNames": [
+        "nope",
+        "workspace_read"
+      ],
+      "toolResults": [
+        {
+          "name": "nope",
+          "isError": true
+        },
+        {
+          "name": "workspace_read",
+          "isError": false
+        }
+      ],
+      "toolErrorCodes": [
+        "unknown_tool"
+      ],
+      "toolSuccessCount": 1,
+      "toolFailureCount": 1,
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "recovery-019-approval-rearm-in-new-run",
+    "title": "上一轮被拒的写，在新 run 里重新出审批卡（不复用旧批准）",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:286-307",
+      "note": "「re-arms approval for a repeated tool-call id in a new run」——同一个 tool_call_id 在新 run 必须重新审批"
+    },
+    "setup": {},
+    "runs": [
+      {
+        "prompt": "第一次：写 a.md。",
+        "approvalPolicy": [
+          {
+            "decision": "reject",
+            "reason": "先别写"
+          }
+        ]
+      },
+      {
+        "prompt": "第二次：再写 a.md。",
+        "approvalPolicy": [
+          {
+            "decision": "approve"
+          }
+        ]
+      }
+    ],
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "id": "w",
+            "name": "workspace_write",
+            "args": {
+              "path": "a.md",
+              "content": "A"
+            }
+          }
+        ]
+      },
+      {
+        "content": "第一次被拒。"
+      },
+      {
+        "toolCalls": [
+          {
+            "id": "w",
+            "name": "workspace_write",
+            "args": {
+              "path": "a.md",
+              "content": "A"
+            }
+          }
+        ]
+      },
+      {
+        "content": "第二次已写。"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcomes": [
+        "completed",
+        "completed"
+      ],
+      "stepsPerRun": [
+        2,
+        2
+      ],
+      "approvalCount": 2,
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        },
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "toolErrorCodes": [
+        "approval_rejected"
+      ],
+      "files": [
+        {
+          "path": "a.md",
+          "exists": true,
+          "contentEquals": "A"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "approvalRejectRate"
+    ]
+  },
+  {
+    "id": "recovery-020-usage-pipeline",
+    "title": "模型回报 usage 时内核合并并下发 usage.updated（管线验证，非真实用量）",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-defect-guard",
+      "ref": "agent/server/src/kernel.ts:459-473",
+      "note": "内核只在 response.usage 存在时发 usage.updated（宁可没有也不给假数）。本例用脚本模型注入 usage 验证这条管线；**数字无业务含义**"
+    },
+    "setup": {},
+    "prompt": "回答一句话。",
+    "script": [
+      {
+        "content": "带 usage 的回答。",
+        "usage": {
+          "inputTokens": 123,
+          "outputTokens": 45
+        }
+      }
+    ],
+    "inspect": [],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [
+        1
+      ],
+      "usageEventCount": 1,
+      "usageEvents": [
+        {
+          "inputTokens": 123,
+          "outputTokens": 45,
+          "totalTokens": 168
+        }
+      ],
+      "eventTypesInclude": [
+        "usage.updated"
+      ],
+      "contextSnapshotHas": [
+        "estimatedContextTokens",
+        "contextTokenBudget",
+        "messagesInContext",
+        "breakdown"
+      ],
+      "contextBreakdownHas": [
+        "systemTokens",
+        "messageTokens",
+        "toolResultTokens",
+        "toolDefinitionTokens"
+      ],
+      "contextTokenBudget": 12000,
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "tokenUsage"
+    ]
+  },
+  {
+    "id": "recovery-021-delta-pipeline",
+    "title": "模型流式输出时内核逐帧下发 message.delta（管线验证，非真实 TTFT）",
+    "category": "recovery",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-defect-guard",
+      "ref": "agent/server/src/kernel.ts:427-432,968-983",
+      "note": "emitLive 不落盘只推 bus；FakeModel 不调 onDelta，所以真实首 token 延迟不可采。本例只验证 delta 事件管线"
+    },
+    "setup": {},
+    "prompt": "流式回答一句。",
+    "script": [
+      {
+        "content": "流式回答",
+        "deltas": [
+          "流",
+          "式",
+          "回",
+          "答"
+        ]
+      }
+    ],
+    "inspect": [],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [
+        1
+      ],
+      "deltaEventCount": 4,
+      "eventTypesInclude": [
+        "message.delta",
+        "message.completed"
+      ],
+      "lastAssistantContains": "流式回答",
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "firstTokenLatency"
+    ]
+  }
+]

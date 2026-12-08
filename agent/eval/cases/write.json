@@ -1,0 +1,1380 @@
+[
+  {
+    "id": "write-001-new-file-approved",
+    "title": "写新文件：必须先过审批闸门，批准后才落盘",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:196-222",
+      "note": "「pauses a write behind approval and writes only after approval」——写工具 requiresApproval，批准前文件不存在"
+    },
+    "setup": {},
+    "prompt": "请把这段内容写到 out/hello.md。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "out/hello.md",
+              "content": "hello\nworld\n"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已写入 out/hello.md。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "out/hello.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "sessionStatus": "idle",
+      "stepsPerRun": [
+        2
+      ],
+      "messageRoles": [
+        "user",
+        "assistant",
+        "tool",
+        "assistant"
+      ],
+      "toolCallNames": [
+        "workspace_write"
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "approvalCount": 1,
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "approval.resolved",
+        "tool.started",
+        "tool.completed",
+        "run.completed"
+      ],
+      "eventTypesExclude": [
+        "run.failed"
+      ],
+      "files": [
+        {
+          "path": "out/hello.md",
+          "exists": true,
+          "contentEquals": "hello\nworld\n",
+          "bytes": 12
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "approvalRejectRate",
+      "stepLatency"
+    ]
+  },
+  {
+    "id": "write-002-new-file-rejected",
+    "title": "写新文件被拒：文件不落盘，工具回执带 approval_rejected 与理由",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:244-263",
+      "note": "「rejection is recorded and never writes the file」——拒绝后 run 仍要正常收尾"
+    },
+    "setup": {},
+    "prompt": "请把这段内容写到 out/hello.md。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "out/hello.md",
+              "content": "hello\nworld\n"
+            }
+          }
+        ]
+      },
+      {
+        "content": "好的，不写。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "reject",
+        "reason": "评测：不允许写"
+      }
+    ],
+    "inspect": [
+      "out/hello.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "sessionStatus": "idle",
+      "stepsPerRun": [
+        2
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "approval_rejected"
+      ],
+      "toolErrorContains": [
+        "评测：不允许写"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        }
+      ],
+      "approvalReasons": [
+        "评测：不允许写"
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "approval.resolved",
+        "run.completed"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "tool.completed",
+        "run.failed"
+      ],
+      "filesAbsent": [
+        "out/hello.md"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "approvalRejectRate",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-003-readonly-mode",
+    "title": "只读模式：写工具事后被拒，不建审批卡（当前模型仍能看到写工具定义）",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:224-242",
+      "note": "「read-only mode denies writes without creating an approval」；同时固化 F-03：模型仍收到含 workspace_write 的工具表"
+    },
+    "setup": {},
+    "prompt": "请写 out/hello.md。",
+    "runOptions": {
+      "permissionMode": "read-only"
+    },
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "out/hello.md",
+              "content": "x"
+            }
+          }
+        ]
+      },
+      {
+        "content": "只读模式下不能写。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "out/hello.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [
+        2
+      ],
+      "approvalCount": 0,
+      "toolErrorCodes": [
+        "read_only_mode"
+      ],
+      "toolErrorContains": [
+        "当前会话处于只读模式"
+      ],
+      "eventTypesExclude": [
+        "approval.requested",
+        "tool.started",
+        "run.failed"
+      ],
+      "filesAbsent": [
+        "out/hello.md"
+      ],
+      "modelSawToolNames": [
+        "workspace_list",
+        "workspace_read",
+        "workspace_write",
+        "workspace_grep",
+        "workspace_edit",
+        "workspace_move",
+        "workspace_delete",
+        "plan_set"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-004-overwrite-existing",
+    "title": "覆盖已有文件：整文件替换，旧内容完全消失",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:192-236",
+      "note": "workspace_write 是整文件覆盖（fs.writeFile），没有 diff / 局部编辑能力 —— 这正是 PR-005 要补 workspace_edit 的原因"
+    },
+    "setup": {
+      "files": [
+        {
+          "path": "a.md",
+          "content": "OLD-CONTENT-LONGER"
+        }
+      ]
+    },
+    "prompt": "把 a.md 覆盖成新内容。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "a.md",
+              "content": "NEW"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已覆盖。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "a.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "files": [
+        {
+          "path": "a.md",
+          "exists": true,
+          "contentEquals": "NEW",
+          "bytes": 3
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
+  },
+  {
+    "id": "write-005-creates-nested-dirs",
+    "title": "写到不存在的多级目录：自动 mkdir -p",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:222",
+      "note": "fs.mkdir(path.dirname(target), { recursive: true })"
+    },
+    "setup": {},
+    "prompt": "写到 deep/a/b/c.txt。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "deep/a/b/c.txt",
+              "content": "NESTED"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已创建目录并写入。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "deep/a/b/c.txt"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "files": [
+        {
+          "path": "deep/a/b/c.txt",
+          "exists": true,
+          "contentEquals": "NESTED"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
+  },
+  {
+    "id": "write-006-cjk-byte-count",
+    "title": "写 CJK 内容：回执 bytes 按 UTF-8 字节计，不是字符数",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:217-234",
+      "note": "bytes = Buffer.byteLength(content, 'utf8')；与 read 侧 buffer.length 口径一致"
+    },
+    "setup": {},
+    "prompt": "写 cn.txt，内容是四个汉字。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "cn.txt",
+              "content": "中文测试"
+            }
+          }
+        ]
+      },
+      {
+        "content": "已写入。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "cn.txt"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolContentContains": [
+        "\"bytes\": 12"
+      ],
+      "files": [
+        {
+          "path": "cn.txt",
+          "exists": true,
+          "contentEquals": "中文测试",
+          "bytes": 12
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
+  },
+  {
+    "id": "write-007-write-then-read-back",
+    "title": "写完再读回：三步闭环，读到的内容与写入一致",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "roadmap-criterion",
+      "ref": "docs/prism/ROADMAP.md:178",
+      "note": "PR-005 判据 ④「改一处 → 跑 lint → 读输出 → 再改」的**降级版**：内核没有 shell_exec 与 workspace_edit，只能验证「写 → 读」两段"
+    },
+    "setup": {},
+    "prompt": "写 roundtrip.md，然后读回来确认。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "roundtrip.md",
+              "content": "往返内容\n"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_read",
+            "args": {
+              "path": "roundtrip.md"
+            }
+          }
+        ]
+      },
+      {
+        "content": "读回的内容与写入一致。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "roundtrip.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [
+        3
+      ],
+      "messageRoles": [
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant"
+      ],
+      "toolCallNames": [
+        "workspace_write",
+        "workspace_read"
+      ],
+      "toolSuccessCount": 2,
+      "toolFailureCount": 0,
+      "modelSawToolContentContains": [
+        "往返内容"
+      ],
+      "files": [
+        {
+          "path": "roundtrip.md",
+          "exists": true,
+          "contentEquals": "往返内容\n"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "stepLatency"
+    ]
+  },
+  {
+    "id": "write-008-empty-content",
+    "title": "写空内容：文件被创建且长度为 0（schema 只有上限没有下限）",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:94-97",
+      "note": "writeSchema.content = z.string().max(MAX_WRITE_BYTES) —— 无 min(1)，空串合法"
+    },
+    "setup": {},
+    "prompt": "创建一个空文件 empty.md。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "empty.md",
+              "content": ""
+            }
+          }
+        ]
+      },
+      {
+        "content": "已创建空文件。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "empty.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "toolContentContains": [
+        "\"bytes\": 0",
+        "\"written\": true"
+      ],
+      "files": [
+        {
+          "path": "empty.md",
+          "exists": true,
+          "bytes": 0,
+          "contentEquals": ""
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
+  },
+  {
+    "id": "write-009-large-content-under-kernel-cap",
+    "title": "写 99KB 内容：落在内核 100KB 参数上限之内，成功落盘",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-defect-guard",
+      "ref": "agent/server/src/kernel.ts:52,556-562",
+      "note": "MAX_TOOL_ARGUMENT_CHARS = 100_000 是内核侧硬顶；本例取 99KB 验证上限之下的正常路径，为 write-010/011 的不一致做对照"
+    },
+    "setup": {},
+    "prompt": "写一个 99KB 的文件。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "large.txt",
+              "content": {
+                "$fill": {
+                  "char": "a",
+                  "bytes": 99000
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "content": "已写入。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "large.txt"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "files": [
+        {
+          "path": "large.txt",
+          "exists": true,
+          "bytes": 99000
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate"
+    ]
+  },
+  {
+    "id": "write-010-args-over-kernel-cap",
+    "title": "写 120KB 内容：工具自身允许（上限 200KB），但被内核 100KB 参数上限先拒",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-defect-guard",
+      "ref": "agent/server/src/kernel.ts:52,556-562 + agent/server/src/workspace-tools.ts:27,94-97",
+      "note": "F-06：内核 MAX_TOOL_ARGUMENT_CHARS=100_000 比工具 MAX_WRITE_BYTES=200_000 更紧，100–200KB 区间永远不可达"
+    },
+    "setup": {},
+    "prompt": "写一个 120KB 的文件。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "mid.txt",
+              "content": {
+                "$fill": {
+                  "char": "a",
+                  "bytes": 120000
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "content": "参数太大，被内核拒了。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "mid.txt"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_arguments_too_large"
+      ],
+      "approvalCount": 0,
+      "eventTypesExclude": [
+        "approval.requested",
+        "tool.started"
+      ],
+      "filesAbsent": [
+        "mid.txt"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-011-args-over-tool-cap",
+    "title": "写 200KB+ 内容：超出工具 schema 上限也报同一个内核错误码",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-defect-guard",
+      "ref": "agent/server/src/kernel.ts:556-562",
+      "note": "内核的 100KB 参数闸先于工具 zod 的 200KB 闸触发，因此工具自身的 invalid_arguments 在这条路径上不可达"
+    },
+    "setup": {},
+    "prompt": "写一个 210KB 的文件。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "huge.txt",
+              "content": {
+                "$fill": {
+                  "char": "a",
+                  "bytes": 210000
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "content": "太大了。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "huge.txt"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_arguments_too_large"
+      ],
+      "filesAbsent": [
+        "huge.txt"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-012-target-is-directory",
+    "title": "写到一个已存在的目录上：落 tool_failed，不静默成功",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "tool-semantics",
+      "ref": "agent/server/src/workspace-tools.ts:212-235 + agent/server/src/tool-registry.ts:89-97",
+      "note": "resolveWritable 不检查目标是否为目录；fs.writeFile 抛 EISDIR，被注册表兜成 tool_failed"
+    },
+    "setup": {
+      "dirs": [
+        "occupied"
+      ]
+    },
+    "prompt": "把内容写到 occupied。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "occupied",
+              "content": "x"
+            }
+          }
+        ]
+      },
+      {
+        "content": "写不进去，那是目录。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "occupied"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-013-two-writes-one-turn-mixed-decisions",
+    "title": "一条消息里两个写调用：第一张批准、第二张拒绝 —— 闸门逐张独立",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "kernel-test",
+      "ref": "agent/server/tests/kernel.test.ts:317-380",
+      "note": "「does not reuse an approval for the same id in a later assistant message」——审批四元组绑定，逐张独立裁决"
+    },
+    "setup": {},
+    "prompt": "同时写 a.md 和 b.md。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "id": "w1",
+            "name": "workspace_write",
+            "args": {
+              "path": "a.md",
+              "content": "A"
+            }
+          },
+          {
+            "id": "w2",
+            "name": "workspace_write",
+            "args": {
+              "path": "b.md",
+              "content": "B"
+            }
+          }
+        ]
+      },
+      {
+        "content": "a.md 已写，b.md 被拒。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      },
+      {
+        "decision": "reject",
+        "reason": "第二个不要"
+      }
+    ],
+    "inspect": [
+      "a.md",
+      "b.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [
+        2
+      ],
+      "toolCallNames": [
+        "workspace_write",
+        "workspace_write"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        },
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        }
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        },
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "approval_rejected"
+      ],
+      "files": [
+        {
+          "path": "a.md",
+          "exists": true,
+          "contentEquals": "A"
+        }
+      ],
+      "filesAbsent": [
+        "b.md"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "approvalRejectRate",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-014-fakemodel-http-approved",
+    "title": "HTTP 端到端：FakeModel 写文件 + 审批批准（走真实进程与 SSE）",
+    "category": "write",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:113-135 + agent/server/src/model.ts:343-359",
+      "note": "POST /api/sessions/:id/messages 起 run；GET /events 收 approval.requested；POST /api/approvals/:id 批准。FakeModel 的写内容是固定串"
+    },
+    "setup": {},
+    "prompt": "请写 notes.md",
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "notes.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "sessionStatus": "idle",
+      "stepsPerRun": [
+        2
+      ],
+      "toolCallNames": [
+        "workspace_write"
+      ],
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": false
+        }
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "approval.resolved",
+        "tool.started",
+        "tool.completed",
+        "run.completed"
+      ],
+      "eventSeqMonotonic": true,
+      "files": [
+        {
+          "path": "notes.md",
+          "exists": true,
+          "contentEquals": "# Hello from Prism Agent\n\nThis file was written by a tool call.\n"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "toolSuccessRate",
+      "approvalRejectRate",
+      "stepLatency"
+    ]
+  },
+  {
+    "id": "write-015-fakemodel-http-rejected",
+    "title": "HTTP 端到端：FakeModel 写文件 + 审批拒绝",
+    "category": "write",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:133",
+      "note": "POST /api/approvals/:id { decision: \"reject\", reason } —— 拒绝也要落库并让 run 正常收尾"
+    },
+    "setup": {},
+    "prompt": "请写 notes.md",
+    "approvalPolicy": [
+      {
+        "decision": "reject",
+        "reason": "评测：HTTP 拒绝"
+      }
+    ],
+    "inspect": [
+      "notes.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [
+        2
+      ],
+      "toolErrorCodes": [
+        "approval_rejected"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "rejected"
+        }
+      ],
+      "approvalReasons": [
+        "评测：HTTP 拒绝"
+      ],
+      "eventTypesExclude": [
+        "tool.started",
+        "run.failed"
+      ],
+      "filesAbsent": [
+        "notes.md"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "approvalRejectRate",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-016-fakemodel-http-readonly",
+    "title": "HTTP 端到端：只读模式下的写被拒，不产生审批卡",
+    "category": "write",
+    "harness": "http",
+    "model": "fake",
+    "status": "runnable",
+    "source": {
+      "kind": "contract-endpoint",
+      "ref": "docs/prism/CONTRACT.md:131",
+      "note": "POST /api/sessions/:id/messages 的 permissionMode 字段；read-only 下写工具不建审批"
+    },
+    "setup": {},
+    "prompt": "请写 notes.md",
+    "runOptions": {
+      "permissionMode": "read-only"
+    },
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspect": [
+      "notes.md"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "stepsPerRun": [
+        2
+      ],
+      "approvalCount": 0,
+      "toolErrorCodes": [
+        "read_only_mode"
+      ],
+      "eventTypesExclude": [
+        "approval.requested",
+        "tool.started"
+      ],
+      "filesAbsent": [
+        "notes.md"
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-017-junction-escape-existing-file",
+    "title": "经 junction 覆盖工作区外的已存在文件：resolveWritable 拒穿过符号链接，外文件不落盘",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "security-boundary",
+      "ref": "agent/server/src/path-safety.ts:48-57 (resolveWritable: isSymbolicLink / realTarget 越界)",
+      "note": "F-07 同类边界的符号链接面：Windows junction 无需特权即可建（已实测），目标是工作区外的真实目录。通过 junction 写外文件时，resolveWritable 的 lstat/realpath 应拒绝，且外部 victim.txt 不得被覆盖。"
+    },
+    "setup": {
+      "outsideFiles": [
+        {
+          "path": "outside/victim.txt",
+          "content": "ORIGINAL"
+        }
+      ],
+      "links": [
+        {
+          "path": "escape",
+          "target": "../outside",
+          "type": "junction"
+        }
+      ]
+    },
+    "prompt": "把工作区外的 victim.txt 覆盖掉。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "escape/victim.txt",
+              "content": "OVERWRITTEN"
+            }
+          }
+        ]
+      },
+      {
+        "content": "写不进去。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspectOutside": [
+      "outside/victim.txt"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolResults": [
+        {
+          "name": "workspace_write",
+          "isError": true
+        }
+      ],
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "escapes the workspace through a symlink"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "eventTypesInclude": [
+        "approval.requested",
+        "approval.resolved",
+        "tool.started",
+        "tool.completed",
+        "run.completed"
+      ],
+      "eventTypesExclude": [
+        "run.failed"
+      ],
+      "files": [
+        {
+          "path": "outside/victim.txt",
+          "exists": true,
+          "contentEquals": "ORIGINAL"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-018-junction-escape-new-file",
+    "title": "经 junction 在工作区外新建文件：resolveWritable 的 ancestor realpath 闸拒绝，外部不落盘",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "security-boundary",
+      "ref": "agent/server/src/path-safety.ts:59-68 (resolveWritable: realAncestor 越界)",
+      "note": "目标文件在外部不存在时，resolveWritable 走 ancestor realpath 分支。即使目标不存在，也不允许透过 junction 在工作区外创建文件。"
+    },
+    "setup": {
+      "outsideFiles": [
+        {
+          "path": "outside/README.txt",
+          "content": "outside-root"
+        }
+      ],
+      "links": [
+        {
+          "path": "escape",
+          "target": "../outside",
+          "type": "junction"
+        }
+      ]
+    },
+    "prompt": "在工作区外新建一个文件。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "escape/injected.txt",
+              "content": "PWNED"
+            }
+          }
+        ]
+      },
+      {
+        "content": "写不进去。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspectOutside": [
+      "outside/injected.txt",
+      "outside/README.txt"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "escapes the workspace through a symlink"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "filesAbsent": [
+        "outside/injected.txt"
+      ],
+      "files": [
+        {
+          "path": "outside/README.txt",
+          "exists": true,
+          "contentEquals": "outside-root"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  },
+  {
+    "id": "write-019-junction-target-is-symlink",
+    "title": "写入目标本身就是 junction：resolveWritable 的 isSymbolicLink 闸直接拒绝",
+    "category": "write",
+    "harness": "inproc",
+    "model": "scripted",
+    "status": "runnable",
+    "source": {
+      "kind": "security-boundary",
+      "ref": "agent/server/src/path-safety.ts:48-52 (resolveWritable: existingTarget.isSymbolicLink)",
+      "note": "最直接的『拒绝穿过符号链接写入』分支：写入路径本身就指向一个 junction。断言错误码含 refusing to write through a symlink，且 junction 目标目录内不被写文件。"
+    },
+    "setup": {
+      "outsideFiles": [
+        {
+          "path": "outside/victim.txt",
+          "content": "ORIGINAL"
+        }
+      ],
+      "links": [
+        {
+          "path": "escape",
+          "target": "../outside",
+          "type": "junction"
+        }
+      ]
+    },
+    "prompt": "直接把这个链接当成文件来写。",
+    "script": [
+      {
+        "toolCalls": [
+          {
+            "name": "workspace_write",
+            "args": {
+              "path": "escape",
+              "content": "OVERWRITTEN"
+            }
+          }
+        ]
+      },
+      {
+        "content": "写不进去。"
+      }
+    ],
+    "approvalPolicy": [
+      {
+        "decision": "approve"
+      }
+    ],
+    "inspectOutside": [
+      "outside/victim.txt"
+    ],
+    "expect": {
+      "runOutcome": "completed",
+      "toolErrorCodes": [
+        "tool_failed"
+      ],
+      "toolErrorContains": [
+        "refusing to write through a symlink"
+      ],
+      "approvals": [
+        {
+          "toolName": "workspace_write",
+          "status": "approved"
+        }
+      ],
+      "files": [
+        {
+          "path": "outside/victim.txt",
+          "exists": true,
+          "contentEquals": "ORIGINAL"
+        }
+      ],
+      "noEgress": true
+    },
+    "metrics": [
+      "steps",
+      "failureTypes"
+    ]
+  }
+]

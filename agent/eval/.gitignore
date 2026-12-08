@@ -1,0 +1,8 @@
+# 本目录的评测基线报告必须入库。
+#
+# 仓库根 `.gitignore` 第 22 行有一条 `baseline*`（无斜杠 ⇒ 任意层级生效），
+# 它会把 `agent/eval/baseline/` 整个忽略掉 —— 基线数字就永远进不了版本库。
+#
+# 这里按仓库既有先例（根 `.gitignore` 里的 `!visual-regression-template/baselines/`）
+# 在本目录显式反选。**只新增本文件，不改仓库根 `.gitignore`。**
+!baseline/
