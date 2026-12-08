@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>信创环境采集操作卡 · Prism Agent</title>
+<style>
+  @page { size: A4 portrait; margin: 8mm 8mm 7mm; }
+  :root{ --ink:#151a21; --ink2:#39424f; --mut:#6a7583; --line:#d6dce4; --line2:#eef1f5;
+         --bg:#f6f8fa; --accent:#1f5fbf; --ok:#1c6b4a; --warn:#a8501b; --warnbg:#fdf6ee; }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+       color:var(--ink);font-size:8pt;line-height:1.36;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  h1,h2,h3{margin:0;font-weight:700}
+  p{margin:0 0 3pt}
+  table{border-collapse:collapse;width:100%;font-size:7.2pt;line-height:1.28}
+  th,td{border:1px solid var(--line);padding:2pt 3pt;text-align:left;vertical-align:top}
+  th{background:var(--bg);font-weight:700;color:var(--ink2)}
+  code{font-family:"Cascadia Mono",Consolas,monospace;font-size:6.9pt;background:#f0f3f7;padding:0 2pt;border-radius:2px}
+  pre{font-family:"Cascadia Mono",Consolas,monospace;font-size:6.9pt;background:#f4f6f9;
+      border-left:2.2pt solid var(--accent);padding:3.5pt 5pt;margin:0 0 3.5pt;white-space:pre-wrap;line-height:1.4}
+  .wrap{max-width:194mm;margin:0 auto}
+  header{border-bottom:1.8pt solid var(--ink);padding-bottom:3.5pt;margin-bottom:5pt;
+         display:flex;justify-content:space-between;align-items:flex-end;gap:10pt}
+  header h1{font-size:14pt;letter-spacing:.2pt}
+  header .sub{font-size:7pt;color:var(--mut);margin-top:1.6pt}
+  header .meta{text-align:right;font-size:6.8pt;color:var(--mut);white-space:nowrap;line-height:1.45}
+  section{border:1px solid var(--line);border-radius:3px;padding:4pt 5pt;margin-bottom:4pt;break-inside:avoid}
+  .sh{display:flex;align-items:baseline;gap:4pt;border-bottom:.8pt solid var(--line2);padding-bottom:2pt;margin-bottom:3pt}
+  .sh .idx{font-size:6.5pt;color:#fff;background:var(--ink);border-radius:2px;padding:.5pt 3.2pt;font-weight:700}
+  .sh h2{font-size:9pt}
+  .sh .note{font-size:6.5pt;color:var(--mut);margin-left:auto}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:4pt}
+  .promise{border:1.2pt solid var(--ok);border-radius:3px;background:#f4fbf7;padding:3.5pt 5pt;margin-bottom:4pt}
+  .promise h3{font-size:8.2pt;color:var(--ok);margin-bottom:2pt}
+  .promise ol{margin:0;padding-left:13pt;font-size:7.2pt}
+  .promise li{margin:0 0 1.4pt}
+  .warnbox{border:1.2pt solid var(--warn);border-radius:3px;background:var(--warnbg);padding:3.5pt 5pt;margin-bottom:4pt}
+  .warnbox h3{font-size:8.2pt;color:var(--warn);margin-bottom:1.6pt}
+  .warnbox p{font-size:7.2pt;margin:0}
+  .rec{width:100%;border-collapse:collapse;font-size:7.2pt}
+  .rec td{border:none;border-bottom:.6pt dotted var(--line);padding:4pt 2pt}
+  .rec .lbl{width:26%;color:var(--ink2);font-weight:700;white-space:nowrap}
+  .faq td:first-child{width:34%;font-weight:700;color:var(--ink2)}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:0}
+  .steps li{counter-increment:s;position:relative;padding-left:15pt;margin-bottom:3.5pt;font-size:7.4pt}
+  .steps li::before{content:counter(s);position:absolute;left:0;top:.5pt;width:10pt;height:10pt;
+    border-radius:50%;background:var(--accent);color:#fff;font-size:6.4pt;font-weight:700;
+    display:flex;align-items:center;justify-content:center}
+  .foot{margin-top:4pt;border-top:.8pt solid var(--line);padding-top:2.6pt;font-size:6.4pt;color:var(--mut)}
+  .foot b{color:var(--ink2)}
+  .pill{display:inline-block;border:.8pt solid var(--line);border-radius:8pt;padding:.3pt 4pt;font-size:6.4pt;color:var(--ink2)}
+  .pill.must{border-color:var(--accent);color:var(--accent);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>信创环境采集操作卡</h1>
+    <div class="sub">Prism Agent · 每台目标机器跑一次 · 约 10 秒 · 只读 · 不需 root</div>
+  </div>
+  <div class="meta">
+    版本 2026-12-02<br>
+    环境编号：<b>E____</b>　架构：<b>____________</b><br>
+    联系人：____________
+  </div>
+</header>
+
+<div class="cols">
+  <section>
+    <div class="sh"><span class="idx">1</span><h2>我们要确认什么</h2></div>
+    <p>确认<b>贵方的操作系统与硬件环境能否运行我们的软件</b>，避免交付后才发现跑不起来。
+    跑一个<b>只读</b>脚本，采集：系统版本、CPU 架构、Node 运行时、存储层能力、TLS 信任链、文件系统语义。</p>
+    <p>不安装我们的软件、不部署、不跑我们的程序、<b>不需要 root</b>。</p>
+    <h3 style="font-size:7.6pt;margin:3pt 0 1.6pt;color:#39424f">我们承诺不做的事</h3>
+    <div class="promise">
+      <h3>边界写死，供 IT 审阅</h3>
+      <ol>
+        <li><b>不读任何业务数据</b>——不碰项目目录、文档、数据库</li>
+        <li><b>不读任何凭据</b>——SSH 私钥 / 环境变量密钥 / npm 凭据一律不读</li>
+        <li><b>不主动外联</b>——唯一网络动作是一次 HTTPS 握手，<b>不上传任何数据</b></li>
+        <li><b>不改系统</b>——不装包、不改配置；唯一写入是临时目录里的临时 SQLite 库，测完即删</li>
+        <li><b>零依赖</b>——只用 Node 内置模块，不装任何 npm 包</li>
+        <li><b>源码随附</b>——可先读源码再决定是否运行</li>
+      </ol>
+    </div>
+    <p class="foot" style="margin-top:2pt">源码见附件 <code>xinchuang-probe.mjs</code>（单文件 · 零依赖 · 约 400 行）。</p>
+  </section>
+
+  <section>
+    <div class="sh"><span class="idx">2</span><h2>每台机器要预装什么</h2></div>
+    <table>
+      <tr><th>项目</th><th>要求</th><th>必需</th></tr>
+      <tr><td><b>Node.js</b></td><td><b>≥ 22.13</b>（或 ≥24），须含<b>对应架构</b>官方构建（x86_64 / arm64 / loongarch64）</td><td><span class="pill must">是</span></td></tr>
+      <tr><td>Node 安装权限</td><td>能否由贵方管理员装 Node 22+（离线包亦可，我方提供）</td><td><span class="pill must">是</span></td></tr>
+      <tr><td>暂装不了 Node 22+</td><td><b>照常跑探针</b>（Node ≥18 即可运行），把 <code>node:sqlite</code> 的「不可用」结论回传</td><td>—</td></tr>
+      <tr><td>内网 HTTPS 地址</td><td>一个内网可达的 HTTPS 地址（验证证书信任链），用 <code>PRISM_PROBE_URL</code> 指定</td><td>建议</td></tr>
+      <tr><td>npm 镜像</td><td>若用内网镜像，告知地址即可（探测优先读 <code>npm_config_registry</code>）</td><td>可选</td></tr>
+      <tr><td>磁盘 / 内存</td><td>≥ 2 GB 磁盘 / ≥ 4 GB 内存</td><td>建议</td></tr>
+      <tr><td colspan="3" style="background:#f6f8fa"><b>不需要预装</b>：任何 npm 包、任何数据库、Python、Java、Docker、我们的软件。</td></tr>
+    </table>
+    <div class="warnbox" style="margin-top:3.5pt">
+      <h3>为什么 Node 22+ 是硬要求</h3>
+      <p>本项目存储层用 Node <b>22.5+ 内置的 <code>node:sqlite</code></b>。版本不足 ⇒ 存储层方案要改
+      （换 PostgreSQL / 达梦驱动），<b>交付形态与工作量都会变</b>。这也是本次采集要拿到的第一个结论。</p>
+    </div>
+  </section>
+</div>
+
+<section>
+  <div class="sh"><span class="idx">3</span><h2>现场操作（三步）</h2><span class="note">普通用户即可，无需提权</span></div>
+  <ol class="steps">
+    <li><b>把探针放上去</b>
+      <pre>cp xinchuang-probe.mjs /tmp/       # 介质拷贝
+# 或：curl -O &lt;下载地址&gt;/xinchuang-probe.mjs</pre>
+    </li>
+    <li><b>跑一次</b>（先跑人读报告，便于现场自查；再产出回传文件）
+      <pre>cd /tmp
+
+# A. 人读报告
+node xinchuang-probe.mjs
+
+# B. 机器可读的回传文件（文件名带环境标识，便于我们归位）
+PRISM_PROBE_URL=https://内网可达地址 \
+  node xinchuang-probe.mjs --json &gt; probe-E1-arm64.json</pre>
+      <p style="margin:0">若提示 <code>node:sqlite 模块不存在</code>——<b>这是正常结论，不是脚本坏了</b>，
+      照常用 <code>--json</code> 跑一次回传即可。内网完全无 HTTPS 时用 <code>--no-network</code>
+      （该项记「未测」，<b>不记通过</b>）。</p>
+    </li>
+    <li><b>回传</b>（三选一）
+      <table style="margin-top:1pt">
+        <tr><th style="width:16%">方式</th><th>做法</th></tr>
+        <tr><td><b>A 推荐</b></td><td>把 <code>probe-&lt;E编号&gt;-&lt;架构&gt;.json</code> 作为附件回邮件/工单</td></tr>
+        <tr><td><b>B</b></td><td>不便传文件时可直接贴人读报告，<b>但优先贴 JSON</b>（字段更全）</td></tr>
+        <tr><td><b>C</b></td><td>完全隔离环境：拷到 U 盘 / 内网共享，由现场人员带出</td></tr>
+      </table>
+    </li>
+  </ol>
+  <p style="margin-top:1pt"><b>回传时请一并注明</b>：① 环境编号与架构　② Node 版本与<b>安装来源</b>（系统包 / 二进制 tar / 离线包）
+  ③ 企业 CA 情况及是否经 <code>NODE_EXTRA_CA_CERTS</code> 挂载　④ <b>是否为本次采集做过临时改动</b>（我们会要求还原）。</p>
+</section>
+
+<div class="cols">
+  <section>
+    <div class="sh"><span class="idx">4</span><h2>机器清单</h2><span class="note">资源有限可先给 E1</span></div>
+    <table>
+      <tr><th>编号</th><th>发行版与版本</th><th>架构</th><th>优先级</th></tr>
+      <tr><td>E1</td><td>麒麟 V10 SP3</td><td>x86_64</td><td><span class="pill must">必需</span></td></tr>
+      <tr><td>E2</td><td>麒麟 V10 SP3</td><td>鲲鹏 ARM64</td><td><span class="pill must">必需</span></td></tr>
+      <tr><td>E3</td><td>统信 UOS 20</td><td>x86_64</td><td><span class="pill must">必需</span></td></tr>
+      <tr><td>E4</td><td>统信 UOS 20</td><td>鲲鹏 ARM64</td><td>强烈建议</td></tr>
+      <tr><td>E5</td><td>openEuler 22.03 LTS</td><td>x86_64</td><td>强烈建议</td></tr>
+      <tr><td>E6</td><td>openEuler 22.03 LTS</td><td>鲲鹏 ARM64</td><td>强烈建议</td></tr>
+      <tr><td>E7</td><td>飞腾 / 龙芯</td><td>ARM64 / LoongArch</td><td>可选</td></tr>
+    </table>
+    <p class="foot" style="margin-top:2pt">请一并告知<b>完整版本号与补丁号</b>，以及该机是否为贵方<b>典型配置</b>（用于容量规划）。
+    矩阵是<b>逐格填写</b>的，缺台不影响启动；<b>没测过的我们不会写成「已支持」</b>。</p>
+  </section>
+
+  <section>
+    <div class="sh"><span class="idx">5</span><h2>常见问题</h2></div>
+    <table class="faq">
+      <tr><td>有风险吗？</td><td>只读系统信息；唯一写入是临时目录里的临时 SQLite 库，测完即删。源码在附件，可先读后跑。</td></tr>
+      <tr><td>要 root 吗？</td><td>不要。只有「装 Node 22+」由贵方管理员自行决定。</td></tr>
+      <tr><td>会读业务数据吗？</td><td>不会。脚本不遍历也不打开任何业务目录。</td></tr>
+      <tr><td>为什么跑 6 台？</td><td>覆盖「3 发行版 × 2 架构」。x86_64 与 ARM64 的 Node 构建、SQLite、TLS 栈可能不同，只测一台的结论不能代表另一类架构。</td></tr>
+      <tr><td>内网完全不能上网？</td><td>用 <code>--no-network</code>；npm 与 HTTPS 两项记「未测」，其余照常。</td></tr>
+      <tr><td>会改 TLS 配置吗？</td><td>不会，只读取并报出。我们特别关注此项：<b>模型 API Key 放在请求头发出</b>，TLS 校验若被关闭即等同明文。</td></tr>
+    </table>
+    <h3 style="font-size:7.6pt;margin:3pt 0 1.6pt;color:#39424f">回执</h3>
+    <table class="rec">
+      <tr><td class="lbl">环境编号 / 架构</td><td></td></tr>
+      <tr><td class="lbl">完整版本号</td><td></td></tr>
+      <tr><td class="lbl">Node 版本 / 来源</td><td></td></tr>
+      <tr><td class="lbl">已装 Node ≥22.13？</td><td>□ 是　□ 否　□ 不允许装</td></tr>
+      <tr><td class="lbl">内网 HTTPS 地址</td><td></td></tr>
+      <tr><td class="lbl">企业 CA / NODE_EXTRA_CA_CERTS</td><td>□ 无　□ 有：</td></tr>
+      <tr><td class="lbl">临时改动</td><td>□ 无　□ 有：</td></tr>
+      <tr><td class="lbl">JSON 文件名 / 现场联系人</td><td></td></tr>
+    </table>
+  </section>
+</div>
+
+<section>
+  <div class="sh"><span class="idx">6</span><h2>我们收到后会做什么</h2></div>
+  <p style="font-size:7.4pt">① 只读 JSON，不索取任何业务环境、账号或数据　② 某项不通过时<b>先给替代方案</b>再提要求，
+  不会直接说「做不了」　③ 若因适配需要贵方改动环境（如必须装 Node 22+），我方<b>提供离线安装包与安装说明</b>并承担验证
+  ④ 采集脚本在贵方环境<b>跑完即结束</b>，不驻留、不自启、不写开机项。</p>
+  <p style="font-size:7.4pt;margin:0"><b>反馈时限</b>：收到 JSON 后 <b>2 个工作日</b>内回首轮结论表（逐格「可行 / 不可行 / 有条件可行」＋不通过项的替代方案）。</p>
+</section>
+
+<div class="foot">
+  <b>联系方式</b>：____________（邮箱 / 企微 / 电话）　　<b>探针与汇总工具</b>：<code>xinchuang-probe.mjs</code>（采集）／<code>xinchuang-merge.mjs</code>（我方汇总，一键出矩阵表）。
+  <b>采集纪律</b>：测不到的项一律记 <code>unknown</code> 并写明原因，<b>绝不填默认值</b>——「测不了」与「测过了」在矩阵里必须是两回事。
+</div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,1109 @@
+/* ===== Prism 主题层 =====
+ * 由 lib/theme.ts 在启动时把偏好写到 <html> 的四个属性：
+ *   data-theme      light | dark
+ *   data-accent     amber | sky | celadon | rose | violet
+ *   data-wallpaper  none | aurora | grid | dots | paper
+ *   data-density    cozy | compact
+ * 本文件只做覆盖，不改 styles.css 的结构；调色板 / 壁纸 / 密度全部在这里。
+ */
+
+:root {
+  /* 底色与壁纸拆成两层：壁纸叠在底色之上，互不覆盖 */
+  --prism-bg:
+    radial-gradient(1000px 640px at 18% -8%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%),
+    radial-gradient(900px 700px at 88% 8%, rgba(127, 185, 232, 0.08), transparent 58%),
+    linear-gradient(160deg, #19130f 0%, #15110e 55%, #120f0c 100%);
+  --prism-wallpaper: none;
+}
+
+body {
+  background: var(--prism-wallpaper), var(--prism-bg);
+  background-attachment: fixed;
+}
+
+/* ---------- 主题色 ---------- */
+:root[data-accent="amber"] {
+  --accent: #f0b24a;
+  --accent-2: #ffd27f;
+  --accent-ink: #3c2510;
+}
+
+:root[data-accent="sky"] {
+  --accent: #66b3e8;
+  --accent-2: #a6d8ff;
+  --accent-ink: #0b2436;
+}
+
+:root[data-accent="celadon"] {
+  --accent: #74c7a4;
+  --accent-2: #b0e8ce;
+  --accent-ink: #0c2e24;
+}
+
+:root[data-accent="rose"] {
+  --accent: #ea8f9f;
+  --accent-2: #f8c1cb;
+  --accent-ink: #3a121b;
+}
+
+:root[data-accent="violet"] {
+  --accent: #ab8ee6;
+  --accent-2: #cfb8f7;
+  --accent-ink: #221338;
+}
+
+:root[data-accent] {
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* ---------- 亮色模式 ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2ece2;
+  --bg-2: #e9e0d3;
+  --panel: rgba(255, 253, 249, 0.88);
+  --panel-solid: #fffdf8;
+  --panel-2: rgba(246, 239, 229, 0.92);
+  --line: rgba(74, 54, 34, 0.15);
+  --line-strong: rgba(74, 54, 34, 0.26);
+  --text: #2a2118;
+  --muted: #5f4d3b;
+  --muted-2: #7b6a57;
+  --shadow: 0 18px 44px rgba(80, 60, 40, 0.12);
+  --prism-bg:
+    radial-gradient(1000px 640px at 14% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    radial-gradient(900px 700px at 90% 2%, rgba(127, 185, 232, 0.1), transparent 60%),
+    linear-gradient(160deg, #f7f1e7 0%, #efe7da 55%, #e9dfd0 100%);
+}
+
+/* 亮色下这些块在 styles.css 里是硬编码深色，必须逐个覆写 */
+:root[data-theme="light"] .topbar {
+  background: rgba(250, 246, 239, 0.9);
+}
+
+:root[data-theme="light"] .sidebar {
+  background: linear-gradient(180deg, rgba(252, 248, 241, 0.9), rgba(244, 237, 227, 0.94));
+}
+
+:root[data-theme="light"] .inspector {
+  background: linear-gradient(180deg, rgba(252, 248, 241, 0.9), rgba(246, 239, 230, 0.94));
+}
+
+:root[data-theme="light"] .composer {
+  background: linear-gradient(170deg, rgba(255, 252, 246, 0.98), rgba(246, 239, 230, 0.98));
+  box-shadow: 0 16px 40px rgba(90, 70, 50, 0.12);
+}
+
+/* 设置页卡片：亮色下需要可见的边界与很轻的投影，否则一片白 */
+:root[data-theme="light"] .settings-group {
+  background: rgba(255, 253, 248, 0.9);
+  box-shadow:
+    0 1px 2px rgba(80, 60, 40, 0.06),
+    0 10px 28px rgba(80, 60, 40, 0.04);
+}
+
+:root[data-theme="light"] .settings-item {
+  background: rgba(247, 241, 232, 0.5);
+}
+
+:root[data-theme="light"] .composer-shell {
+  background: linear-gradient(180deg, rgba(247, 242, 235, 0), rgba(247, 242, 235, 0.9) 34%);
+}
+
+:root[data-theme="light"] .command-panel {
+  background: linear-gradient(160deg, rgba(255, 253, 249, 0.99), rgba(245, 239, 231, 0.99));
+}
+
+:root[data-theme="light"] .utility-panel {
+  background: linear-gradient(160deg, rgba(255, 253, 249, 0.98), rgba(246, 240, 232, 0.99));
+}
+
+:root[data-theme="light"] .user-attachment {
+  background: rgba(64, 46, 28, 0.05);
+}
+
+:root[data-theme="light"] select option {
+  background: #fbf8f3;
+  color: #241c14;
+}
+
+:root[data-theme="light"] .assistant-body pre,
+:root[data-theme="light"] .tool-detail pre,
+:root[data-theme="light"] .approval-args pre {
+  background: #efe8de;
+  color: #2a2118;
+}
+
+/* 亮色下这些文案原本是浅色字（深底专用），必须压深 */
+:root[data-theme="light"] .demo-banner {
+  color: #6b5638;
+}
+
+:root[data-theme="light"] .demo-banner code {
+  color: color-mix(in srgb, var(--accent) 55%, #241c14);
+}
+
+:root[data-theme="light"] .error-banner {
+  color: #8f2f26;
+}
+
+:root[data-theme="light"] .composer-error,
+:root[data-theme="light"] .view-error {
+  color: #a33a2c;
+}
+
+:root[data-theme="light"] .user-attachment summary {
+  color: #6b5638;
+}
+
+/* 下拉框的自绘背景是硬编码深色（UA 的 option 我们已单独处理） */
+:root[data-theme="light"] .workspace-select-row select,
+:root[data-theme="light"] .task-status-select {
+  background: #f3ece2;
+  color: #5e4d3c;
+}
+
+:root[data-theme="light"] .permission-select {
+  color: color-mix(in srgb, var(--accent) 55%, #241c14);
+}
+
+:root[data-theme="light"] .permission-select.is-read-only {
+  color: #24587a;
+}
+
+:root[data-theme="light"] ::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: #241c14;
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(80, 60, 40, 0.18);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* ---------- 壁纸 ---------- */
+:root[data-wallpaper="none"] {
+  --prism-wallpaper: none;
+}
+
+:root[data-wallpaper="aurora"] {
+  --prism-wallpaper:
+    radial-gradient(1100px 700px at 12% -8%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    radial-gradient(900px 600px at 92% 6%, color-mix(in srgb, var(--blue) 10%, transparent), transparent 60%);
+}
+
+:root[data-wallpaper="grid"] {
+  --prism-wallpaper:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--text) 4%, transparent) 0 1px, transparent 1px 30px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--text) 4%, transparent) 0 1px, transparent 1px 30px);
+}
+
+:root[data-wallpaper="dots"] {
+  --prism-wallpaper:
+    radial-gradient(color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1.6px) 0 0 / 22px 22px;
+}
+
+:root[data-wallpaper="paper"] {
+  --prism-wallpaper:
+    repeating-linear-gradient(116deg, color-mix(in srgb, var(--text) 3.2%, transparent) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(24deg, color-mix(in srgb, var(--text) 2.4%, transparent) 0 1px, transparent 1px 7px);
+}
+
+/* ---------- 布局密度 ---------- */
+:root[data-density="compact"] .settings-item {
+  padding: 7px 9px;
+  gap: 8px;
+}
+
+:root[data-density="compact"] .settings-item-copy strong {
+  font-size: 11px;
+}
+
+:root[data-density="compact"] .side-nav-item {
+  padding: 5px 8px;
+}
+
+:root[data-density="compact"] .session-item {
+  padding: 7px 9px;
+}
+
+:root[data-density="compact"] .inspector-card {
+  padding: 10px;
+}
+
+:root[data-density="compact"] .composer {
+  padding: 10px 12px 9px;
+}
+
+:root[data-density="compact"] .task-row {
+  padding: 7px 9px;
+}
+
+:root[data-density="compact"] .assistant-body {
+  line-height: 1.45;
+}
+
+/* ---------- 字体：英文 / 中文 / 字号 ----------
+ * styles.css 的 :root 已定义 --font；这里用属性选择器覆盖 --prism-font-*，
+ * --font 在引用处按变量解析，因此无需改任何组件。 */
+:root {
+  --prism-font-latin: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --prism-font-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --prism-font-code: "Cascadia Code", "SFMono-Regular", ui-monospace, monospace;
+  --prism-code-size: 12px;
+  --font: var(--prism-font-latin), var(--prism-font-cjk), system-ui, sans-serif;
+  --mono: var(--prism-font-code);
+}
+
+:root[data-font-latin="arial"] {
+  --prism-font-latin: Arial, "Helvetica Neue", sans-serif;
+}
+
+:root[data-font-latin="georgia"] {
+  --prism-font-latin: Georgia, "Times New Roman", serif;
+}
+
+:root[data-font-latin="mono"] {
+  --prism-font-latin: "Cascadia Code", Consolas, "Courier New", monospace;
+}
+
+:root[data-font-cjk="hei"] {
+  --prism-font-cjk: SimHei, "Microsoft YaHei", sans-serif;
+}
+
+:root[data-font-cjk="song"] {
+  --prism-font-cjk: SimSun, "Songti SC", "Noto Serif CJK SC", serif;
+}
+
+:root[data-font-cjk="kai"] {
+  --prism-font-cjk: KaiTi, "Kaiti SC", STKaiti, serif;
+}
+
+/* 字号：整页缩放（Chromium/Electron 支持 CSS zoom），只动显示，不改排版单位。 */
+:root[data-font-size="small"] {
+  zoom: 0.94;
+}
+
+:root[data-font-size="large"] {
+  zoom: 1.06;
+}
+
+:root[data-font-size="xlarge"] {
+  zoom: 1.13;
+}
+
+/* ---------- 代码样式 ---------- */
+:root[data-code-font="consolas"] {
+  --prism-font-code: Consolas, "Courier New", monospace;
+}
+
+:root[data-code-font="courier"] {
+  --prism-font-code: "Courier New", Courier, monospace;
+}
+
+:root[data-code-size="small"] {
+  --prism-code-size: 11px;
+}
+
+:root[data-code-size="large"] {
+  --prism-code-size: 14px;
+}
+
+pre,
+.assistant-body pre code,
+.tool-detail pre,
+.approval-args pre,
+.user-attachment pre,
+.demo-banner code {
+  font-size: var(--prism-code-size);
+}
+
+/* ---------- 动效 ---------- */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ---------- 设置行内表单（工作区 / 项目） ---------- */
+.settings-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.settings-form input,
+.settings-form select,
+.settings-item-control select.settings-select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--text);
+  padding: 5px 8px;
+  font-size: 11px;
+  max-width: 230px;
+}
+
+.settings-form button {
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  padding: 5px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.settings-form button:hover {
+  border-color: var(--accent);
+}
+
+.settings-form button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.settings-form-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.settings-form-check input {
+  accent-color: var(--accent);
+}
+
+.settings-form-note {
+  font-size: 10.5px;
+  color: var(--muted-2);
+  max-width: 230px;
+  text-align: right;
+}
+
+.settings-form-note.is-error {
+  color: var(--bad);
+}
+
+.settings-form-note.is-ok {
+  color: var(--good);
+}
+
+/* ---------- 右栏层次：卡片与右栏底色必须可区分 ----------
+ * 暗色：右栏压暗、卡片提亮；亮色：右栏用暖灰、卡片纯白并带轻投影。
+ * 只覆盖颜色，不动 Inspector 的布局与滚动结构。 */
+.inspector {
+  background: linear-gradient(180deg, rgba(23, 18, 14, 0.97), rgba(16, 12, 9, 0.99));
+}
+
+.inspector-card {
+  background: color-mix(in srgb, var(--panel-solid) 66%, transparent);
+  border-color: var(--line);
+}
+
+:root[data-theme="light"] .inspector {
+  background: linear-gradient(180deg, #f1e9dc, #ece2d3);
+}
+
+:root[data-theme="light"] .inspector-card {
+  background: #fffdf8;
+  border-color: rgba(74, 54, 34, 0.1);
+  box-shadow: 0 1px 2px rgba(80, 60, 40, 0.06);
+}
+
+/* ---------- 自绘下拉（原生 select 的弹层无法做圆角） ---------- */
+.dropdown {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--muted);
+  padding: 5px 9px;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.dropdown-trigger:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.dropdown-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dropdown-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-chevron {
+  flex: none;
+  transform: rotate(90deg);
+  opacity: 0.7;
+}
+
+.dropdown-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: max(100%, 168px);
+  max-width: 260px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dropdown.drop-up .dropdown-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.dropdown-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: 11px;
+  text-align: left;
+}
+
+.dropdown-option:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.dropdown-option.is-selected {
+  background: var(--accent-soft);
+}
+
+.dropdown-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-option em {
+  font-style: normal;
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+.dropdown-empty {
+  padding: 6px 8px;
+  color: var(--muted-2);
+  font-size: 11px;
+}
+
+/* ---------- 会话切换器（标题右侧小菜单） ---------- */
+.session-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.session-menu-trigger {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-2);
+}
+
+.session-menu-trigger:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+
+.session-menu-caret {
+  transform: rotate(90deg);
+}
+
+.session-menu-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  width: 264px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-menu-new {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  padding: 7px 8px;
+  font-size: 11px;
+  text-align: left;
+}
+
+.session-menu-new:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.session-menu-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 6px;
+}
+
+.session-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  padding: 7px 8px;
+  text-align: left;
+}
+
+.session-menu-item:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.session-menu-item.is-active {
+  background: var(--accent-soft);
+}
+
+.session-menu-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.session-menu-title {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-menu-copy em {
+  font-style: normal;
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+.session-menu-empty {
+  margin: 0;
+  padding: 8px;
+  color: var(--muted-2);
+  font-size: 11px;
+}
+
+/* ---------- 右栏可折叠分组（对齐参考产品） ---------- */
+.inspector-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inspector-section-toggle {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-2);
+  padding: 0;
+}
+
+.inspector-section-toggle:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+
+.section-caret {
+  transform: rotate(0deg);
+  transition: transform 140ms ease;
+}
+
+.section-caret.is-open {
+  transform: rotate(90deg);
+}
+
+.inspector-card.is-collapsed .inspector-card-head {
+  margin-bottom: 0;
+}
+
+.inspector-card-body {
+  min-width: 0;
+}
+
+/* ---------- 侧栏分组头部小图标（编辑 / 新建） ---------- */
+.side-block-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.side-block-icon {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-2);
+  padding: 0;
+}
+
+.side-block-icon:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+/* ---------- 侧栏压缩：不浪费顶部与段间空间 ---------- */
+.sidebar {
+  padding: 8px 12px 10px;
+}
+
+.sidebar-actions {
+  gap: 5px;
+}
+
+.sidebar-search-field {
+  height: 30px;
+}
+
+.sidebar-scroll {
+  gap: 7px;
+}
+
+.side-nav {
+  gap: 1px;
+}
+
+.side-nav-item {
+  padding: 6px 8px;
+}
+
+.env-tabs {
+  margin-bottom: 4px;
+}
+
+/* 侧栏工作区选择：自绘圆角下拉 */
+.workspace-select-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-select-row .dropdown-trigger {
+  height: 24px;
+  border-radius: 8px;
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 4px;
+}
+
+.workspace-select-row .dropdown-trigger:hover {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+/* 底部用户头像：单层，不再「按钮边框 + 头像」双层 */
+.foot-icon.is-avatar {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+}
+
+.foot-icon.is-avatar:hover {
+  background: transparent;
+}
+
+.foot-icon.is-avatar .foot-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+}
+
+/* 下拉菜单按内容收窄，不再固定宽 */
+.dropdown-menu {
+  min-width: 100%;
+  width: max-content;
+  max-width: 220px;
+}
+
+/* 审批策略：去掉外层 composer-select 边框，只留一层触发按钮 */
+.composer-select.dropdown {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.composer-select .dropdown-trigger {
+  height: 28px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.027);
+}
+
+/* Composer 本地/云端分段 */
+.composer-scope-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.composer-scope-switch button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-2);
+  padding: 3px 8px;
+  font-size: 10px;
+}
+
+.composer-scope-switch button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* ---------- 云端代码托管：连接 / 仓库浏览 ---------- */
+.composer-git-connect,
+.composer-git-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--muted);
+  font-size: 10.5px;
+  padding: 0 8px;
+}
+
+.composer-git-connect:hover,
+.composer-git-icon:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.composer-git-icon {
+  width: 26px;
+  padding: 0;
+}
+
+.composer-git-note {
+  font-size: 9.5px;
+  color: var(--muted-2);
+  white-space: nowrap;
+}
+
+.composer-git-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.composer-git-form input {
+  width: 150px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--text);
+  font-size: 10.5px;
+  padding: 0 7px;
+}
+
+.composer-git-form button {
+  height: 26px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 10.5px;
+  padding: 0 8px;
+}
+
+.composer-git-form button:disabled {
+  opacity: 0.55;
+}
+
+.composer-git-error {
+  flex-basis: 100%;
+  font-size: 10px;
+  color: var(--bad);
+  max-width: 220px;
+}
+
+/* ---------- 任务页：列表化，去掉巨型卡与巨大空框 ---------- */
+.content-view {
+  padding-top: 20px;
+}
+
+.view-head {
+  margin-bottom: 14px;
+}
+
+.view-head h1 {
+  font-size: clamp(22px, 2.4vw, 27px);
+  margin: 2px 0 6px;
+}
+
+.task-toolbar {
+  margin: 0 0 8px;
+}
+
+.task-list {
+  max-width: 1120px;
+  gap: 0;
+}
+
+.task-row {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 11px 8px;
+}
+
+.task-row:last-child {
+  border-bottom: 0;
+}
+
+.task-row:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.task-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 18px 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted-2);
+}
+
+.task-empty-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.task-empty-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.task-empty-copy strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.task-empty-copy p {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.task-templates {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---------- 扩展页：三个选择按钮 + 单页内容 ---------- */
+.extension-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  margin-bottom: 18px;
+}
+
+.extension-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+.extension-tabs button:hover {
+  color: var(--text);
+}
+
+.extension-tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.extension-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 920px;
+}
+
+.extension-intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.extension-section {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel-solid) 55%, transparent);
+  padding: 14px;
+}
+
+.extension-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.extension-section h3 {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.extension-section > header span {
+  min-width: 22px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted-2);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.extension-note {
+  margin: 0 0 10px;
+  color: var(--muted-2);
+  font-size: 11px;
+}
+
+.extension-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.extension-row {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  font-size: 11px;
+}
+
+.extension-row code {
+  font-family: var(--mono);
+  color: var(--accent-2);
+}
+
+.extension-row span {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.extension-row em {
+  font-style: normal;
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+.extension-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted-2);
+  font-size: 12px;
+}

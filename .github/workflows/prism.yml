@@ -1,0 +1,75 @@
+name: Prism Agent
+
+# Prism 内核（agent/）的独立门禁腿。
+#
+# 为什么单独一个 workflow 而不是塞进 ci.yml：
+# ① **Node 版本不同** —— ci.yml 用 node 24（满足 engines >=22.13），
+#    而 agent 需要 node >= 22.13（node:sqlite 是 Node 22.5+ 的内置实验模块，
+#    22.13 才支持 --env-file）。两条腿的运行时约束不同，分开写更直白。
+# ② **ci.yml 的 test job 被 verify-ci-order.mjs 与 ci-workflow-guard.test.js
+#    按「同行 `- run:` 单条命令」的形态解析**，往里加步骤会动到既有解析契约。
+#    新开文件是零冲突做法 —— 那两个脚本都只读 ci.yml / deploy.yml / electron-build.yml。
+# ③ agent/ 是独立 npm workspace（有独立 package-lock.json），装依赖与跑测试自成一体。
+#
+# 门禁面（每条都要自带「它有射程」的断言）：
+#   - typecheck（server / server 的 tests / web / web 的 tests）—— 类型错在合并前就红
+#   - test（server / web）—— 内核行为回归 + 界面交互回归
+#   - lint（agent 全量，ESLint flat config）—— 未定义变量、Hook 调用位置、死引用等
+#   - build（server + web）—— 产物可构建
+#
+# 存量欠账如实登记：lint 目前是 **0 error / 8 warning**，8 条 warning 逐条列在
+# agent/README.md 的「Lint 欠账」一节里（规则降级而非静默豁免，等对应批次开时清账）。
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: prism-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install agent workspace
+        run: npm ci
+        working-directory: agent
+
+      - name: Typecheck server
+        run: npm run typecheck -w server
+        working-directory: agent
+
+      - name: Typecheck server tests
+        run: npm run typecheck:test -w server
+        working-directory: agent
+
+      - name: Typecheck web
+        run: npm run typecheck -w web
+        working-directory: agent
+
+      - name: Typecheck web tests
+        run: npm run typecheck:test -w web
+        working-directory: agent
+
+      - name: Lint agent
+        run: npm run lint
+        working-directory: agent
+
+      - name: Test kernel
+        run: npm run test -w server
+        working-directory: agent
+
+      - name: Test web
+        run: npm run test -w web
+        working-directory: agent
+
+      - name: Build server and web
+        run: npm run build
+        working-directory: agent

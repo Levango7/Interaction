@@ -1,0 +1,362 @@
+import type {
+  AgentEvent,
+  Approval,
+  GitProviderId,
+  GitProviderStatus,
+  GitRepo,
+  Health,
+  Project,
+  ProjectWithWorkspaces,
+  Session,
+  SessionDetail,
+  Task,
+  UsageSnapshot,
+  Workspace,
+  WorkspaceFile,
+} from "./types.js";
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/**
+ * 访问令牌（仅桌面端有）。
+ *
+ * 桌面宿主给内核配了随机 token，所有 `/api/*`（`/api/health` 除外）都要带
+ * `Authorization: Bearer`。浏览器态没有令牌 ⇒ 不带这个头。
+ *
+ * **令牌只放内存**：不写 localStorage、不进 URL、不进日志。
+ */
+let authToken: string | null = null;
+
+export function setAuthToken(token: string | null): void {
+  authToken = token && token.length > 0 ? token : null;
+}
+
+export function currentAuthToken(): string | null {
+  return authToken;
+}
+
+function authHeaders(): Record<string, string> {
+  return authToken ? { authorization: "Bearer " + authToken } : {};
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      ...authHeaders(),
+      ...(init?.headers ?? {}),
+    },
+    credentials: "same-origin",
+  });
+  const contentType = response.headers.get("content-type") ?? "";
+  const body = contentType.includes("application/json")
+    ? ((await response.json()) as Record<string, unknown>)
+    : null;
+  if (!response.ok || !body || body.ok !== true) {
+    const error = (body?.error ?? {}) as Record<string, unknown>;
+    throw new ApiError(
+      response.status,
+      typeof error.code === "string" ? error.code : "request_failed",
+      typeof error.message === "string" ? error.message : "request failed",
+    );
+  }
+  return body.data as T;
+}
+
+export function getHealth(): Promise<Health> {
+  return request<Health>("/api/health");
+}
+
+export function listSessions(): Promise<{ sessions: Session[] }> {
+  return request<{ sessions: Session[] }>("/api/sessions");
+}
+
+export function createSession(
+  title?: string,
+  workspaceId?: string,
+): Promise<{ session: Session }> {
+  return request<{ session: Session }>("/api/sessions", {
+    method: "POST",
+    body: JSON.stringify({
+      ...(title ? { title } : {}),
+      ...(workspaceId ? { workspaceId } : {}),
+    }),
+  });
+}
+
+export function getProjects(): Promise<{
+  projects: ProjectWithWorkspaces[];
+  defaultProjectId: string;
+  defaultWorkspaceId: string;
+}> {
+  return request("/api/projects");
+}
+
+export function createProject(
+  name: string,
+  workspaceRoot?: string,
+): Promise<{ project: Project; workspace: Workspace }> {
+  return request("/api/projects", {
+    method: "POST",
+    body: JSON.stringify({
+      name,
+      ...(workspaceRoot ? { workspaceRoot } : {}),
+    }),
+  });
+}
+
+export function createWorkspace(
+  projectId: string,
+  name: string,
+  root: string,
+  isDefault = false,
+): Promise<{ workspace: Workspace }> {
+  return request(
+    "/api/projects/" + encodeURIComponent(projectId) + "/workspaces",
+    {
+      method: "POST",
+      body: JSON.stringify({ name, root, isDefault }),
+    },
+  );
+}
+
+export function getTasks(
+  projectId?: string,
+  workspaceId?: string,
+): Promise<{ tasks: Task[] }> {
+  const params = new URLSearchParams();
+  if (projectId) params.set("projectId", projectId);
+  if (workspaceId) params.set("workspaceId", workspaceId);
+  const query = params.toString();
+  return request("/api/tasks" + (query ? "?" + query : ""));
+}
+
+export function createTask(input: {
+  projectId: string;
+  workspaceId: string;
+  title: string;
+  scheduleAt?: number | null;
+}): Promise<{ task: Task }> {
+  return request("/api/tasks", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateTask(
+  taskId: string,
+  patch: Partial<Pick<Task, "title" | "status" | "scheduleAt">>,
+): Promise<{ task: Task }> {
+  return request("/api/tasks/" + encodeURIComponent(taskId), {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteTask(taskId: string): Promise<{ deleted: true }> {
+  return request("/api/tasks/" + encodeURIComponent(taskId), {
+    method: "DELETE",
+  });
+}
+
+export function getTools(): Promise<{
+  tools: Array<{ name: string; description: string; requiresApproval: boolean }>;
+}> {
+  return request("/api/tools");
+}
+
+export function getGitStatus(): Promise<{ providers: GitProviderStatus[] }> {
+  return request("/api/git/status");
+}
+
+export function connectGit(
+  provider: GitProviderId,
+  token: string,
+): Promise<{ provider: GitProviderStatus }> {
+  return request("/api/git/connect", {
+    method: "POST",
+    body: JSON.stringify({ provider, token }),
+  });
+}
+
+export function disconnectGit(
+  provider: GitProviderId,
+): Promise<{ providers: GitProviderStatus[] }> {
+  return request("/api/git/disconnect", {
+    method: "POST",
+    body: JSON.stringify({ provider }),
+  });
+}
+
+export function listGitRepos(
+  provider: GitProviderId,
+): Promise<{ provider: GitProviderId; repos: GitRepo[] }> {
+  return request("/api/git/repos?provider=" + encodeURIComponent(provider));
+}
+
+export function getWorkspaceFiles(
+  workspaceId: string,
+  path = ".",
+): Promise<{ path: string; files: WorkspaceFile[] }> {
+  return request(
+    "/api/workspaces/" +
+      encodeURIComponent(workspaceId) +
+      "/files?path=" +
+      encodeURIComponent(path),
+  );
+}
+
+export function getSession(id: string): Promise<SessionDetail> {
+  return request<SessionDetail>("/api/sessions/" + encodeURIComponent(id));
+}
+
+/** 上下文占用快照（按 contextLimit 条消息装配后的估算）。 */
+export function getContextUsage(
+  id: string,
+  limit: number,
+): Promise<{ context: UsageSnapshot }> {
+  return request<{ context: UsageSnapshot }>(
+    "/api/sessions/" +
+      encodeURIComponent(id) +
+      "/context?limit=" +
+      String(Math.max(1, Math.floor(limit))),
+  );
+}
+
+export function deleteSession(id: string): Promise<{ deleted: true }> {
+  return request<{ deleted: true }>(
+    "/api/sessions/" + encodeURIComponent(id),
+    { method: "DELETE" },
+  );
+}
+
+export interface SendOptions {
+  model?: string;
+  reasoningEffort?: "low" | "medium" | "high";
+  contextLimit?: number;
+  permissionMode?: "ask" | "read-only";
+  mode?: "code" | "work" | "design";
+}
+
+export function sendMessage(
+  sessionId: string,
+  content: string,
+  options: SendOptions = {},
+): Promise<{ runId: string }> {
+  return request<{ runId: string }>(
+    "/api/sessions/" + encodeURIComponent(sessionId) + "/messages",
+    {
+      method: "POST",
+      body: JSON.stringify({ content, ...options }),
+    },
+  );
+}
+
+export function renameSession(
+  sessionId: string,
+  title: string,
+): Promise<{ session: Session }> {
+  return request<{ session: Session }>(
+    "/api/sessions/" + encodeURIComponent(sessionId),
+    {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    },
+  );
+}
+
+export function resolveApproval(
+  approvalId: string,
+  decision: "approve" | "reject",
+  reason?: string,
+): Promise<{ runId: string }> {
+  return request<{ runId: string }>(
+    "/api/approvals/" + encodeURIComponent(approvalId),
+    {
+      method: "POST",
+      body: JSON.stringify(reason ? { decision, reason } : { decision }),
+    },
+  );
+}
+
+export function cancelRun(runId: string): Promise<{ cancelled: true }> {
+  return request<{ cancelled: true }>(
+    "/api/runs/" + encodeURIComponent(runId) + "/cancel",
+    { method: "POST", body: "{}" },
+  );
+}
+
+function parseEventBlock(block: string): AgentEvent | null {
+  const data = block
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .join("\n");
+  if (!data) return null;
+  try {
+    return JSON.parse(data) as AgentEvent;
+  } catch {
+    return null;
+  }
+}
+
+export async function streamEvents(
+  sessionId: string,
+  after: number,
+  signal: AbortSignal,
+  onEvent: (event: AgentEvent) => void,
+  onOpen?: () => void,
+): Promise<void> {
+  const response = await fetch(
+    "/api/sessions/" +
+      encodeURIComponent(sessionId) +
+      "/events?after=" +
+      encodeURIComponent(String(after)),
+    {
+      signal,
+      credentials: "same-origin",
+      headers: authHeaders(),
+    },
+  );
+  if (!response.ok) {
+    throw new ApiError(response.status, "stream_failed", "event stream failed");
+  }
+  if (!response.body) throw new Error("event stream had no body");
+  onOpen?.();
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const read = await reader.read();
+    if (read.done) return;
+    buffer += decoder.decode(read.value, { stream: true });
+    buffer = buffer.replace(/\r\n/g, "\n");
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const event = parseEventBlock(block);
+      if (event) onEvent(event);
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+export function compactApproval(approval: Approval): string {
+  try {
+    return JSON.stringify(approval.args, null, 2);
+  } catch {
+    return String(approval.args);
+  }
+}

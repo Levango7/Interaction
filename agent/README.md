@@ -1,0 +1,466 @@
+# Prism Agent · Kernel v1
+
+This directory is the new agent application slice. It is intentionally separate from the
+legacy single-file `agent-workbench.html` so the old product stays usable while the kernel
+and UI are rebuilt around a real backend.
+
+## Why this shape
+
+The legacy app runs the agent loop inside the browser page. That makes sessions, tools,
+approvals and model calls hard to reuse from a CLI, Electron or another host. The target
+architecture is:
+
+```
+React UI (host)  ──HTTP + SSE──▶  Agent Kernel (single source of truth)
+                                      │
+                         ┌────────────┼────────────┐
+                         ▼            ▼            ▼
+                    Model adapter  Tool registry  SQLite store
+                                      │
+                                Approval gate
+```
+
+- **One kernel**: the loop, tool registry, approval state and event log live in the kernel,
+  not in the UI.
+- **Host is replaceable**: the React app is the first host. A CLI or Electron shell can
+  speak the same HTTP/SSE contract later.
+- **Local first**: bind to loopback by default; SQLite and the workspace stay on disk.
+- **No hidden authority**: every write tool stops at an approval before execution, or is
+  denied outright when the run is started in `read-only` mode.
+  Approvals are bound to the session, run, assistant message and a canonical hash of the
+  arguments; they are single-use. Cancelling a run revokes its pending approvals and
+  closes orphaned tool calls. A restart marks runs that no longer exist as failed instead
+  of leaving the session permanently busy.
+
+## Stack selection
+
+| Concern | Choice | Why |
+|---|---|---|
+| Runtime | Node 22+/TypeScript | Same runtime as the legacy app and Electron; no second language in the desktop build |
+| Persistence | built-in `node:sqlite` | Zero native dependencies; sessions/messages/events/approvals survive restart |
+| Transport | HTTP + SSE | One-way event stream with replay by sequence; simpler than WebSocket for this loop |
+| Model | OpenAI-compatible chat completions adapter | Vendor-neutral; works with OpenAI-compatible providers |
+| UI | React 19 + Vite + TypeScript | Maintainable component model for a real agent console; built separately from the legacy page |
+| Markdown | react-markdown + remark-gfm | Renders model output without raw HTML injection |
+| Tests | Node built-in test runner + tsx | Avoids a test toolchain that cannot load `node:sqlite` |
+
+## Run
+
+```bash
+cd agent
+npm install
+npm run dev
+```
+
+- Kernel: `http://127.0.0.1:18787`
+- UI: `http://127.0.0.1:5173` (Vite proxies `/api` to the kernel)
+
+For a production-like run:
+
+```bash
+npm run build
+npm start
+# open http://127.0.0.1:18787
+```
+
+The default port is **18787** because the Windows excluded-port ranges include 8783–8982
+on this machine.
+
+`.env.example` is documentation, not loaded automatically. Export the variables, or use
+Node's `--env-file` (Node >= 22.13) when starting the compiled server.
+
+## Model configuration
+
+With no key, the kernel starts the deterministic `prism-demo` model so the full loop,
+approval and persistence can be exercised offline.
+
+```bash
+AGENT_MODEL_PROVIDER=openai
+AGENT_MODEL_BASE_URL=https://api.openai.com/v1
+AGENT_MODEL_API_KEY=...
+AGENT_MODEL_NAME=gpt-4.1-mini
+AGENT_MODEL_TEMPERATURE=0.2
+```
+
+Secrets are read from the environment only. They are never returned by `/api/health` and
+never written to SQLite.
+
+## Other configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AGENT_HOST` | `127.0.0.1` | Bind address. Non-loopback requires `AGENT_AUTH_TOKEN` |
+| `AGENT_PORT` | `18787` | HTTP/SSE port |
+| `AGENT_DB` | `server/data/agent.db` | SQLite file |
+| `AGENT_WORKSPACE` | `agent/workspace` | Root for workspace tools |
+| `AGENT_AUTH_TOKEN` | unset | Bearer token for `/api/*` |
+| `AGENT_ALLOWED_HOSTS` | loopback names + bind host | Host allowlist (DNS-rebinding defense) |
+| `AGENT_ALLOW_INSECURE_HTTP` | unset | Required opt-in for non-loopback plaintext HTTP |
+| `AGENT_UI_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Dev CORS allowlist |
+| `AGENT_MAX_STEPS` | `12` | Model/tool loop cap |
+| `AGENT_MAX_CONTEXT_MESSAGES` | `80` | Message-count ceiling for the context window |
+| `AGENT_CONTEXT_TOKEN_BUDGET` | `12000` | Token budget for the assembled context; older history is trimmed **by block** (an assistant message with `tool_calls` and its tool replies are kept or dropped together) |
+| `AGENT_MAX_TOOL_RESULT_CHARS` | `40000` | Char cap for a tool result **as sent to the model**. The stored message is not modified — only the copy the model sees is truncated, and the truncation is marked |
+| `AGENT_ALLOW_EXTERNAL_WORKSPACE` | unset | `1` allows a project/workspace root outside `AGENT_WORKSPACE` in every bind mode |
+| `AGENT_WEB_DIR` | *(relative to the kernel build)* | Absolute path to the built web UI. Defaults to `../../web/dist` relative to the kernel entry. **Set this explicitly** when the kernel and the UI live in different directories (the desktop app does) |
+| `AGENT_PORT` | `18787` | `0` lets the OS pick a free port; the kernel then **prints the actual port** on stdout (`[prism-agent] listening on http://127.0.0.1:<port>`). Hosts should read that line rather than guessing a port |
+| `AGENT_DEMO_MODEL=1` | unset | Force the demo model |
+
+## UI shell
+
+- Sidebar: Prism mark with a search button beside it (Ctrl+K opens project/session/task
+  search); global nav for 任务 / 定时任务 / 插件 · 技能 · MCP / 资料库 / 远程连接; then the
+  project block (project list + workspace dropdown) and the recent-task block. Both blocks
+  use compact icon actions (edit / plus, plus / check) and are always available — there is
+  no separate 本地/云端 scope switch until cloud sync actually exists. **No session list
+  here** — sessions are switched from the small menu next to the chat title. The footer is
+  one horizontal row: user on the left, environment label in the middle, notifications and
+  settings aligned right. Header and footer stay pinned; only the middle block scrolls.
+- Topbar: brand + left sidebar toggle on the left; 终端 (UI command palette) /
+  工作面板 / 功能面板 launchers and the right sidebar toggle on the right. The session
+  name is not in the topbar; it lives at the top of the chat area.
+- Right inspector: 工作面板 / 功能面板 title with collapse and close controls; the panel
+  body is a stack of distinct cards (Todo / background processes / plan / subagents /
+  deliverables / retrieval · memory · Skill · MCP / run context). Every card is
+  collapsible via its chevron (state persisted under `prism.inspector.*`), so the useful
+  sections stay visible and empty ones can be tucked away.
+- Composer: above the input, a 本地 / 云端 scope switch. 本地 shows the workspace dropdown
+  (custom rounded menu); 云端 shows a code-host selector (GitHub / GitLab / Gitee) plus a
+  repository selector that stays disabled with 「未连接仓库」 until a cloud repo connection
+  exists. Bottom-left has attachment, screenshot, then the real permission selector
+  (`写操作审批` / `只读模式`); bottom-right has context capacity, model, reasoning effort,
+  then send/stop. The old 「工具在本地内核执行」 hint was removed.
+- Text attachments are capped at 40 KB each / 100 KB total and are inserted into the
+  message as fenced text so the model receives them; the UI renders them as collapsible
+  chips instead of dumping the whole file into the bubble. Screenshot currently captures a
+  screen/window and downloads a PNG.
+- Right inspector: Todo, background progress, plan, subagents, deliverables, web search /
+  memory / Skill / MCP capability status, and runtime context. Missing capabilities are
+  shown as unavailable rather than fake toggles. The header is pinned and the sections
+  scroll independently, with the scrollbar flush to the inspector's right edge.
+- The 命令行 is a UI command palette and forwards typed text to the current session; it
+  does not execute shell commands. The 功能面板 currently wires only 文件 (资料库); other
+  tiles stay visibly unavailable.
+- 任务 / 定时任务 use a flat list layout instead of a giant card: filter buttons + inline
+  composer + separator rows, with a compact empty state and template chips.
+- 插件 · 技能 · MCP is a three-tab page driven by selection buttons. The 插件 tab lists
+  built-in tools (they ship with the kernel and cannot be uninstalled) plus the installed
+  plugin registry; 技能 and MCP each show their own registry/connector state honestly
+  instead of mixing four cards.
+
+## Data model
+
+- **Project** is the content boundary.
+- A project has one or more **workspaces**; exactly one is marked default.
+- **Tasks** belong to a project + workspace; scheduled tasks are a filtered view of tasks
+  with `scheduleAt`.
+- **Sessions** belong to a project + workspace and carry a `local` or `cloud` scope.
+  Sessions are currently local; the cloud group is empty until a remote runtime exists.
+
+## API
+
+All JSON endpoints use `{ ok: true, data }` or `{ ok: false, error: { code, message } }`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Kernel/model/workspace status |
+| `GET` | `/api/projects` | Projects with nested workspaces + defaults |
+| `POST` | `/api/projects` | `{ name, workspaceRoot? }` create project + default workspace. A root outside `AGENT_WORKSPACE` is rejected with `403 workspace_root_not_allowed` **unless** the kernel is bound to loopback or `AGENT_ALLOW_EXTERNAL_WORKSPACE=1`; when accepted it is audited and the response carries `external: true` |
+| `POST` | `/api/projects/:id/workspaces` | `{ name, root, isDefault? }` — same root policy as above |
+| `GET` | `/api/audit?limit=` | Kernel-level audit trail (external workspace roots), newest first |
+| `GET` | `/api/tasks?projectId=&workspaceId=` | Task list |
+| `POST` | `/api/tasks` | Create task (`projectId`, `workspaceId`, `title`, `scheduleAt?`) |
+| `PATCH` | `/api/tasks/:id` | Update title/status/scheduleAt |
+| `DELETE` | `/api/tasks/:id` | Delete task |
+| `GET` | `/api/workspaces/:id/files?path=.` | Read-only workspace file listing |
+| `GET` | `/api/sessions` | Session list |
+| `POST` | `/api/sessions` | Create session (`workspaceId?`) |
+| `GET` | `/api/sessions/:id` | Messages, plan, approvals, last event seq, active run |
+| `GET` | `/api/sessions/:id/context` | Context occupancy snapshot: token estimate, budget, messages in context, last model usage |
+| `PATCH` | `/api/sessions/:id` | `{ title }` rename |
+| `DELETE` | `/api/sessions/:id` | Delete an idle session |
+| `POST` | `/api/sessions/:id/messages` | Start a run (`model`, `reasoningEffort`, `contextLimit`, `permissionMode: "ask" \| "read-only"` optional) |
+| `GET` | `/api/sessions/:id/events?after=N` | SSE event stream with replay |
+| `POST` | `/api/approvals/:id` | `{ decision: "approve" \| "reject", reason? }` |
+| `POST` | `/api/runs/:id/cancel` | Abort a run |
+| `GET` | `/api/tools` | Tool metadata |
+| `GET` | `/api/git/status` | GitHub / GitLab / Gitee connection status |
+| `POST` | `/api/git/connect` | `{ provider, token }` → validate with the provider and keep the token in process memory |
+| `POST` | `/api/git/disconnect` | `{ provider }` |
+| `GET` | `/api/git/repos?provider=` | List up to 100 repositories for a connected provider |
+
+Event types: `session.updated`, `message.created`, `message.delta`, `message.completed`,
+`tool.started`, `tool.completed`, `approval.requested`, `approval.resolved`, `plan.updated`,
+`run.started`, `run.completed`, `run.failed`, `run.cancelled`, `usage.updated`, `audit.log`.
+
+`usage.updated` is emitted **only when the model endpoint actually reports usage** — a missing
+usage is reported as missing rather than estimated to a plausible-looking number. Clients must
+ignore unknown event types.
+
+### Cloud repositories (GitHub / GitLab / Gitee)
+
+The composer’s **云端** mode can connect a code-hosting account with a personal access token
+and list repositories. The kernel only talks to the three fixed provider APIs (no
+user-supplied URLs), caps responses at 2 MB / 10 s, and keeps tokens **in process memory
+only** — a kernel restart drops them. The desktop shell is the persistence layer: it stores
+tokens through Electron `safeStorage` (`git-tokens.enc`, fail-closed when the OS keychain is
+unavailable) and re-injects them into a freshly started kernel. **Cloud workspaces are not
+implemented yet**: selecting a repository is browsing-only, and the UI labels it 仅浏览 rather
+than pretending the agent can edit a remote checkout.
+
+## Context and usage
+
+- The context window has **two** limits: a message-count ceiling (`AGENT_MAX_CONTEXT_MESSAGES`)
+  and a token budget (`AGENT_CONTEXT_TOKEN_BUDGET`). When the budget is exceeded, older history is
+  dropped **by block**: an assistant message carrying `tool_calls` and the tool replies that
+  answer it are kept or dropped together, so the request never contains an orphaned `tool` message.
+  The oldest kept block is never a tool-only orphan.
+- Token counts are **estimated** (CJK ≈ 1 token/char, other ≈ 4 chars/token). The estimate decides
+  what to trim; it does not decide what it costs. The authoritative number is the model's own
+  `usage`, surfaced through `usage.updated` and `/api/sessions/:id/context`.
+- A tool result longer than `AGENT_MAX_TOOL_RESULT_CHARS` is truncated **in the copy the model
+  sees**; the stored message keeps its original text. Tool results are usually JSON
+  (`{ path, text }`), so the longest string field is the one that gets trimmed — cutting the raw
+  JSON instead would hand the model invalid JSON. The trimmed payload carries a `__truncated`
+  marker naming the field and how many characters were omitted.
+- A workspace root outside `AGENT_WORKSPACE` is a **product feature** (the UI lets you point a
+  project anywhere), so on loopback it is allowed but audited and flagged `external: true`.
+  Exposed to a non-loopback host it is refused, because a remote caller holding the token could
+  otherwise point the kernel at any directory and read it into the model context.
+
+## Tools in v1
+
+| Tool | Approval | Behavior |
+|---|---|---|
+| `workspace_list` | no | List a directory (skips `.git`, `node_modules`, build dirs) |
+| `workspace_read` | no | Read a UTF-8 file up to 200 KB |
+| `workspace_grep` | no | Search file contents (safe regex or fixed string, glob filter, line/column, result cap) |
+| `workspace_write` | **yes** | Create/overwrite a file up to 200 KB |
+| `workspace_edit` | **yes** | Exact `oldText`→`newText` replacement without rewriting the rest of the file |
+| `workspace_move` | **yes** | Move/rename a file or directory (overwrite is opt-in) |
+| `workspace_delete` | **yes** | Delete a file, or a directory with `recursive=true` |
+| `plan_set` | no | Replace the visible plan (max 20 steps) |
+| `shell_run` | **yes** | Run one command through a **separately started local executor** (opt-in; see below) |
+
+All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes
+and known secret paths (`.env*`, `.git`, `.ssh`, keys, credentials) are rejected for
+both reads and writes (the write gate runs after approval, so approving a secret-path
+write still fails with `sensitive paths are not writable`).
+
+**Shell is opt-in and out-of-process.** The kernel contains **no process-spawning code**;
+`shell_run` is registered only when `AGENT_SHELL_EXECUTOR_URL` and
+`AGENT_SHELL_EXECUTOR_TOKEN` point at a local executor the user started themselves. The
+executor is loopback-only, requires a Bearer token, and restricts `cwd` to its configured
+root. Every `shell_run` call still stops at the approval gate. Without those env vars the
+terminal only forwards text to the current session.
+
+### Shell executor (optional, separate process)
+
+The executor is not shipped in this repository. Contract:
+
+```text
+POST /run   Authorization: Bearer <AGENT_SHELL_EXECUTOR_TOKEN>
+            body: { "command": "...", "cwd": "<absolute path>" }
+response: 200 { "exitCode": number|null, "stdout": "...", "stderr": "...", "timedOut": bool }
+```
+
+The kernel never spawns processes itself; `/api/health` reports `shell.enabled`, and the
+terminal shows the `PS>` / `$` prompt and the “本机执行器 · 需审批” note only when it is
+enabled.
+
+**Data flow warning:** workspace files read by tools are stored in SQLite and sent to the
+configured model endpoint as context. Point `AGENT_WORKSPACE` at a dedicated directory, not
+a repository containing secrets, unless you trust the model endpoint. Remote images in
+model output are blocked by the UI; Markdown raw HTML is not rendered.
+
+## Scope / not done yet
+
+- Auth is local-only by default. Non-loopback binding requires a bearer token, a Host
+  allowlist and a TLS reverse proxy; `AGENT_ALLOW_INSECURE_HTTP=1` is an explicit unsafe
+  opt-in. The bundled React UI does not yet have a token-entry flow, so remote use is
+  API-only for now.
+- There is no cloud runtime: cloud sessions and remote connections are explicit empty
+  states. Scheduled tasks are registered but not auto-executed yet.
+- Shell execution requires a separately started local executor (not shipped here); without
+  it there is no command execution. No MCP client, plugin/skill registry, web search, memory system, subagent
+  orchestration, diff/undo or multi-user isolation yet. Those areas are visible in the UI
+  as unavailable, not as working controls.
+- Token accounting is **working but coarse**: the model-reported `usage` is surfaced, and the
+  context is trimmed to a token budget; there is no compaction/summarisation yet, so a very long
+  session loses old turns instead of summarising them.
+- The legacy `agent-workbench.html` is untouched; migration happens after this kernel is
+  stable.
+- SQLite is not encrypted at rest. Do not point the workspace at a directory with secrets
+  you would not put in a local app database.
+- Mimosa scan coverage is still incomplete in this environment; this is not a claim that
+  the project is vulnerability-free.
+
+Delivery status is tracked in `../docs/demand-ledger.md`, not here: the kernel baseline is
+`DL-O26` (ROADMAP PR-001; the PR-017③ "frontend tests start" criterion is met by the web
+suite below) and the scene bridge is `DL-O31`. This file documents behaviour; it is not a
+status board.
+
+## Tests
+
+```bash
+cd agent
+npm test
+```
+
+The suite covers a normal answer, approval-gated write, approval rejection, read-only
+denial without an approval, plan updates, path traversal rejection, sensitive-file
+rejection, approval re-arming when a model repeats a tool-call id (across and within a
+run), cancellation revoking pending approvals, orphaned tool-call closure, stale-run
+recovery, seed project/workspace + task lifecycle, session rename,
+selected-model/reasoning routing, and the OpenAI-compatible SSE adapter (text
+deltas + fragmented tool calls). The approval test asserts that the file does **not**
+exist while the approval is pending.
+
+Two further suites cover the context and workspace-root rules:
+
+- `tests/context-budget.test.ts` — token estimation, budget-bounded assembly, tool-result
+  truncation (valid JSON + `__truncated` marker), the stored original staying intact, and
+  `usage.updated` being emitted only when the model reports usage.
+- `tests/workspace-policy.test.ts` — inside/outside `AGENT_WORKSPACE`, loopback vs
+  non-loopback, the explicit opt-in, and the sibling-prefix case (`workspace-evil` is
+  not inside `workspace`).
+
+Run them with `npm test` (server workspace). The tests are type-checked separately with
+`npm run typecheck:test -w server` (`tsconfig.test.json`), because the build tsconfig
+excludes `tests/`.
+
+### Web tests
+
+The web workspace has its own Vitest suite (jsdom + Testing Library):
+
+```bash
+cd agent
+npm run test -w web            # 49 test cases over 7 files
+npm run typecheck:test -w web # tests are type-checked separately (tsconfig.test.json)
+```
+
+It covers the UI pieces that a visual pass cannot prove:
+
+- `web/tests/composer.test.tsx` — no meta row above the composer; the permission
+  control defaults to `ask` and its hint changes with the mode; provider, model
+  (searchable) and reasoning effort live in **one** three-section popover; an empty
+  message cannot be sent; model / reasoning effort / context limit / permission mode
+  all travel with the send; the context popover shows token estimates and the
+  breakdown (messages / tool results / system prompt / tool definitions) and can
+  switch the assembly limit; Enter sends (Ctrl+Enter sends when the send-key
+  preference is set to Ctrl+Enter) and Shift+Enter does not; a rejected send
+  keeps the typed text; the running state swaps the send button for stop. On
+  ≤760 px the workspace selector, permission control, context stats, command-line
+  launcher and the right panel are hidden (approval is still enforced by the kernel);
+  the remaining toolbar items (attachments, screenshot, model, send) stay on **one**
+  row.
+- `web/tests/topbar.test.tsx` — the global top bar carries brand + left toggle on the
+  left and work-panel / function-panel + right toggle on the right (its rendered height
+  comes from CSS; jsdom has no layout engine, so the test asserts structure and state,
+  not pixels); there is no search entry, no command-line launcher and no new-chat
+  button in the top bar (search, new session and the settings entry live in the
+  sidebar); the panel entries carry the right sidebar's selected state; the session
+  name no longer lives in the top bar.
+- `web/tests/session-title.test.tsx` — the chat-level session title is renameable and a
+  rejected rename falls back to the old name.
+- `web/tests/session-menu.test.tsx` — the menu next to the chat title lists recent
+  sessions (active one checked), switches sessions, starts a new one, and closes on
+  Escape.
+- `web/tests/sidebar.test.tsx` — the sidebar renders no session list / “新建会话” row;
+  project and task headers expose edit / new / view-all icon actions.
+- `web/tests/inspector-section.test.tsx` — inspector cards collapse and expand with the
+  chevron, and the collapsed state is persisted per section.
+- `web/tests/extensions-view.test.tsx` — the extension page has three selection tabs
+  (插件 / 技能 / MCP); each switches its own content, and built-in tools only appear on
+  the plugin tab.
+- `web/tests/sidebar.test.tsx` also covers the rounded workspace dropdown in the sidebar.
+- `web/tests/function-panel.test.tsx` — six function tiles, of which exactly one
+  (files → library) is wired up; the other five are honest placeholders that do
+  nothing when clicked.- `web/tests/settings-view.test.tsx` — settings is a **full-screen page** with its own
+  left navigation: four section headings (基础设置 / Agent 能力 / 数据与统计 / 其他)
+  and 26 category pages, plus a settings-wide search; theme controls (light/dark/system,
+  five accents, five wallpapers, two densities, CJK/Latin font stacks, four UI sizes,
+  code font + code size, motion level, send-key) apply immediately and persist;
+  the agent mode control (编程 / 工作 / 设计) persists to `prism.mode.v1` and writes
+  `data-agent-mode`; the workspace page shows the current workspace, switches
+  workspaces and creates new workspaces/projects against the kernel API; unavailable
+  entries are not buttons; the version comes from the kernel health check.
+- `web/tests/theme.test.ts` — tolerant theme parsing, system-mode resolution, all
+  `data-*` attributes, and save/load round-trips.
+- `web/tests/mode.test.ts` — agent mode parsing, persistence, the `data-agent-mode`
+  attribute and mode-specific composer placeholders.
+- `web/tests/command-palette.test.tsx` — the terminal-style command line forwards the
+  typed line to the current session (it does **not** execute local commands by itself);
+  when `/api/health` reports `shell.enabled`, lines are sent with a `$ ` prefix so the
+  agent can call `shell_run` (approval required). It refuses to send without a session,
+  recalls history with ↑, stores history in `sessionStorage` only, offers a clear button,
+  and has no built-in page-action list.
+
+### Lint
+
+```bash
+cd agent
+npm run lint
+```
+
+`agent/eslint.config.mjs` is a flat config that is **completely separate** from the
+repository root's `.eslintrc.cjs` (that one belongs to the legacy product line).
+It lints the whole `agent/` workspace: ESLint 10 + typescript-eslint 8 +
+`eslint-plugin-react-hooks` 7. Rules that catch real bugs stay at `error`
+(`ban-ts-comment`, `react-hooks/rules-of-hooks`, `no-irregular-whitespace`,
+`no-fallthrough`, …); `no-undef` stays on for `.js/.mjs/.cjs` scripts and is
+deliberately off for TS/TSX, where the `tsc` legs cover it. Style and preference
+rules are `warn`. Only the two classic React Hooks rules are enabled — the v7
+React-Compiler-era rules are deliberately left out until the existing UI code has
+been reworked, because they would drown the signal.
+
+Current state: **0 errors, 8 warnings** (`npm run lint` exits 0). The eight warnings
+are real debt and are registered here rather than hidden — G1 is not decided yet, so
+the existing product sources under `agent/server/src` and `agent/web/src` must not
+be touched (see `docs/prism/CONTRACT.md` §1.3). They are downgraded to warnings with
+a named ledger in `agent/eslint.config.mjs`:
+
+| Location | Rule | What it is |
+| --- | --- | --- |
+| `agent/scripts/xinchuang-merge.mjs:101` | `@typescript-eslint/no-unused-vars` | `nodeOk` computed but never used |
+| `agent/server/src/index.ts:268` | `no-useless-assignment` | `decoded` is reassigned before use |
+| `agent/server/src/index.ts:753` | `prefer-const` | `heartbeat` is never reassigned |
+| `agent/server/src/kernel.ts:7` | `@typescript-eslint/no-unused-vars` | `Approval` type import is unused |
+| `agent/web/src/App.tsx:51` | `react-hooks/exhaustive-deps` | effect misses `agent` in its dependency list |
+| `agent/web/src/components/ToolCard.tsx:37` | `no-useless-assignment` | `parsed` is reassigned before use |
+| `agent/web/src/lib/useAgent.ts:35` | `@typescript-eslint/no-unused-vars` | `Workspace` type import is unused |
+| `agent/web/src/lib/useAgent.ts:513` | `react-hooks/exhaustive-deps` | effect misses `detail` in its dependency list |
+
+Each row is cleared by the batch that owns the file, not by suppressing the rule.
+
+### CI
+
+`.github/workflows/prism.yml` runs on every push and pull request:
+
+- typecheck: server, server tests, web, web tests
+- lint: `npm run lint` over the whole `agent/` workspace
+- tests: server suite and web suite
+- build: server + web
+
+### Version single source
+
+The kernel version is read at startup (`agent/server/src/config.ts`) from the first
+readable candidate in a fixed order: the module directory's `package.json` (the
+desktop single-file bundle's sidecar), `agent/server/package.json` (tsx and `tsc`
+builds), then `agent/package.json`. The repository root's `package.json` is
+deliberately **not** a candidate — that is the legacy product line's version.
+
+Every failure path (unreadable file, malformed JSON, missing or blank `version`)
+skips that candidate; if every candidate fails, the kernel falls back to
+`FALLBACK_VERSION = "0.1.0"`. That constant is a second copy of the version and must
+be changed together with `agent/server/package.json` — `tests/version.test.ts` pins
+both the fallback and the candidate order. The desktop host stamps the same value
+into its sidecar manifest (`desktop/scripts/prebuild.mjs`), so `GET /api/health`
+reports the version that is actually shipped in all three run forms.
+
+## Desktop host
+
+`desktop/` is an Electron host for this kernel: it starts the kernel as a child process,
+serves the UI from it, and keeps the API key in the OS keychain. The kernel is reached over
+the same HTTP/SSE contract as any other host. See `desktop/README.md` — including a
+`smoke-kernel.mjs` script that verifies the host-side mechanism **without needing Electron**.

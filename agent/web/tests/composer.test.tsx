@@ -1,0 +1,298 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState, type ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { Composer } from "../src/components/Composer.js";
+import type { Workspace } from "../src/lib/types.js";
+
+const workspaceA: Workspace = {
+  id: "ws-a",
+  projectId: "p-1",
+  name: "默认工作区",
+  root: "F:/demo/default",
+  isDefault: true,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const workspaceB: Workspace = {
+  id: "ws-b",
+  projectId: "p-1",
+  name: "实验工作区",
+  root: "F:/demo/lab",
+  isDefault: false,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+type ComposerProps = ComponentProps<typeof Composer>;
+
+function Harness(props: ComposerProps) {
+  const [mode, setMode] = useState<"ask" | "read-only">(props.permissionMode);
+  return (
+    <Composer
+      {...props}
+      permissionMode={mode}
+      onPermissionModeChange={(next) => {
+        setMode(next);
+        props.onPermissionModeChange(next);
+      }}
+    />
+  );
+}
+
+function renderComposer(overrides: Partial<ComposerProps> = {}) {
+  const onSend = vi.fn().mockResolvedValue(true);
+  const onStop = vi.fn();
+  const onSelectWorkspace = vi.fn();
+  const onLoadContext = vi.fn().mockResolvedValue(null);
+  const onPermissionModeChange = vi.fn();
+  const props: ComposerProps = {
+    disabled: false,
+    running: false,
+    models: [
+      { name: "prism-demo", demo: true },
+      { name: "gpt-4.1-mini", demo: false },
+    ],
+    defaultModel: "prism-demo",
+    workspace: workspaceA,
+    workspaces: [workspaceA, workspaceB],
+    onSelectWorkspace,
+    onSend,
+    onStop,
+    permissionMode: "ask",
+    onPermissionModeChange,
+    onLoadContext,
+    ...overrides,
+  };
+  render(<Harness {...props} />);
+  return { onSend, onStop, onSelectWorkspace, onLoadContext, onPermissionModeChange, props };
+}
+
+function input(): HTMLTextAreaElement {
+  return screen.getByPlaceholderText("描述任务，或引用当前工作区文件…") as HTMLTextAreaElement;
+}
+
+describe("Composer 输入区", () => {
+  it("不再在输入框上方占两行元信息（本地 + 附件说明）", () => {
+    renderComposer();
+    expect(document.querySelector(".composer-meta")).toBeNull();
+    expect(document.querySelector(".composer-scope")).toBeNull();
+  });
+
+  it("审批策略默认是需审批，切到只读时提示随之改变", async () => {
+    renderComposer();
+    const trigger = screen.getByRole("button", { name: "审批策略" });
+    expect(trigger.textContent).toContain("需审批");
+    expect(screen.getByText("写操作需审批")).toBeInTheDocument();
+
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole("option", { name: "只读" }));
+    expect(
+      screen.getByRole("button", { name: "审批策略" }).textContent,
+    ).toContain("只读");
+    expect(screen.getByText("写操作将被拒绝")).toBeInTheDocument();
+    expect(screen.queryByText("写操作需审批")).toBeNull();
+  });
+
+  it("空内容不能发送", () => {
+    renderComposer();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+  });
+
+  it("发送时把模型、思考强度、上下文容量与审批策略一起带上", async () => {
+    const { onSend } = renderComposer();
+    await userEvent.type(input(), "帮我看看这个项目");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith("帮我看看这个项目", {
+      model: "prism-demo",
+      reasoningEffort: "medium",
+      contextLimit: 80,
+      permissionMode: "ask",
+    });
+  });
+
+  it("模型、供应商与思考强度在同一个上拉框里（三层）", async () => {
+    renderComposer({
+      providers: [
+        { id: "fake", label: "本地演示", active: true },
+        { id: "openai", label: "OpenAI 兼容", active: false },
+      ],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    const dialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
+    expect(within(dialog).getByText("供应商")).toBeInTheDocument();
+    expect(within(dialog).getByText("模型")).toBeInTheDocument();
+    expect(within(dialog).getByText("思考强度")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: /本地演示/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(dialog).getByRole("button", { name: /OpenAI 兼容/ }),
+    ).toBeDisabled();
+
+    await userEvent.type(within(dialog).getByLabelText("搜索模型"), "gpt");
+    expect(within(dialog).queryByText("prism-demo")).toBeNull();
+    expect(
+      within(dialog).getByRole("option", { name: /gpt-4.1-mini/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("改了思考强度、上下文容量、模型与审批策略后，按新值发送", async () => {
+    const { onSend } = renderComposer();
+    await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+    const contextDialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
+    await userEvent.click(within(contextDialog).getByRole("button", { name: "40" }));
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    let modelDialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
+    await userEvent.click(within(modelDialog).getByRole("option", { name: /gpt-4.1-mini/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    modelDialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
+    await userEvent.click(within(modelDialog).getByRole("button", { name: "高" }));
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(screen.getByRole("button", { name: "审批策略" }));
+    await userEvent.click(screen.getByRole("option", { name: "只读" }));
+
+    await userEvent.type(input(), "只读巡检");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+
+    expect(onSend).toHaveBeenCalledWith("只读巡检", {
+      model: "gpt-4.1-mini",
+      reasoningEffort: "high",
+      contextLimit: 40,
+      permissionMode: "read-only",
+    });
+  });
+
+  it("上下文面板显示 token 估算与分类明细", async () => {
+    const onLoadContext = vi.fn().mockResolvedValue({
+      estimatedContextTokens: 12300,
+      contextTokenBudget: 105000,
+      messagesInContext: 42,
+      breakdown: {
+        systemTokens: 900,
+        messageTokens: 8400,
+        toolResultTokens: 3000,
+        toolDefinitionTokens: 1500,
+      },
+    });
+    renderComposer({ onLoadContext });
+    await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+    const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
+    expect(onLoadContext).toHaveBeenCalledWith(80);
+    expect(dialog.textContent).toContain("≈12.3k / 105.0k");
+    expect(dialog.textContent).toContain("消息");
+    expect(dialog.textContent).toContain("8.4k");
+    expect(dialog.textContent).toContain("工具结果");
+    expect(dialog.textContent).toContain("3.0k");
+    expect(dialog.textContent).toContain("系统提示");
+    expect(dialog.textContent).toContain("工具定义");
+    expect(dialog.textContent).toContain("1.5k");
+    expect(dialog.textContent).toContain("42 条");
+  });
+
+  it("回车发送，Shift+回车换行不发送", async () => {
+    const { onSend } = renderComposer();
+    await userEvent.type(input(), "第一行");
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(input().value).toContain("\n");
+
+    await userEvent.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]?.[0]).toBe("第一行");
+  });
+
+  it("发送键设置生效：Ctrl+Enter 模式下单独 Enter 不发送", async () => {
+    localStorage.setItem(
+      "prism.theme.v1",
+      JSON.stringify({ sendKey: "ctrl-enter" }),
+    );
+    try {
+      const { onSend } = renderComposer();
+      await userEvent.type(input(), "命令内容");
+      await userEvent.keyboard("{Enter}");
+      expect(onSend).not.toHaveBeenCalled();
+
+      await userEvent.keyboard("{Control>}{Enter}{/Control}");
+      expect(onSend).toHaveBeenCalledTimes(1);
+      expect(onSend.mock.calls[0]?.[0]).toBe("命令内容");
+    } finally {
+      localStorage.clear();
+    }
+  });
+
+  it("内核拒绝这次发送时，输入内容保留不丢", async () => {
+    const onSend = vi.fn().mockResolvedValue(false);
+    renderComposer({ onSend });
+    await userEvent.type(input(), "不能丢的内容");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect((screen.getByPlaceholderText("描述任务，或引用当前工作区文件…") as HTMLTextAreaElement).value).toBe(
+      "不能丢的内容",
+    );
+  });
+
+  it("运行中显示停止按钮，发送按钮退场", async () => {
+    const { onStop } = renderComposer({ running: true });
+    expect(screen.getByRole("button", { name: "停止" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "发送" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "停止" }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("切换工作区会回调给上层", async () => {
+    const { onSelectWorkspace } = renderComposer();
+    await userEvent.click(screen.getByRole("button", { name: "工作区" }));
+    await userEvent.click(screen.getByRole("option", { name: "实验工作区" }));
+    expect(onSelectWorkspace).toHaveBeenCalledWith("ws-b");
+  });
+
+  it("附件与截屏入口是图标按钮，权限提示紧跟在审批按钮右侧", () => {
+    renderComposer();
+    expect(screen.getByRole("button", { name: "添加文本附件" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "截屏并下载 PNG" })).toBeInTheDocument();
+
+    const note = document.querySelector(".permission-note");
+    const select = screen.getByLabelText("审批策略");
+    expect(note?.textContent).toBe("写操作需审批");
+    // 提示必须紧挨着审批控件（在同一个工具条里，且在它之后）。
+    expect(note?.closest(".composer-left-tools")).not.toBeNull();
+    const order = Array.from(
+      note?.closest(".composer-left-tools")?.children ?? [],
+    ).indexOf(note as Element);
+    const selectOrder = Array.from(
+      note?.closest(".composer-left-tools")?.children ?? [],
+    ).indexOf(select.closest(".dropdown") as Element);
+    expect(order).toBeGreaterThan(selectOrder);
+  });
+
+  it("本地/云端切换：本地选工作区，云端未连接时给真实连接入口", async () => {
+    renderComposer();
+    expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "云端" }));
+    expect(screen.getByRole("button", { name: "代码托管" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /连接 GitHub/ }),
+    ).toBeInTheDocument();
+    /* 未连接时不显示仓库下拉，也不伪造仓库列表。 */
+    expect(screen.queryByRole("button", { name: "云端仓库" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /连接 GitHub/ }));
+    expect(screen.getByLabelText("GitHub 访问令牌")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByLabelText("GitHub 访问令牌")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "本地" }));
+    expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
+  });
+});

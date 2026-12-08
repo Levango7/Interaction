@@ -1,0 +1,11 @@
+# 构建产物（不进版本控制）
+dist/
+build/
+web/dist/
+resources/kernel/
+node_modules/
+*.log
+
+# 注意：resources/onboarding.html 是**源码**（模型接入页），刻意留在版本控制里。
+# 而 resources/workbench.html 与 resources/vendor/ 是构建产物 —— 已在 v3.7.156 之后
+# 改放到 build/ 下，见 scripts/copy-workbench.mjs。
