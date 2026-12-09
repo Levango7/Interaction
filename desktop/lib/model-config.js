@@ -40,6 +40,37 @@ function isSafeBaseUrl(base) {
   return Boolean(parsed.hostname);
 }
 
+/**
+ * 单价字段归一化 —— 与内核 pricing.ts 同一口径：两档都合法才生效，半配一律不生效。
+ * 返回 null 表示「未配置单价」（UI 只显示 token，不显示金额）。
+ * 用户填的是「每百万 token 的价格」，负数/NaN/Infinity/非数字全拒；0 合法。
+ */
+function normalizePricing(input) {
+  const toPrice = (value) => {
+    if (value === undefined || value === null) return undefined;
+    const raw = typeof value === "string" ? value.trim() : value;
+    if (raw === "") return undefined;
+    const number = Number(raw);
+    return Number.isFinite(number) && number >= 0 ? number : NaN;
+  };
+  const inputPrice = toPrice(input.priceInput);
+  const outputPrice = toPrice(input.priceOutput);
+  const anyProvided =
+    inputPrice !== undefined || outputPrice !== undefined;
+  if (!anyProvided) return null;
+  if (!Number.isFinite(inputPrice) || !Number.isFinite(outputPrice)) {
+    const error = new Error("输入价与输出价要同时填写有效数字（每百万 token），否则不显示金额");
+    error.code = "invalid_pricing";
+    throw error;
+  }
+  const currencyRaw = input.currency;
+  const currency =
+    typeof currencyRaw === "string" && currencyRaw.trim()
+      ? currencyRaw.trim().slice(0, 8)
+      : "¥";
+  return { priceInput: inputPrice, priceOutput: outputPrice, currency };
+}
+
 function readEncrypted(file) {
   try {
     if (!fs.existsSync(file)) return null;
@@ -62,7 +93,7 @@ function writeEncrypted(file, text) {
   fs.writeFileSync(file, safeStorage.encryptString(text), { mode: 0o600 });
 }
 
-/** @returns {{ base: string, model: string, temperature: number, hasKey: boolean }} */
+/** @returns {{ base: string, model: string, temperature: number, hasKey: boolean, priceInput?: number, priceOutput?: number, currency?: string }} */
 function loadModelConfig() {
   const raw = readEncrypted(configPath());
   let parsed = {};
@@ -74,6 +105,18 @@ function loadModelConfig() {
     }
   }
   const key = readEncrypted(keyPath());
+  // 单价同样「两档都合法才算」。读取时宽容：手改配置/老版本只剩一档就当没配，
+  // 绝不因为一个脏字段让整个 onboarding 打不开（保存时才会严格报错）。
+  let pricing = null;
+  try {
+    pricing = normalizePricing({
+      priceInput: parsed.priceInput,
+      priceOutput: parsed.priceOutput,
+      currency: parsed.currency,
+    });
+  } catch {
+    pricing = null;
+  }
   return {
     base: typeof parsed.base === "string" ? parsed.base : "",
     model: typeof parsed.model === "string" ? parsed.model : "",
@@ -81,6 +124,7 @@ function loadModelConfig() {
       typeof parsed.temperature === "number" ? parsed.temperature : 0.2,
     hasKey: Boolean(key),
     key: key || "",
+    ...(pricing ? { ...pricing } : {}),
   };
 }
 
@@ -103,6 +147,36 @@ function saveModelConfig(input) {
     error.code = "invalid_base_url";
     throw error;
   }
+  // 单价字段：未出现在 payload 里 ⇒ 保留原值；显式传空 ⇒ 清除。
+  // 严格校验：半配或非法单价直接报错，不写盘（与内核不给假数同口径）。
+  const pricingProvided =
+    input.priceInput !== undefined ||
+    input.priceOutput !== undefined ||
+    input.currency !== undefined;
+  if (pricingProvided) {
+    const pricing = normalizePricing({
+      priceInput:
+        input.priceInput !== undefined
+          ? input.priceInput
+          : current.priceInput ?? undefined,
+      priceOutput:
+        input.priceOutput !== undefined
+          ? input.priceOutput
+          : current.priceOutput ?? undefined,
+      currency: input.currency !== undefined ? input.currency : current.currency ?? "¥",
+    });
+    if (pricing) Object.assign(next, pricing);
+    else {
+      delete next.priceInput;
+      delete next.priceOutput;
+      delete next.currency;
+    }
+  } else if (current.priceInput !== undefined && current.priceOutput !== undefined) {
+    // 只改 base/key 时保留已存单价
+    next.priceInput = current.priceInput;
+    next.priceOutput = current.priceOutput;
+    next.currency = current.currency ?? "¥";
+  }
   writeEncrypted(configPath(), JSON.stringify(next));
 
   const key = input.key;
@@ -118,4 +192,4 @@ function saveModelConfig(input) {
   return loadModelConfig();
 }
 
-module.exports = { loadModelConfig, saveModelConfig, isSafeBaseUrl };
+module.exports = { loadModelConfig, saveModelConfig, isSafeBaseUrl, normalizePricing };
