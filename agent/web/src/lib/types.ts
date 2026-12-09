@@ -7,6 +7,24 @@ export type SessionStatus =
   | "failed";
 export type StepStatus = "pending" | "running" | "done" | "failed";
 
+/** 审批策略四档，按会话持久化；发送时可被本次请求覆盖。 */
+export type PermissionMode = "ask" | "read-only" | "plan" | "acceptEdits";
+
+export const PERMISSION_MODES: readonly PermissionMode[] = [
+  "ask",
+  "read-only",
+  "plan",
+  "acceptEdits",
+];
+
+/** 网络/持久化边界用：只认契约内的四档，其余一律回退到 ask。 */
+export function isPermissionMode(value: unknown): value is PermissionMode {
+  return (
+    typeof value === "string" &&
+    (PERMISSION_MODES as readonly string[]).includes(value)
+  );
+}
+
 export interface Health {
   name: string;
   version: string;
@@ -29,6 +47,17 @@ export interface UsageBreakdown {
   toolDefinitionTokens: number;
 }
 
+/** 估算金额：真实 token × 用户配置单价；未配单价时整个字段不出现。 */
+export interface UsageCost {
+  currency: string;
+  input: number;
+  output: number;
+  total: number;
+  priceInputPerMillion: number;
+  priceOutputPerMillion: number;
+  estimated: true;
+}
+
 export interface UsageSnapshot {
   inputTokens?: number;
   outputTokens?: number;
@@ -37,6 +66,7 @@ export interface UsageSnapshot {
   contextTokenBudget: number;
   messagesInContext: number;
   breakdown: UsageBreakdown;
+  cost?: UsageCost;
 }
 
 export interface Session {
@@ -50,6 +80,8 @@ export interface Session {
   scope: "local" | "cloud";
   createdAt: number;
   updatedAt: number;
+  /** 内核默认 ask；旧会话/旧缓存可能没有此字段，读取方需回退。 */
+  permissionMode?: PermissionMode;
 }
 
 export interface Project {

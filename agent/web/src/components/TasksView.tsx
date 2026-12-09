@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import type { SendOptions } from "../lib/api.js";
-import type { Task } from "../lib/types.js";
+import type { PermissionMode, Task } from "../lib/types.js";
 import { Dropdown } from "./Dropdown.js";
 import { Icon } from "./Icon.js";
+
+const PERMISSION_LABEL: Record<PermissionMode, string> = {
+  ask: "写操作需审批",
+  "read-only": "只读",
+  plan: "仅规划",
+  acceptEdits: "自动接受编辑",
+};
 
 interface TasksViewProps {
   tasks: Task[];
   scheduled?: boolean;
   workspaceName?: string | null;
-  permissionMode?: "ask" | "read-only";
+  permissionMode?: PermissionMode;
   models?: Array<{ name: string; demo: boolean }>;
   defaultModel?: string | null;
-  onPermissionModeChange?: (mode: "ask" | "read-only") => void;
+  onPermissionModeChange?: (mode: PermissionMode) => void;
   onStartTask?: (prompt: string, options?: SendOptions) => Promise<boolean>;
   onAdd: (title: string, scheduleAt?: number | null) => Promise<Task | null>;
   onStatus: (id: string, status: Task["status"]) => void;
@@ -200,7 +207,7 @@ export function TasksView({
               }
             >
               <Icon name="shield" size={13} />
-              {permissionMode === "read-only" ? "只读" : "写操作需审批"}
+              {PERMISSION_LABEL[permissionMode]}
             </button>
           )}
           <span className="task-launch-spacer" />

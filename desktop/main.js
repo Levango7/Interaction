@@ -34,6 +34,7 @@ const {
   loadModelConfig,
   saveModelConfig,
 } = require("./lib/model-config.js");
+const { testModelConnection } = require("./lib/model-probe.js");
 const {
   loadGitTokens,
   saveGitToken,
@@ -348,6 +349,9 @@ ipcMain.handle("prism:bootstrap", async (event) => {
     base: model.base,
     model: model.model,
     temperature: model.temperature,
+    priceInput: model.priceInput ?? null,
+    priceOutput: model.priceOutput ?? null,
+    currency: model.currency ?? "¥",
     workspace: workspaceRoot(),
     version: app.getVersion(),
     platform: process.platform,
@@ -364,6 +368,9 @@ ipcMain.handle("prism:get-model-config", async (event) => {
     model: model.model,
     temperature: model.temperature,
     hasKey: model.hasKey,
+    priceInput: model.priceInput ?? null,
+    priceOutput: model.priceOutput ?? null,
+    currency: model.currency ?? "¥",
   };
 });
 
@@ -389,6 +396,28 @@ ipcMain.handle("prism:set-model-config", async (event, payload) => {
       code: error && error.code ? error.code : "save_failed",
     };
   }
+});
+
+ipcMain.handle("prism:test-model-connection", async (event, payload) => {
+  assertTrustedSender(event);
+  const input = payload && typeof payload === "object" ? payload : {};
+  const saved = loadModelConfig();
+  // Key 优先用表单里刚填的；留空则回退到已保存的 Key（仍只在主进程内存里）。
+  const key =
+    typeof input.key === "string" && input.key.trim()
+      ? input.key
+      : saved.key;
+  return await testModelConnection({
+    base:
+      typeof input.base === "string" && input.base.trim()
+        ? input.base
+        : saved.base,
+    model:
+      typeof input.model === "string" && input.model.trim()
+        ? input.model
+        : saved.model,
+    key,
+  });
 });
 
 ipcMain.handle("prism:save-git-token", async (event, provider, token) => {

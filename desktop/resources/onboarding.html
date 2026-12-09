@@ -28,6 +28,9 @@
   input{width:100%;border:1px solid var(--line);border-radius:9px;background:rgba(0,0,0,.28);
         color:var(--ink);padding:9px 11px;font-size:13px;font-family:inherit}
   input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(76,141,255,.16)}
+  .price-row{display:flex;gap:8px}
+  .price-row input#priceInput,.price-row input#priceOutput{flex:1;min-width:0}
+  .price-row input#currency{width:64px;flex:none;text-align:center}
   .hint{color:var(--mut);font-size:11px;margin-top:5px}
   .row{display:flex;gap:10px;align-items:center;margin:0 0 18px}
   .status{font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)}
@@ -70,8 +73,19 @@
     <div class="hint">留空表示不更换已保存的 Key。兼容 OpenAI 格式的端点都需要这个头。</div>
   </label>
 
+  <label>
+    <span class="lab">单价（可选，用于显示本次花费）</span>
+    <div class="price-row">
+      <input id="priceInput" type="number" min="0" step="any" placeholder="输入价" aria-label="每百万输入 token 单价">
+      <input id="priceOutput" type="number" min="0" step="any" placeholder="输出价" aria-label="每百万输出 token 单价">
+      <input id="currency" placeholder="¥" maxlength="8" aria-label="金额币种符号">
+    </div>
+    <div class="hint">按你账单上的价格填「每百万 token」的输入价与输出价，两档都填才会显示估算金额；填一档不算。金额标注为估算，以供应商账单为准。留空则只显示 token 用量。</div>
+  </label>
+
   <div class="row">
     <button id="save">保存并启动</button>
+    <button id="test" class="ghost">测试连接</button>
     <button id="skip" class="ghost">先用演示内核</button>
   </div>
 
@@ -94,6 +108,9 @@
   function paint(config) {
     $("base").value = config.base || "";
     $("model").value = config.model || "";
+    $("priceInput").value = config.priceInput ?? "";
+    $("priceOutput").value = config.priceOutput ?? "";
+    $("currency").value = config.currency || "¥";
     const status = $("status");
     if (config.hasKey) {
       status.textContent = "已配置 API Key";
@@ -122,6 +139,9 @@
         base: $("base").value.trim(),
         model: $("model").value.trim(),
         key: $("key").value.trim() ? $("key").value.trim() : undefined,
+        priceInput: $("priceInput").value.trim(),
+        priceOutput: $("priceOutput").value.trim(),
+        currency: $("currency").value.trim() || "¥",
       });
       if (result.ok) {
         msg("已保存，内核正在重启…", "ok");
@@ -133,6 +153,25 @@
       }
     } catch (error) {
       msg(error instanceof Error ? error.message : String(error), "err");
+      button.disabled = false;
+    }
+  });
+
+  $("test").addEventListener("click", async () => {
+    if (!api) return;
+    const button = $("test");
+    button.disabled = true;
+    msg("测试连接中…");
+    try {
+      const result = await api.testModelConnection({
+        base: $("base").value.trim(),
+        model: $("model").value.trim(),
+        key: $("key").value.trim() || undefined,
+      });
+      msg(result.message, result.ok ? "ok" : "err");
+    } catch (error) {
+      msg(error instanceof Error ? error.message : String(error), "err");
+    } finally {
       button.disabled = false;
     }
   });

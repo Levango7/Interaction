@@ -13,6 +13,7 @@ import type {
   GitProviderId,
   GitProviderStatus,
   GitRepo,
+  PermissionMode,
   UsageSnapshot,
   Workspace,
 } from "../lib/types.js";
@@ -35,8 +36,8 @@ interface ComposerProps {
   onSelectWorkspace: (id: string) => void;
   onSend: (content: string, options: SendOptions) => Promise<boolean>;
   onStop: () => void;
-  permissionMode: "ask" | "read-only";
-  onPermissionModeChange: (mode: "ask" | "read-only") => void;
+  permissionMode: PermissionMode;
+  onPermissionModeChange: (mode: PermissionMode) => void;
   onLoadContext: (limit: number) => Promise<UsageSnapshot | null>;
 }
 
@@ -55,8 +56,26 @@ const EFFORT_OPTIONS = [
   { value: "high", label: "高" },
 ] as const;
 
+/** 紧挨下拉的一行如实说明当前档位；acceptEdits 明说命令仍要审批，不让人误以为全面放开。 */
+const PERMISSION_NOTES: Record<PermissionMode, string> = {
+  ask: "写操作需审批",
+  "read-only": "写操作将被拒绝",
+  plan: "只出计划，不执行工具",
+  acceptEdits: "编辑免批，命令仍审批",
+};
+
 function formatTokens(tokens: number): string {
   return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
+}
+
+/**
+ * 单次小额调用可能只值零点几分钱，固定两位小数会显示成 ¥0.00（等于什么都没说）。
+ * 按量级自适应精度，末尾去多余的 0，但不丢有效数字。
+ */
+function formatCost(amount: number, currency: string): string {
+  const digits = amount === 0 ? 2 : amount < 0.01 ? 6 : amount < 1 ? 4 : 2;
+  const text = amount.toFixed(digits).replace(/0+$/, "").replace(/\.$/, "");
+  return `${currency}${text}`;
 }
 
 export function Composer({
@@ -559,22 +578,21 @@ export function Composer({
                 (permissionMode === "read-only" ? " is-read-only" : "")
               }
               ariaLabel="审批策略"
-              title="审批策略：写操作需人工审批，或切到只读模式禁止写入"
+              title="审批策略：需审批（询问后执行） / 只读（不写入） / 仅计划（只出计划不执行） / 编辑免批（编辑免批，命令仍审批）"
               placement="top"
               icon={<Icon name="shield" size={13} />}
               value={permissionMode}
               options={[
                 { id: "ask", label: "需审批" },
                 { id: "read-only", label: "只读" },
+                { id: "plan", label: "仅计划", meta: "不执行工具" },
+                { id: "acceptEdits", label: "编辑免批", meta: "命令仍审批" },
               ]}
-              onChange={(id) =>
-                onPermissionModeChange(id as "ask" | "read-only")
-              }
+              // 控件签名边界：Dropdown.onChange 给 string，四个 option id 即 PermissionMode 全集。
+              onChange={(id) => onPermissionModeChange(id as PermissionMode)}
             />
             <span className="permission-note">
-              {permissionMode === "read-only"
-                ? "写操作将被拒绝"
-                : "写操作需审批"}
+              {PERMISSION_NOTES[permissionMode]}
             </span>
             <input
               ref={fileInputRef}
@@ -677,6 +695,19 @@ export function Composer({
                               : ""}
                           </em>
                         </div>
+                      )}
+                      {contextStats.cost && (
+                        <>
+                          <div data-testid="estimated-cost">
+                            <span>本次估算</span>
+                            <em>
+                              {formatCost(contextStats.cost.total, contextStats.cost.currency)}
+                            </em>
+                          </div>
+                          <div className="context-note" data-testid="cost-note">
+                            按配置单价估算，以供应商账单为准
+                          </div>
+                        </>
                       )}
                     </div>
                   ) : (

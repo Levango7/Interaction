@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isPermissionMode } from "./types.js";
 import { loadMode } from "./mode.js";
 import {
   ApiError,
@@ -20,6 +21,7 @@ import {
   streamEvents,
   cancelRun,
   renameSession,
+  updateSessionPermissionMode,
   updateTask,
   type SendOptions,
 } from "./api.js";
@@ -29,6 +31,7 @@ import type {
   Approval,
   ChatMessage,
   Health,
+  PermissionMode,
   Plan,
   ProjectWithWorkspaces,
   Session,
@@ -515,6 +518,59 @@ export function useAgent() {
     };
   }, [activeId, streamEpoch, detail?.session.id, handleEvent]);
 
+  /**
+   * 按会话持久化审批策略：先乐观更新当前会话再发 PATCH；失败只回滚目标会话，
+   * 绝不覆盖用户已经切到的另一个会话。网络响应在边界处校验四档值。
+   */
+  const setPermissionMode = useCallback(
+    async (mode: PermissionMode): Promise<boolean> => {
+      if (!activeId) return false;
+      const targetId = activeId;
+      const previous =
+        (detail?.session?.id === targetId
+          ? detail.session.permissionMode
+          : sessions.find((item) => item.id === targetId)?.permissionMode) ??
+        "ask";
+      setError(null);
+      const apply = (session: Session): Session =>
+        session.id === targetId ? { ...session, permissionMode: mode } : session;
+      setSessions((current) => current.map(apply));
+      setDetail((current) =>
+        current && current.session.id === targetId
+          ? { ...current, session: apply(current.session) }
+          : current,
+      );
+      try {
+        const { session } = await updateSessionPermissionMode(targetId, mode);
+        if (isPermissionMode(session?.permissionMode)) {
+          setSessions((current) =>
+            current.map((item) => (item.id === session.id ? session : item)),
+          );
+          setDetail((current) =>
+            current && current.session.id === session.id
+              ? { ...current, session }
+              : current,
+          );
+        }
+        return true;
+      } catch (cause) {
+        const revert = (session: Session): Session =>
+          session.id === targetId
+            ? { ...session, permissionMode: previous }
+            : session;
+        setSessions((current) => current.map(revert));
+        setDetail((current) =>
+          current && current.session.id === targetId
+            ? { ...current, session: revert(current.session) }
+            : current,
+        );
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return false;
+      }
+    },
+    [activeId, detail, sessions],
+  );
+
   const send = useCallback(
     async (content: string, options: SendOptions = {}): Promise<boolean> => {
       if (!activeId || runId) return false;
@@ -744,6 +800,7 @@ export function useAgent() {
     removeTask,
     startTask,
     send,
+    setPermissionMode,
     approve,
     stop,
     rename,

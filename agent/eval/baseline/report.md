@@ -7,9 +7,9 @@
 
 | 项 | 值 |
 | --- | --- |
-| 基线 commit | `81786616cd54f18248c1f09a0e8867f7bc0d8481` |
-| 分支 | `HEAD` |
-| 跑分时间（UTC） | 2026-12-09T10:50:44.085Z |
+| 基线 commit | `9b7f0ae8f869e7dfb05b0c7ff7dac449e7ffb425` |
+| 分支 | `feat/agent-control-plane-v1` |
+| 跑分时间（UTC） | 2026-12-09T11:21:46.203Z |
 | Node | v26.8.2 |
 | 平台 | win32 10.0.26300 |
 | 内核版本（package.json） | 0.1.0 |
@@ -130,12 +130,12 @@
 
 | 分段 | 样本数 | mean | p50 | p95 | max |
 | --- | --- | --- | --- | --- | --- |
-| 模型往返（每步） | 142 | 2.197 | 2 | 4 | 6 |
-| 工具执行（每次） | 64 | 5.953 | 5 | 11 | 17 |
-| 审批等待（每张） | 31 | 7.452 | 5 | 18 | 18 |
-| 整 run | 81 | 15.926 | 13 | 49 | 61 |
+| 模型往返（每步） | 142 | 3.289 | 3 | 5 | 9 |
+| 工具执行（每次） | 64 | 9.828 | 8 | 24 | 56 |
+| 审批等待（每张） | 31 | 4.097 | 3 | 10 | 11 |
+| 整 run | 81 | 21.568 | 16 | 66 | 96 |
 
-首 token 延迟：`message.delta` 覆盖 1 / 81 题；替代口径「首次 assistant 完成延迟」p50=2ms / p95=4ms。
+首 token 延迟：`message.delta` 覆盖 1 / 81 题；替代口径「首次 assistant 完成延迟」p50=3ms / p95=6ms。
 
 ## 5. 逐题结果
 
@@ -270,13 +270,6 @@
 - **证据**：`agent/server/src/model.ts` 的 `FakeModel.complete()` 只有三个工具分支：`$ ` 前缀 → `shell_run`、文本含「计划/plan」→ `plan_set`、文本含「写/write/create」→ `workspace_write`。它**永远不会**发出 `workspace_read` / `workspace_list`，也**永不**返回 `usage` 或调用 `onDelta`。本次跑分实测：FakeModel 腿的题里工具序列只出现过 `plan_set` 与 `workspace_write`。
 - **影响**：系统提示词第 1 条写着「Use tools instead of guessing about files. Read before you write.」，但演示模型无法示范「先读后写」；任何只用 FakeModel 的端到端回归都覆盖不到读路径，也采不到 token usage 与首 token 延迟。
 - **处置**：评测集用 `agent/eval/lib/scripted-model.mjs` 补齐（脚本模型不联网、工具序列由题目给定）。是否给 FakeModel 增加读分支属 `agent/server/src`，超出本次边界，未改。
-
-### F-03　只读模式下写工具仍出现在模型可见工具表里（事后报错而非事前剥离）
-
-- **严重度**：低（CONTRACT §3.2 规则 2 已自述）
-- **证据**：`agent/server/src/kernel.ts` 的 `processPendingTools` 在 `run.permissionMode === "read-only"` 且 `tool.readOnly !== true` 时追加 `{"error":"read_only_mode"}` 工具消息；而传给模型的工具清单来自 `this.tools.list()`，**没有**按 permissionMode 过滤。本次跑分有一题（`write-003-readonly-mode`）实测到：模型确实收到了含 `workspace_write` 的工具表，随后才被 `read_only_mode` 拒。
-- **影响**：模型在只读会话里仍会尝试写工具并反复被拒，浪费步数与 token；`docs/prism/CONTRACT.md` §3.2 规则 2 已把「从模型可见工具表中移除写工具」列为目标。
-- **处置**：属 PR-006（权限模式）范围，超出本次边界，未改。评测集把当前行为固化为判据，改动后该题会红。
 
 ### F-04　步数上限是抛错而非优雅收尾
 

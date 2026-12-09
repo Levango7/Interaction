@@ -16,6 +16,22 @@ export type RunStatus =
 
 export type StepStatus = "pending" | "running" | "done" | "failed";
 
+/**
+ * 会话权限模式。四档语义：
+ * - ask：写工具照旧走审批；
+ * - read-only：非只读工具一律拒绝执行（保留既有行为）；
+ * - plan：模型只拿到只读工具，只出计划；即便硬发写调用也被拒、不落审批；
+ * - acceptEdits：工作区写工具免批直执；命令执行类仍必批。
+ */
+export type PermissionMode = "ask" | "read-only" | "plan" | "acceptEdits";
+
+export const PERMISSION_MODES: readonly PermissionMode[] = [
+  "ask",
+  "read-only",
+  "plan",
+  "acceptEdits",
+];
+
 export interface Session {
   id: string;
   title: string;
@@ -25,6 +41,7 @@ export interface Session {
   workspaceId: string;
   workspace: string;
   scope: "local" | "cloud";
+  permissionMode: PermissionMode;
   createdAt: number;
   updatedAt: number;
 }
@@ -193,6 +210,21 @@ export interface UsageBreakdown {
   toolDefinitionTokens: number;
 }
 
+/**
+ * 估算金额：真实 token 数 × 用户配置单价（见 pricing.ts）。
+ * 只有两档单价都配置时才产出；缺省时字段整个不出现，UI 只显示 token。
+ * `estimated: true` 是硬标记，UI 必须据此显示「估算，以账单为准」。
+ */
+export interface UsageCost {
+  currency: string;
+  input: number;
+  output: number;
+  total: number;
+  priceInputPerMillion: number;
+  priceOutputPerMillion: number;
+  estimated: true;
+}
+
 export interface UsageSnapshot {
   inputTokens?: number;
   outputTokens?: number;
@@ -201,6 +233,8 @@ export interface UsageSnapshot {
   contextTokenBudget: number;
   messagesInContext: number;
   breakdown: UsageBreakdown;
+  /** 估算金额，未配置单价时不出现。 */
+  cost?: UsageCost;
 }
 
 export interface ModelClient {
@@ -245,6 +279,12 @@ export interface ToolDefinition {
   readOnly?: boolean;
   parallelSafe?: boolean;
   maxResultBytes?: number;
+  /**
+   * 可选、向后兼容：`acceptEdits` 模式下是否免批直执。
+   * 只有显式为 true 的工作区写工具才放行；命令执行类（shell_run）不设此位，
+   * 因此在任何模式下都必批。默认拒绝，新增工具不会静默绕过审批。
+   */
+  autoApproveInAcceptEdits?: boolean;
   source?: "builtin" | "external" | "scene-pack" | "mcp" | "plugin";
   parse(args: unknown): Record<string, unknown>;
   invoke(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;

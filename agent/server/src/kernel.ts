@@ -4,6 +4,8 @@ import path from "node:path";
 import type { AgentStore } from "./store.js";
 import type { EventBus } from "./events.js";
 import type { ToolRegistry } from "./tool-registry.js";
+import type { ModelPricing } from "./pricing.js";
+import { estimateCost } from "./pricing.js";
 import type {
   AgentEvent,
   Approval,
@@ -11,13 +13,25 @@ import type {
   EventType,
   ModelClient,
   ModelMessage,
+  PermissionMode,
   PlanStep,
   RunCheckpoint,
   RunStatus,
+  Session,
   SessionStatus,
   UsageSnapshot,
 } from "./types.js";
-import { buildVerifierSystemPrompt, modeInstruction, type AgentMode } from "./prompts.js";
+import {
+  approvalRequiredForMode,
+  executionBlockedByMode,
+  isPermissionMode,
+  visibleToolsForMode,
+} from "./permission-policy.js";
+import {
+  buildVerifierSystemPrompt,
+  modeInstruction,
+  type AgentMode,
+} from "./prompts.js";
 
 export class KernelError extends Error {
   readonly status: number;
@@ -47,7 +61,7 @@ interface RunState {
   modelName: string;
   reasoningEffort: "low" | "medium" | "high";
   contextLimit: number;
-  permissionMode: "ask" | "read-only";
+  permissionMode: PermissionMode;
   workspaceRoot: string;
   mode: AgentMode;
   /** 本次 run 的原始目标；压缩掉早期消息后仍要能看到。 */
@@ -70,7 +84,7 @@ export interface RunOptions {
   model?: string;
   reasoningEffort?: "low" | "medium" | "high";
   contextLimit?: number;
-  permissionMode?: "ask" | "read-only";
+  permissionMode?: PermissionMode;
   mode?: AgentMode;
 }
 
@@ -280,6 +294,13 @@ export interface AgentKernelOptions {  store: AgentStore;
    * 缺省关闭；只对「没有发生写变更」的 run 生效，且每个失败链限次。
    */
   autoResume?: { maxAttempts?: number; delayMs?: number };
+  /** 估算单价；两档都配齐才有。缺省不产金额（不给假数）。 */
+  pricing?: ModelPricing;
+  /**
+   * 审计 sink，由宿主注入（index.ts 的 audit()）。缺省走 no-op：仅供不关心审计的
+   * 单测/嵌入场景；生产入口始终注入，模式切换与拒绝写调用都会留痕。
+   */
+  audit?: (type: string, payload: Record<string, unknown>) => void;
 }
 
 export class AgentKernel {
@@ -302,6 +323,8 @@ export class AgentKernel {
   private readonly autoResume: { maxAttempts: number; delayMs: number } | null;
   private readonly autoResumeAttempts = new Map<string, number>();
   private readonly autoResumeTimers = new Map<string, NodeJS.Timeout>();
+  private readonly pricing?: ModelPricing;
+  private readonly audit: (type: string, payload: Record<string, unknown>) => void;
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
 
@@ -348,6 +371,8 @@ export class AgentKernel {
           delayMs: Math.max(0, options.autoResume.delayMs ?? 2000),
         }
       : null;
+    this.pricing = options.pricing;
+    this.audit = options.audit ?? (() => undefined);
   }
 
   modelsInfo(): Array<{ name: string; demo: boolean }> {
@@ -365,6 +390,21 @@ export class AgentKernel {
     const updated = this.store.updateSession(sessionId, { title: normalized });
     if (!updated) throw new KernelError("session not found", 404, "not_found");
     this.emit(sessionId, undefined, "session.updated", { session: updated });
+  }
+
+  /** 切换会话默认模式：写库 + 广播 session.updated + 审计，不打断当前 run。 */
+  setPermissionMode(sessionId: string, mode: PermissionMode): Session {
+    const current = this.store.getSession(sessionId);
+    if (!current) throw new KernelError("session not found", 404, "not_found");
+    const updated = this.store.updateSession(sessionId, { permissionMode: mode });
+    if (!updated) throw new KernelError("session not found", 404, "not_found");
+    this.emit(sessionId, undefined, "session.updated", { session: updated });
+    this.audit("permission_mode.changed", {
+      sessionId,
+      from: current.permissionMode,
+      to: mode,
+    });
+    return updated;
   }
 
   async startRun(
@@ -398,16 +438,18 @@ export class AgentKernel {
         Math.floor(requestedContext),
       ),
     );
-    const permissionMode = options.permissionMode ?? "ask";
-    if (permissionMode !== "ask" && permissionMode !== "read-only") {
+    const session = this.store.getSession(sessionId);
+    if (!session) throw new KernelError("session not found", 404, "not_found");
+    /* 本次显式传值优先；没传就取会话保存的模式。传值只在本次 run 生效，
+       不回写会话——API 层与内核都遵守这一条。 */
+    const permissionMode = options.permissionMode ?? session.permissionMode;
+    if (!isPermissionMode(permissionMode)) {
       throw new KernelError("invalid permission mode", 400, "invalid_permission_mode");
     }
     const mode = options.mode ?? "work";
     if (mode !== "code" && mode !== "work" && mode !== "design") {
       throw new KernelError("invalid agent mode", 400, "invalid_mode");
     }
-    const session = this.store.getSession(sessionId);
-    if (!session) throw new KernelError("session not found", 404, "not_found");
     if (session.status === "running" || session.status === "waiting_approval") {
       throw new KernelError("session already has an active run", 409, "busy");
     }
@@ -526,7 +568,7 @@ export class AgentKernel {
         modelName,
         reasoningEffort: "medium",
         contextLimit: this.maxContextMessages,
-        permissionMode: "ask",
+        permissionMode: session?.permissionMode ?? "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
         mode: "work",
         goal: (lastUser?.content ?? "").slice(0, 500),
@@ -657,11 +699,13 @@ export class AgentKernel {
         }
         const response = await activeModel.complete({
           messages,
-          tools: this.tools.list().map((tool) => ({
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.parameters,
-          })),
+          tools: visibleToolsForMode(this.tools.list(), run.permissionMode).map(
+            (tool) => ({
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.parameters,
+            }),
+          ),
           signal: run.controller.signal,
           reasoningEffort: run.reasoningEffort,
           onDelta: (delta) => {
@@ -698,6 +742,7 @@ export class AgentKernel {
         // 读不到 usage 时不发事件（宁可没有，也不要给一个假数）。
         if (response.usage) {
           const snapshot = this.contextSnapshot(run.sessionId, run.contextLimit);
+          const cost = estimateCost(response.usage, this.pricing);
           const merged: UsageSnapshot = {
             inputTokens: response.usage.inputTokens,
             outputTokens: response.usage.outputTokens,
@@ -707,6 +752,7 @@ export class AgentKernel {
             contextTokenBudget: snapshot.contextTokenBudget,
             messagesInContext: snapshot.messagesInContext,
             breakdown: snapshot.breakdown,
+            ...(cost ? { cost } : {}),
           };
           this.lastUsage.set(run.sessionId, merged);
           this.emit(run.sessionId, run.id, "usage.updated", { usage: merged });
@@ -876,16 +922,27 @@ export class AgentKernel {
         call.id,
       );
 
-      if (run.permissionMode === "read-only" && tool.readOnly !== true) {
-        this.appendToolMessage(run, call.id, call.name, {
-          error: "read_only_mode",
-          reason: "当前会话处于只读模式，非只读工具未执行。",
+      /* 模式闸门必须在审批之前：plan / read-only 下被拒的写调用不得创建审批卡。
+         read-only 的错误文案保持不变；plan 明确告知"只出计划不执行"。 */
+      if (executionBlockedByMode(tool, run.permissionMode)) {
+        const isPlan = run.permissionMode === "plan";
+        const error = isPlan ? "plan_mode_write_blocked" : "read_only_mode";
+        const reason = isPlan
+          ? "当前为 plan 模式：只出计划不执行写入；该写调用已被拒绝，请切换模式后再试。"
+          : "当前会话处于只读模式，非只读工具未执行。";
+        this.appendToolMessage(run, call.id, call.name, { error, reason });
+        this.audit("permission_mode.write_blocked", {
+          sessionId: run.sessionId,
+          runId: run.id,
+          toolName: call.name,
+          permissionMode: run.permissionMode,
+          error,
         });
         answered.add(call.id);
         continue;
       }
 
-      if (tool.requiresApproval) {
+      if (approvalRequiredForMode(tool, run.permissionMode)) {
         if (!approval) {
           const created = this.store.createApproval({
             sessionId: run.sessionId,
@@ -1805,6 +1862,7 @@ export class AgentKernel {
             totalTokens:
               (previous.inputTokens ?? 0) + (previous.outputTokens ?? 0),
           }),
+      ...(previous?.cost ? { cost: previous.cost } : {}),
       estimatedContextTokens: estimated,
       contextTokenBudget: this.contextTokenBudget,
       messagesInContext: messages.length,
@@ -1985,7 +2043,7 @@ export class AgentKernel {
           Math.floor(options.contextLimit ?? this.maxContextMessages),
         ),
       ),
-      permissionMode: options.permissionMode ?? "ask",
+      permissionMode: options.permissionMode ?? session.permissionMode,
       workspaceRoot: session.workspace,
       mode: options.mode ?? "work",
       goal: checkpoint.goal.slice(0, 500),

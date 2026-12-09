@@ -267,6 +267,7 @@ export const workspaceTools: ToolDefinition[] = [
     },
     requiresApproval: true,
     readOnly: false,
+    autoApproveInAcceptEdits: true,
     parse(input) {
       return writeSchema.parse(input);
     },
@@ -479,6 +480,7 @@ export const workspaceTools: ToolDefinition[] = [
     },
     requiresApproval: true,
     readOnly: false,
+    autoApproveInAcceptEdits: true,
     parse(input) {
       return editSchema.parse(input);
     },
@@ -555,6 +557,7 @@ export const workspaceTools: ToolDefinition[] = [
     },
     requiresApproval: true,
     readOnly: false,
+    autoApproveInAcceptEdits: true,
     parse(input) {
       return moveSchema.parse(input);
     },
@@ -619,6 +622,7 @@ export const workspaceTools: ToolDefinition[] = [
     },
     requiresApproval: true,
     readOnly: false,
+    autoApproveInAcceptEdits: true,
     parse(input) {
       return deleteSchema.parse(input);
     },

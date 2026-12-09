@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPricing, type ModelPricing } from "./pricing.js";
 
 const serverRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const repoRoot = path.resolve(serverRoot, "..", "..");
@@ -118,6 +119,8 @@ export interface AppConfig {
     name: string;
     temperature: number;
     timeoutMs: number;
+    /** 用户/宿主配置的单价；两档都配齐才有，否则 undefined（不内置价表）。 */
+    pricing?: ModelPricing;
   };
   maxSteps: number;
   maxContextMessages: number;
@@ -172,6 +175,7 @@ export function loadConfig(): AppConfig {
     "127.0.0.1",
     "::1",
   ]).map((item) => item.toLowerCase());
+  const pricing = readPricing();
 
   return {
     host,
@@ -196,6 +200,7 @@ export function loadConfig(): AppConfig {
       name: envString("AGENT_MODEL_NAME") ?? "gpt-4.1-mini",
       temperature: envNumber("AGENT_MODEL_TEMPERATURE", 0.2),
       timeoutMs: envNumber("AGENT_MODEL_TIMEOUT_MS", 120_000),
+      ...(pricing ? { pricing } : {}),
     },
     maxSteps: envNumber("AGENT_MAX_STEPS", 12),
     maxContextMessages: envNumber("AGENT_MAX_CONTEXT_MESSAGES", 80),

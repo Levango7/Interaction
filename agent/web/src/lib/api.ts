@@ -5,6 +5,7 @@ import type {
   GitProviderStatus,
   GitRepo,
   Health,
+  PermissionMode,
   Project,
   ProjectWithWorkspaces,
   Session,
@@ -244,7 +245,8 @@ export interface SendOptions {
   model?: string;
   reasoningEffort?: "low" | "medium" | "high";
   contextLimit?: number;
-  permissionMode?: "ask" | "read-only";
+  /** 本次发送的覆盖值；不传则由内核按会话的 permissionMode 处理。 */
+  permissionMode?: PermissionMode;
   mode?: "code" | "work" | "design";
 }
 
@@ -271,6 +273,20 @@ export function renameSession(
     {
       method: "PATCH",
       body: JSON.stringify({ title }),
+    },
+  );
+}
+
+/** 按会话持久化审批策略；非法值由内核返回 400（此处不重复校验内部调用）。 */
+export function updateSessionPermissionMode(
+  sessionId: string,
+  permissionMode: PermissionMode,
+): Promise<{ session: Session }> {
+  return request<{ session: Session }>(
+    "/api/sessions/" + encodeURIComponent(sessionId),
+    {
+      method: "PATCH",
+      body: JSON.stringify({ permissionMode }),
     },
   );
 }
