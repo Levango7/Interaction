@@ -20,7 +20,10 @@
  * CSS 层的几何断言（.main 可见、聊天贴底、tab 藏掉）在 e2e，jsdom 不量布局。
  * 运行：npm test -- ui-mode
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadApp } from "./helpers/loadApp.js";
 
 const PREFIX = "wb_agent_";
@@ -358,6 +361,97 @@ describe("三模式契约 S6：切换模式零业务数据写入（仅 uimode）
     expect(after).toEqual(before);
     /* 图数据未被画布渲染路径改写（只读渲染） */
     expect(after[PREFIX + "diagrams"]).toBe(JSON.stringify([{ id: "d1", title: "图一", updatedAt: 1730000000000, nodes: [], edges: [] }]));
+  });
+});
+
+/* ---------- Prism 视觉批②：品牌入场 / 伸缩箭头 / Composer / 气泡对齐 ---------- */
+describe("Prism 视觉批②五效果接线", () => {
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const html = () => fs.readFileSync(path.join(ROOT, "agent-workbench.html"), "utf8");
+  const ready = async (win) => {
+    await vi.waitFor(() => expect(win.document.getElementById("chatPanel")._bound).toBe(true));
+    return win;
+  };
+
+  it("brandPop 与 cardFx/Border Beam 静态接线；body.reduce-motion + OS 媒体查询双门控齐", () => {
+    const s = html();
+    expect(s).toContain("@keyframes brandPop");
+    expect(s).toMatch(/\.logo \.mark\{[^}]*animation:brandPop/);
+    expect(s).toContain("@property --prism-beam-angle");
+    expect(s).toContain("animation:prism-beam-spin var(--prism-beam-speed) linear infinite");
+    expect(s).toContain("body.reduce-motion .prism-cardfx{transform:none!important}");
+    expect(s).toContain("body.reduce-motion .prism-cardfx::before{background:none!important;animation:none!important}");
+    expect(s).toMatch(/@media\(prefers-reduced-motion:reduce\)\{\s*\.prism-cardfx\{transform:none;transition:none\}/);
+    /* CSS 新 var() 都有定义（含 JS 写入项的默认值） */
+    ["--prism-beam-speed:9s", "--prism-rx:0deg", "--prism-ry:0deg", "--prism-mx:50%", "--prism-my:50%"]
+      .forEach((v) => expect(s, "应定义 " + v).toContain(v));
+    /* 防回归：duration 令牌里已含 .25s ease，不能再叠 260/380ms */
+    expect(s).not.toMatch(/transition:[^;}]*\d+ms var\(--transition-base\)/);
+    expect(s).toContain("@media(prefers-reduced-motion:reduce){.chat-text-input{transition:none}}");
+    const ai = fs.readFileSync(path.join(ROOT, "src", "ai-retry.js"), "utf8");
+    expect(ai, "旧 36/120 autogrow 必须移除，只留一条 input 监听").not.toMatch(/Math\.min\(120/);
+    expect(ai).toMatch(/f\.msg\.value="";\s*try\{ f\.msg\.dispatchEvent\(new Event\("input"/);
+  });
+
+  it("伸缩箭头四入口共用唯一 path M15 18l-6-6 6-6；#taskRailCollapse 不再用字符", async () => {
+    const win = await ready(boot());
+    await vi.waitFor(() => expect(win.document.querySelector(".side-toggle")).toBeTruthy());
+    const D = "M15 18l-6-6 6-6";
+    ["#taskRailCollapse", "#chatPanelCollapse", "#chatPanelRail", ".side-toggle"].forEach((sel) => {
+      const el = win.document.querySelector(sel);
+      expect(el, sel + " 应在").toBeTruthy();
+      expect(el.querySelector("path").getAttribute("d"), sel + " 应使用统一 path").toBe(D);
+    });
+    expect(win.document.getElementById("taskRailCollapse").textContent).not.toContain("›");
+    expect(html()).toMatch(/\.task-rail-collapse svg\{[^}]*transform:rotate\(180deg\)/);
+  });
+
+  it("Composer autogrow 44→200；折叠态清高度；气泡左右对齐在 #chat 容器生效", async () => {
+    const win = await ready(boot());
+    const body = win.document.querySelector(".body");
+    const panel = win.document.getElementById("chatPanel");
+    const ta = win.document.getElementById("chatTextInput");
+    body.classList.remove("code-mode");
+    body.classList.add("chat-home");
+    panel.classList.remove("collapsed");
+    let h = 160;
+    Object.defineProperty(ta, "scrollHeight", { configurable: true, get: () => h });
+    ta.dispatchEvent(new win.Event("input", { bubbles: true }));
+    expect(ta.style.height).toBe("160px");
+    h = 500;
+    ta.dispatchEvent(new win.Event("input", { bubbles: true }));
+    expect(ta.style.height, "200px 封顶").toBe("200px");
+    h = 20;
+    ta.dispatchEvent(new win.Event("input", { bubbles: true }));
+    expect(ta.style.height, "44px 基线下限").toBe("44px");
+    /* 折叠 = 不写 autogrow 高度；输入行显隐沿用既有 CSS 通则 */
+    body.classList.remove("chat-home");
+    panel.classList.add("collapsed");
+    ta.dispatchEvent(new win.Event("input", { bubbles: true }));
+    expect(ta.style.height).toBe("");
+    const s = html();
+    expect(s).toContain("min-height:44px;max-height:200px");
+    expect(s).not.toContain("min-height:96px");
+    expect(s).toContain(".chat-panel .chat > .msg.user{align-self:flex-end}");
+    expect(s).toContain(".chat-panel .chat > .msg.assistant,");
+    expect(s).toContain(".chat-panel .chat > .msg.tool{align-self:flex-start}");
+    expect(s).toMatch(/\.chat-input-area,[^{]*\{[^}]*width:100%;max-width:var\(--chat-composer-max\)/);
+  });
+
+  it("agentDock 每次重渲染后仍保留 cardFx 类与光斑层（轮询重渲染幂等）", async () => {
+    const win = await ready(boot());
+    win.toggleUIMode(); // work → code（宽屏 1024 允许）
+    const dock = win.document.getElementById("agentDock");
+    expect(dock.classList.contains("prism-cardfx")).toBe(true);
+    expect(dock.querySelector(":scope > .prism-fx")).not.toBeNull();
+    win.renderAgentDock();
+    expect(dock.classList.contains("prism-cardfx")).toBe(true);
+    expect(dock.querySelector(":scope > .prism-fx")).not.toBeNull();
+    expect(dock.querySelectorAll(":scope > .prism-fx").length, "光斑层不得叠加").toBe(1);
+    /* 设置卡（静态 DOM）同样挂 cardFx；不随右栏渲染丢失 */
+    const setCard = win.document.getElementById("set-look");
+    expect(setCard.classList.contains("prism-cardfx")).toBe(true);
+    expect(setCard.querySelector(":scope > .prism-fx")).not.toBeNull();
   });
 });
 

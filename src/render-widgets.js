@@ -372,6 +372,7 @@ function renderTaskRail(){
       <span class="dot" style="background:${scCss(s.color)}"></span>
       <span class="t">${esc(x.title || "")}</span>
       ${due ? `<span class="due${over ? " over" : ""}">${esc(due)}</span>` : ""}
+      <button type="button" class="rail-detail-btn" data-rail-detail-kind="task" data-rail-detail-id="${_railDetailId(x.id)}" title="${esc(t("p5.evDesc", "详情"))}" aria-label="${esc(t("p5.evDesc", "详情"))}">${esc(t("p5.evDesc", "详情"))}</button>
     </li>`;
   }).join("") : `<li class="task-rail-empty">${esc(t("taskRail.empty", "今天没有待办。点 + 记一件事。"))}</li>`;
   // lint-xss-ok: 每个插值都过了 esc()/t() 字典值；scCss() 只产出颜色令牌或十六进制
@@ -382,6 +383,65 @@ function renderTaskRail(){
   _renderRailSessions();
   _renderRailUsage();
   _applyRailSec();
+  _prismMarkCards();
+}
+
+/* ---------- Prism 视觉批②：cardFx 光标跟随（原型 631-646 / 859-871） ----------
+ * 施于既有 .rr-sec / .set-card / #agentDock：只加类与两个纯装饰子节点（光斑 / 边缘），
+ * 不改布局节点、不搬原型演示数据。倾斜上限 4°；body.reduce-motion + OS 媒体查询双重门控。 */
+function _prismMotionOff(){
+  try{
+    if(typeof document !== "undefined" && document.body && document.body.classList.contains("reduce-motion")) return true;
+    if(typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+  }catch(_e){ /* 媒体查询不可用时按动效开处理 */ }
+  return false;
+}
+/* data-rail-detail-id 用编码后的 key：esc() 的数字撇号实体会被 sanitizeHtml 剥掉，
+   名称含 '（Bob's MCP）时会查不到记录。encodeURIComponent 不编码 '，补 %27。 */
+function _railDetailId(v){
+  return esc(encodeURIComponent(String(v === null || v === undefined ? "" : v)).replace(/'/g, "%27"));
+}
+/* 右栏经过 sanitizeHtml 的可见文本：数字撇号实体会被剥，改用 &apos; 保撇号。 */
+function _railHtml(v){ return esc(v).replace(/&#39;/g, "&apos;"); }
+function _prismMarkCard(el){
+  if(!el) return;
+  el.classList.add("prism-cardfx");
+  if(!el.querySelector(":scope > .prism-fx")){
+    const fx = document.createElement("span");
+    fx.className = "prism-fx";
+    fx.setAttribute("aria-hidden", "true");
+    fx.innerHTML = '<i class="prism-fx-spot"></i><i class="prism-fx-edge"></i>';
+    el.insertBefore(fx, el.firstChild);
+  }
+  if(el._prismPointerBound) return;
+  el._prismPointerBound = true;
+  el.addEventListener("mousemove", function(e){
+    const r = el.getBoundingClientRect();
+    if(!r.width || !r.height) return;
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    el.style.setProperty("--prism-mx", x.toFixed(1) + "px");
+    el.style.setProperty("--prism-my", y.toFixed(1) + "px");
+    if(_prismMotionOff()){
+      el.style.setProperty("--prism-rx", "0deg");
+      el.style.setProperty("--prism-ry", "0deg");
+      return;
+    }
+    const ry = Math.max(-4, Math.min(4, ((x / r.width - .5) * 2) * 4));
+    const rx = Math.max(-4, Math.min(4, -((y / r.height - .5) * 2) * 4));
+    el.style.setProperty("--prism-ry", ry.toFixed(2) + "deg");
+    el.style.setProperty("--prism-rx", rx.toFixed(2) + "deg");
+  });
+  el.addEventListener("mouseleave", function(){
+    el.style.setProperty("--prism-rx", "0deg");
+    el.style.setProperty("--prism-ry", "0deg");
+  });
+}
+function _prismMarkCards(){
+  try{
+    $$(".rr-sec, .set-card, #agentDock").forEach(_prismMarkCard);
+  }catch(e){
+    try{ if(typeof pushDiag === "function") pushDiag("warn", "prism card mark failed: "+((e&&e.message)||e), {where:"_prismMarkCards"}); }catch(_e2){ /* 诊断失败不影响右栏渲染（下轮 render 会再试） */ }
+  }
 }
 
 /* ---------- 右栏分节（形态 A B4，2026-11-13）：今日 / Agent / 文件 / 会话 四节堆叠 ----------
@@ -444,7 +504,10 @@ function _renderRailAgent(){
       + '<div class="rail-usage-row"><span class="rail-item-name">MCP</span>'
       + '<span class="rail-item-meta">' + mcp.length + "</span></div>";
     if(mcp.length) out += '<ul class="rail-list">' + mcp.slice(0, 5).map(function(s){
-      return '<li class="rail-item"><span class="rail-item-name">' + esc(s.name || "") + "</span>"
+      /* Prism 批②：MCP 行本身是「详情」入口（无既有主点击语义），真实内容见 _prismDetailData。 */
+      return '<li class="rail-item rail-detail-row" data-rail-detail-kind="mcp" data-rail-detail-id="' + _railDetailId(s.name || "") + '"'
+        + ' role="button" tabindex="0" title="' + esc(t("p5.evDesc", "详情")) + '">'
+        + '<span class="rail-item-name">' + _railHtml(s.name || "") + "</span>"
         + '<span class="rail-item-meta">' + ((s.allow || []).length) + "</span></li>";
     }).join("") + "</ul>";
     out += '<div class="rail-usage-row"><span class="rail-item-name">'
@@ -583,7 +646,9 @@ function _renderRailSessions(){
         const time = (dt.getMonth() + 1) + "/" + dt.getDate() + " " + pad(dt.getHours()) + ":" + pad(dt.getMinutes());
         return '<li class="rail-item rail-sess' + (s2.id === act ? " is-active" : "") + '" data-rail-sess="' + esc(s2.id) + '">'
           + '<span class="rail-item-name">' + esc(s2.title || t("sess.new", "新会话")) + "</span>"
-          + '<span class="rail-item-meta">' + ((s2.msgs || []).length) + esc(t("dock.unitMsgs", " 条 · ")) + esc(time) + "</span></li>";
+          + '<span class="rail-item-meta">' + ((s2.msgs || []).length) + esc(t("dock.unitMsgs", " 条 · ")) + esc(time) + "</span>"
+          + '<button type="button" class="rail-detail-btn" data-rail-detail-kind="session" data-rail-detail-id="' + _railDetailId(s2.id) + '"'
+          + ' title="' + esc(t("p5.evDesc", "详情")) + '" aria-label="' + esc(t("p5.evDesc", "详情")) + '">' + esc(t("p5.evDesc", "详情")) + "</button></li>";
       }).join("") + "</ul>"
     : '<p class="task-rail-empty">' + esc(t("dock.noSessions", "暂无会话")) + "</p>";
   el.innerHTML = sanitizeHtml(html);
@@ -4402,7 +4467,11 @@ function renderAgentDock(){
   let mcp = [];
   try{ mcp = (typeof mcpServers === "function") ? mcpServers() : []; }catch(e){ mcp = []; }
   const mcpInner = mcp.length
-    ? mcp.map(function(sv){ return '<div class="adock-row">' + esc(sv.name || "?") + '</div>'; }).join("")
+    ? mcp.map(function(sv){
+        /* Prism 批②：MCP 服务器行 → #overlay 真实配置详情。 */
+        return '<div class="adock-row rail-detail-row" data-rail-detail-kind="mcp" data-rail-detail-id="' + _railDetailId(sv.name || "") + '"'
+          + ' role="button" tabindex="0" title="' + esc(t("p5.evDesc", "详情")) + '">' + _railHtml(sv.name || "?") + '</div>';
+      }).join("")
     : '<div class="adock-row u-text-dim">' + t("dock.mcpNone", "未配置 MCP 服务器") + '</div>';
   /* 工作流：冻结草案（无执行引擎、无存储），如实显示 */
   const flowInner = '<div class="adock-row u-text-dim">' + t("dock.flowDraft", "草案（执行引擎冻结，接线在路线图）") + '</div>';
@@ -4413,6 +4482,7 @@ function renderAgentDock(){
     + sec("mcp", t("dock.mcp", "MCP"), mcpInner)
     + sec("flow", t("dock.flow", "工作流"), flowInner));
   if(_dockTop) dock.scrollTop = _dockTop;   // 见函数头：轮询重渲染保滚动位置
+  _prismMarkCards();                        // innerHTML 重渲染会摘掉 .prism-fx，补回并保类/监听（幂等）
   $$("#agentDock [data-toggle]").forEach(function(el){
     el.onclick = function(){
       const k = el.getAttribute("data-toggle");

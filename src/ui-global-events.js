@@ -2686,6 +2686,280 @@ function applyStartHash(){
   return "";
 }
 
+/* ---------- Prism 视觉批②：expandFlip（右栏行 → #overlay 真实记录详情） ----------
+ * 原型 CSS 176-195 / JS 648-659 的 FLIP 思路：从触发行 rect 起量，在 #overlay 内放大为详情，
+ * 关闭时沿同一 rect 收回。内容只读真实数据源（getActiveTasks / getSessions / mcpServers），
+ * 不搬运原型 ICONS / MODDESC / 演示卡片。既有主点击语义保持不动（任务行仍编辑、会话行仍切换），
+ * 详情入口是行内新增的「详情」按钮（MCP 行本身没有主点击，整行即入口）。 */
+function _prismDetailTime(v){
+  if(!v) return "";
+  const d = new Date(v);
+  if(isNaN(d.getTime())) return "";
+  const p = function(n){ return ("0" + n).slice(-2); };
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+/* sanitizeHtml 会剥掉数字单引号实体（&#39;），详情一律用 &apos; 保住撇号。 */
+function _prismEsc(v){ return esc(v).replace(/&#39;/g, "&apos;"); }
+function _prismDetailRow(label, value){
+  const v = String(value === null || value === undefined ? "" : value).trim();
+  if(!v) return "";
+  return '<div class="prism-detail-kv"><span class="prism-detail-k">' + _prismEsc(label)
+    + '</span><span class="prism-detail-v">' + _prismEsc(v) + "</span></div>";
+}
+/* MCP URL 可能夹带 userinfo 或 ?token/apiKey=…；详情一屏可截，渲染前脱敏。 */
+function _prismRedactUrl(raw){
+  const s = String(raw || "");
+  try{
+    const u = new URL(s);
+    if(u.username) u.username = "***";
+    if(u.password) u.password = "***";
+    Array.from(u.searchParams.keys()).forEach(function(k){
+      if(/token|key|secret|sig|auth|pass/i.test(k)) u.searchParams.set(k, "***");
+    });
+    if(u.hash) u.hash = u.hash.replace(/([#&](?:[^=&]*(?:token|key|secret|sig|auth|pass)[^=&]*)=)[^&]*/gi, "$1***");
+    return u.toString();
+  }catch(_e){
+    return s.replace(/([?&][^=&]*(?:token|key|secret|sig|auth|pass)[^=&]*=)[^&#]*/gi, "$1***");
+  }
+}
+function _prismDetailData(kind, id){
+  id = String(id || "");
+  if(!id) return null;
+  if(kind === "task"){
+    const task = (typeof getActiveTasks === "function" ? getActiveTasks() : []).filter(function(x){ return x && x.id === id; })[0];
+    if(!task) return null;
+    const scene = (typeof SCENARIOS !== "undefined" && SCENARIOS[task.sc]) ? SCENARIOS[task.sc].name : (task.sc || "");
+    const stMap = { todo:t("kanban.todo", "待办"), doing:t("kanban.doing", "进行中"), done:t("kanban.done", "已完成") };
+    const title = task.title || t("common.unnamed", "未命名");
+    const rows = _prismDetailRow(t("field.scenarioName", "场景名称"), scene)
+      + _prismDetailRow(t("field.status", "状态"), stMap[task.status] || task.status)
+      + _prismDetailRow(t("field.dueDate", "截止日期"), task.due)
+      + _prismDetailRow(t("task.priority", "优先级"), task.priority)
+      + _prismDetailRow(t("field.tagsCommaSep", "标签"), (task.tags || []).join("、"))
+      + _prismDetailRow(t("field.createdAt", "创建日期"), _prismDetailTime(task.created));
+    const note = task.note ? '<p class="prism-detail-note">' + _prismEsc(task.note) + "</p>" : "";
+    return { title: title, html: '<span class="prism-detail-chip">' + _prismEsc(t("rail.ai.kind.task", "任务")) + "</span>"
+      + "<h3>" + _prismEsc(title) + "</h3>" + rows + note };
+  }
+  if(kind === "session"){
+    const s = (typeof getSessions === "function" ? getSessions() : []).filter(function(x){ return x && x.id === id; })[0];
+    if(!s) return null;
+    const scene = s.sc ? ((typeof SCENARIOS !== "undefined" && SCENARIOS[s.sc]) ? SCENARIOS[s.sc].name : s.sc) : t("common.none", "无");
+    const title = s.title || t("sess.new", "新会话");
+    /* 复用既有 dock.unitMsgs（" 条 · " / " msgs · "），去掉尾部分隔符后作为量词，避免新增 i18n 键。 */
+    const unit = String(t("dock.unitMsgs", " 条 · ")).replace(/[·\s]+$/, "").trim();
+    const rows = _prismDetailRow(t("field.scenarioName", "场景名称"), scene)
+      + _prismDetailRow(t("dock.sessions", "会话"), ((s.msgs || []).length + " " + unit))
+      + _prismDetailRow(t("field.createdAt", "创建日期"), _prismDetailTime(s.createdAt))
+      + _prismDetailRow(t("field.time", "时间"), _prismDetailTime(s.updatedAt));
+    return { title: title, html: '<span class="prism-detail-chip">' + _prismEsc(t("dock.sessions", "会话")) + "</span>"
+      + "<h3>" + _prismEsc(title) + "</h3>" + rows };
+  }
+  if(kind === "mcp"){
+    let s = null;
+    try{ s = (typeof mcpServers === "function" ? mcpServers() : []).filter(function(x){ return x && x.name === id; })[0]; }
+    catch(_e){ return null; }
+    if(!s) return null;
+    const auth = s.authType === "bearer" ? "Bearer"
+      : (s.authType === "header" ? (t("mcp.authHeaderMode", "自定义头") + (s.authHeader ? " · " + s.authHeader : "")) : t("mcp.authNone", "无认证"));
+    const title = s.name || "MCP";
+    const rows = _prismDetailRow("url", _prismRedactUrl(s.url))
+      + _prismDetailRow(t("mcp.authType", "认证方式"), auth)
+      + _prismDetailRow("allow", (s.allow || []).join("、") || t("common.none", "无"));
+    return { title: title, html: '<span class="prism-detail-chip">' + _prismEsc(t("dock.mcp", "MCP")) + "</span>"
+      + "<h3>" + _prismEsc(title) + "</h3>" + rows };
+  }
+  return null;
+}
+function _prismDetailTargetRect(){
+  const vw = Math.max(320, window.innerWidth || 1024);
+  const vh = Math.max(320, window.innerHeight || 768);
+  const w = Math.min(520, vw - 32);
+  const h = Math.min(560, vh - 64);
+  return { top: Math.max(16, Math.round((vh - h) / 2)), left: Math.max(16, Math.round((vw - w) / 2)), width: Math.round(w), height: Math.round(h) };
+}
+function _prismApplyRect(el, r){
+  el.style.top = Math.round(r.top) + "px";
+  el.style.left = Math.round(r.left) + "px";
+  el.style.width = Math.round(r.width) + "px";
+  el.style.height = Math.round(r.height) + "px";
+}
+let _prismDetailEl = null;
+let _prismDetailFrom = null;
+let _prismOverlayWasShown = false;
+let _prismClosing = false;
+let _prismClosingEl = null;
+let _prismCloseTimer = null;
+let _prismCloseSeq = 0;
+function _prismCloseDetail(immediate){
+  const d = _prismDetailEl;
+  if(!d) return false;
+  const ov = $("#overlay");
+  const closeToken = ++_prismCloseSeq;
+  _prismClosing = true;
+  _prismClosingEl = d;
+  _prismDetailEl = null;
+  if(typeof d._releaseTrap === "function"){ try{ d._releaseTrap(); }catch(_e){ /* 陷阱释放失败不阻塞关闭 */ } }
+  const done = function(){
+    if(closeToken === _prismCloseSeq) _prismClosing = false;
+    if(_prismClosingEl === d) _prismClosingEl = null;
+    if(_prismCloseTimer){ clearTimeout(_prismCloseTimer); _prismCloseTimer = null; }
+    if(d.parentNode) d.remove();
+    if(!_prismDetailEl && ov){
+      ov.classList.remove("prism-flip-open");
+      if(!_prismOverlayWasShown) ov.classList.remove("show");
+    }
+  };
+  if(immediate || _prismMotionOff() || !_prismDetailFrom){
+    done();
+  }else{
+    d.classList.remove("open");
+    _prismApplyRect(d, _prismDetailFrom);
+    _prismCloseTimer = setTimeout(done, 380);
+  }
+  _prismDetailFrom = null;
+  return true;
+}
+function _prismOpenDetail(kind, id, sourceEl){
+  const data = _prismDetailData(kind, id);
+  if(!data) return false;
+  const hadSeq = !!(_prismDetailEl || _prismClosing);
+  const priorOwner = _prismOverlayWasShown;
+  if(_prismClosing){
+    /* 关闭动画中重开：取消旧序列，owner 从旧详情序列继承（不能把收回动画期间的 show 当外部遮罩）。 */
+    _prismCloseSeq++;
+    _prismClosing = false;
+    if(_prismCloseTimer){ clearTimeout(_prismCloseTimer); _prismCloseTimer = null; }
+    if(_prismClosingEl && _prismClosingEl.parentNode) _prismClosingEl.remove();
+    _prismClosingEl = null;
+  }
+  if(_prismDetailEl) _prismCloseDetail(true);
+  const ov = $("#overlay");
+  if(!ov) return false;
+  _prismOverlayWasShown = hadSeq ? priorOwner : ov.classList.contains("show");
+  if(hadSeq){ if(priorOwner) ov.classList.add("show"); else ov.classList.remove("show"); }
+  const d = document.createElement("div");
+  d.className = "prism-detail";
+  d.setAttribute("role", "dialog");
+  d.setAttribute("aria-modal", "true");
+  d.setAttribute("aria-label", data.title);
+  d.setAttribute("tabindex", "-1");
+  d.innerHTML = sanitizeHtml('<button type="button" class="prism-detail-close" id="prismDetailClose" aria-label="'
+    + _prismEsc(t("common.close", "关闭")) + '">' + UI_ICONS.close + "</button>"
+    + '<div class="prism-detail-in" tabindex="0" role="region">' + data.html + "</div>");
+  const detailIn = d.querySelector(".prism-detail-in");
+  if(detailIn) detailIn.setAttribute("aria-label", t("p5.evDesc", "详情"));
+  /* 详情内部点击不再冒泡到 #overlay（否则会顺手触发 #overlay.onclick=closeDrawer）。 */
+  d.addEventListener("click", function(e){ e.stopPropagation(); });
+  ov.appendChild(d);
+  ov.classList.add("show", "prism-flip-open");
+  _prismDetailEl = d;
+  const rect = (sourceEl && typeof sourceEl.getBoundingClientRect === "function") ? sourceEl.getBoundingClientRect() : null;
+  const from = (rect && rect.width > 0 && rect.height > 0)
+    ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null;
+  _prismDetailFrom = from;
+  const closeBtn = $("#prismDetailClose");
+  if(closeBtn) closeBtn.onclick = function(){ _prismCloseDetail(); };
+  if(typeof trapFocus === "function"){
+    try{ d._releaseTrap = trapFocus(d); }catch(_e){ /* 焦点陷阱不可用时仍可 Esc/点关闭 */ }
+  }
+  if(from && !_prismMotionOff()){
+    _prismApplyRect(d, from);
+    void d.offsetWidth;                       // 先落起始几何，下一帧才能过渡到目标 rect
+    requestAnimationFrame(function(){
+      if(_prismDetailEl !== d) return;        // 打开/关闭同一拍发生时不再把已关的详情推回目标位
+      d.classList.add("open");
+      _prismApplyRect(d, _prismDetailTargetRect());
+    });
+  }else{
+    _prismApplyRect(d, _prismDetailTargetRect());
+    d.classList.add("open");
+  }
+  return true;
+}
+function _prismDetailFromTrigger(el){
+  if(!el) return false;
+  const kind = el.getAttribute("data-rail-detail-kind") || "";
+  let id = el.getAttribute("data-rail-detail-id") || "";
+  try{ id = decodeURIComponent(id); }catch(_e){ /* 兼容旧的非编码 id */ }
+  const row = (el.closest && el.closest(".rail-item, .task-rail-item, .adock-row")) || el;
+  return _prismOpenDetail(kind, id, row);
+}
+/* 只接右栏受控入口：kind 白名单 + 容器限定，防任意 data-* 元素劫持点击。 */
+function _prismDetailTrigger(target){
+  const el = target && target.closest ? target.closest("[data-rail-detail-kind]") : null;
+  if(!el || !el.closest("#taskRail, #agentDock")) return null;
+  const kind = el.getAttribute("data-rail-detail-kind") || "";
+  if(kind !== "task" && kind !== "session" && kind !== "mcp") return null;
+  return el;
+}
+function _prismBindDetail(){
+  if(typeof window !== "undefined" && window._prismDetailBound) return;
+  /* 捕获阶段先接管：任务行/会话行在冒泡阶段有既有主点击（编辑/切换），详情按钮必须提前结束传播。
+     只有详情确实打开才停止传播；打不开时让原点击照常走。 */
+  document.addEventListener("click", function(e){
+    const el = _prismDetailTrigger(e.target);
+    if(!el) return;
+    if(_prismDetailFromTrigger(el)) e.stopPropagation();
+  }, true);
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Escape" && (_prismDetailEl || _prismClosing)){
+      /* 详情是当前最上层浮层：Esc 只关它，别再让同一按键去收 Composer/抽屉。
+         必须用捕获阶段：ui-hotkeys / ai-retry 的 Esc 监听更早注册且走冒泡，晚注册的冒泡监听拦不住。 */
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if(_prismDetailEl) _prismCloseDetail();
+      return;
+    }
+    if(e.key !== "Enter" && e.key !== " ") return;
+    const el = _prismDetailTrigger(e.target);
+    if(!el || el.tagName === "BUTTON") return; // 原生按钮的 Enter/Space 交给 click 通路，避免双开
+    if(_prismDetailFromTrigger(el)){
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+  const ov = $("#overlay");
+  if(ov){
+    /* 详情开着时点遮罩只关详情：捕获阶段截住，别让 #overlay.onclick=closeDrawer 顺手关设置页。 */
+    ov.addEventListener("click", function(e){
+      if(e.target !== ov || (!_prismDetailEl && !_prismClosing)) return;
+      e.stopImmediatePropagation();
+      _prismCloseDetail();
+    }, true);
+  }
+  /* 全部监听挂成功后才置守卫：中途抛错时 startup 里的下一次调用还能重试。 */
+  if(typeof window !== "undefined") window._prismDetailBound = true;
+}
+/* 详情委托在脚本加载时就接线（不依赖 async startup 完成）；幂等，startup 里的调用只会命中守卫。 */
+try{ _prismBindDetail(); }catch(_e){ /* 事件接线失败不阻塞后续启动 */ }
+/* ---------- Prism 视觉批②：Composer 随行高 autogrow（原型 JS 751-756：44 → 200 封顶） ----------
+ * 只作用展开态：折叠的工作坞不写高度（输入行显隐沿用既有 CSS 通则，本函数不碰 display）。
+ * 代码模式 / chatHome 中 #chatPanel 虽带 .collapsed，但 CSS 让输入行常驻，按展开态处理。 */
+function _prismComposerExpanded(){
+  const panel = $("#chatPanel");
+  if(!panel) return true;
+  if(!panel.classList.contains("collapsed")) return true;
+  const body = document.querySelector(".body");
+  return !!(body && (body.classList.contains("code-mode") || body.classList.contains("chat-home")));
+}
+function _prismBindComposerAutogrow(){
+  const ta = $("#chatTextInput");
+  if(!ta || ta._prismAutogrowBound) return;
+  ta._prismAutogrowBound = true;
+  const fit = function(){
+    if(!_prismComposerExpanded()){ ta.style.height = ""; return; }
+    ta.style.height = "auto";
+    ta.style.height = Math.max(44, Math.min(ta.scrollHeight || 0, 200)) + "px";
+  };
+  ta.addEventListener("input", fit);
+  /* 折叠/展开在同一次点击里改类，放到下一拍再按最终态收敛高度。 */
+  document.addEventListener("click", function(e){
+    if(e.target && e.target.closest && e.target.closest("#chatPanelCollapse")) setTimeout(fit, 0);
+  });
+  fit();
+}
+
 (async function startup(){
   try{ await initCrypto(); }catch(e){ /* 降级明文，不阻塞启动 —— 控制流不变，但**必须留痕**：加密不可用 = 此后写入的是明文，而用户会以为数据受设备密钥保护。这是安全面的静默降级，属 R-2 最该上报的一类。 */ try{ if(typeof pushDiag==="function") pushDiag("warn","启动时 initCrypto 失败，将以明文运行: "+((e&&e.message)||e),{where:"startup"}); }catch(_){} }
   /* v3.7.66：飞书 / 钉钉凭据策略改为「仅会话内存、绝不落盘」——
@@ -2729,6 +3003,11 @@ function applyStartHash(){
     if(typeof initPetRhythmFromPref === "function") initPetRhythmFromPref();   // v3.7.83 节奏档控件绑定+回填
   }catch(_){ }
   try{ bindChatPanel(); }catch(e){ pushDiag("error","bindChatPanel init: "+(e&&e.message||e),{where:"bindChatPanel"}); } // 右侧 AI 聊天面板事件绑定（三栏布局第三栏，静态 HTML 一次性绑定）
+  /* Prism 视觉批②：cardFx 标记（静态设置卡在启动时补；右栏节卡由 renderTaskRail 标记）、
+     行详情事件、Composer autogrow。均幂等；逐项隔离失败，避免一处抛错跳过后续 render。 */
+  try{ _prismBindDetail(); }catch(e){ try{ pushDiag("error","prism detail bind: "+((e&&e.message)||e),{where:"startup"}); }catch(_e){} }
+  try{ _prismBindComposerAutogrow(); }catch(e){ try{ pushDiag("error","prism composer bind: "+((e&&e.message)||e),{where:"startup"}); }catch(_e){} }
+  try{ _prismMarkCards(); }catch(e){ try{ pushDiag("warn","prism card mark: "+((e&&e.message)||e),{where:"startup"}); }catch(_e){} }
   // v2.0：会话管理弹窗绑定 + 聊天面板头部「会话」入口
   try{
     bindSessionModal();

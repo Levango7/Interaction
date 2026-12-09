@@ -813,6 +813,7 @@ async function onChatSubmit(e){
   e.preventDefault();
   const f=e.target; const text=f.msg.value.trim(); if(!text && !_pendingImgs.length) return;
   f.msg.value="";
+  try{ f.msg.dispatchEvent(new Event("input", {bubbles:true})); }catch(_e){ /* 高度复位失败不影响发送 */ }
   const sc = active; /* v3.7.71 竞态修复：入口定格场景，长 await 期间切场景不串写 */
   const hist=getChat(sc);
   // ② 拦截待确认的危险操作（不与模型交互）；A2：打字确认保留一个版本兼容
@@ -1459,14 +1460,10 @@ function bindChatPanel(){
       fileInput.value="";
     };
   }
-  // textarea 自适应高度：输入时根据内容调整高度（min 36px / max 120px）
+  // textarea 自适应高度由 ui-global-events.js 的 _prismBindComposerAutogrow 统一接管
+  //（44→200、折叠态不写高度）；这里只保留提交快捷键，避免两套 input 监听抢着写 height。
   const ta=$("#chatTextInput");
   if(ta){
-    const autoResize=()=>{
-      ta.style.height="auto";
-      ta.style.height=Math.min(120, Math.max(36, ta.scrollHeight))+"px";
-    };
-    ta.addEventListener("input", autoResize);
     // Ctrl+Enter / Cmd+Enter 提交
     ta.addEventListener("keydown", e=>{
       if((e.ctrlKey || e.metaKey) && e.key==="Enter"){
