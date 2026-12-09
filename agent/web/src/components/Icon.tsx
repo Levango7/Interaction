@@ -12,6 +12,7 @@ export type IconName =
   | "terminal"
   | "sparkles"
   | "menu"
+  | "sidebar"
   | "panel"
   | "chevron"
   | "alert"
@@ -44,6 +45,8 @@ const paths: Record<IconName, string> = {
   terminal: "M4 5h16v14H4zM8 10l2 2-2 2M13 14h4",
   sparkles: "M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
   menu: "M4 7h16M4 12h16M4 17h16",
+  sidebar:
+    "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9 4v16",
   panel: "M4 6l1 1 1.5-1.5M4 12l1 1 1.5-1.5M4 18l1 1 1.5-1.5M9 6h11M9 12h11M9 18h11",
   chevron: "M9 6l6 6-6 6",
   alert: "M12 4l9 16H3zM12 10v4M12 17h.01",

@@ -541,6 +541,60 @@ export function useAgent() {
     [activeId, runId],
   );
 
+  /**
+   * 从任务页直接发起一个新任务：复用/新建一个空会话，选中后立即发送。
+   *
+   * 不能写成 `createNewSession()` 再 `send()`：`send` 捕获的是旧的 `activeId`，
+   * 两步之间 React 状态还没提交，第二次调用会因「没有活动会话」直接返回 false。
+   */
+  const startTask = useCallback(
+    async (content: string, options: SendOptions = {}): Promise<boolean> => {
+      if (creatingRef.current) return false;
+      if (runId) {
+        setError("当前已有任务在运行，请先停止或等待完成。");
+        return false;
+      }
+      const text = content.trim();
+      if (!text) return false;
+      setError(null);
+      creatingRef.current = true;
+      try {
+        const reusable = sessions.find(
+          (session) =>
+            session.status === "idle" &&
+            session.title === "新会话" &&
+            (!currentWorkspaceId || session.workspaceId === currentWorkspaceId),
+        );
+        let target = reusable ?? null;
+        if (!target) {
+          const { session } = await createSession(
+            undefined,
+            currentWorkspaceId ?? undefined,
+          );
+          setSessions((current) => [session, ...current]);
+          target = session;
+        }
+        await selectSession(target.id);
+        setActivity("Agent 正在思考");
+        const result = await sendMessage(target.id, text, {
+          mode: loadMode(),
+          ...options,
+        });
+        if (activeIdRef.current === target.id) {
+          setRunId(result.runId);
+        }
+        return true;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        setActivity(null);
+        return false;
+      } finally {
+        creatingRef.current = false;
+      }
+    },
+    [sessions, selectSession, currentWorkspaceId, runId],
+  );
+
   /** 读取上下文占用快照（设置页/Composer 的上下文面板用）。 */
   const loadContextUsage = useCallback(
     async (limit: number): Promise<UsageSnapshot | null> => {
@@ -688,6 +742,7 @@ export function useAgent() {
     addTask,
     setTaskStatus,
     removeTask,
+    startTask,
     send,
     approve,
     stop,
