@@ -25,12 +25,29 @@ React UI (host)  ──HTTP + SSE──▶  Agent Kernel (single source of truth
 - **Host is replaceable**: the React app is the first host. A CLI or Electron shell can
   speak the same HTTP/SSE contract later.
 - **Local first**: bind to loopback by default; SQLite and the workspace stay on disk.
-- **No hidden authority**: every write tool stops at an approval before execution, or is
-  denied outright when the run is started in `read-only` mode.
-  Approvals are bound to the session, run, assistant message and a canonical hash of the
-  arguments; they are single-use. Cancelling a run revokes its pending approvals and
-  closes orphaned tool calls. A restart marks runs that no longer exist as failed instead
-  of leaving the session permanently busy.
+- **No hidden authority**: every write tool stops at an approval before execution, unless
+  the run is in `acceptEdits` mode (workspace edits only) or is denied outright in
+  `read-only` / `plan` mode. Approvals are bound to the session, run, assistant message and
+  a canonical hash of the arguments; they are single-use. Cancelling a run revokes its
+  pending approvals and closes orphaned tool calls. A restart marks runs that no longer
+  exist as failed instead of leaving the session permanently busy.
+
+### Permission modes
+
+Each session stores a `permissionMode` (default `ask`). It is returned on every session
+object; `PATCH /api/sessions/:id` changes it. `POST /api/sessions/:id/messages` may pass a
+`permissionMode` to override it **for that run only** — the override is never persisted.
+
+| Mode | Tools shown to the model | Write execution | Approval |
+|---|---|---|---|
+| `ask` | all | allowed | every `requiresApproval` tool |
+| `read-only` | all | non-read-only tools rejected | none created |
+| `plan` | read-only tools only (incl. `plan_set`) | all write calls rejected, "只出计划不执行" | none created |
+| `acceptEdits` | all | workspace write tools execute directly | `shell_run` and any other non-opted-in tool still require approval |
+
+The policy lives in one place (`src/permission-policy.ts`). Workspace write tools opt in via
+the optional `autoApproveInAcceptEdits` flag; command execution tools deliberately do not.
+Rejected writes and mode changes emit `audit.log` events readable via `GET /api/audit`.
 
 ## Stack selection
 
@@ -177,9 +194,9 @@ All JSON endpoints use `{ ok: true, data }` or `{ ok: false, error: { code, mess
 | `POST` | `/api/sessions` | Create session (`workspaceId?`) |
 | `GET` | `/api/sessions/:id` | Messages, plan, approvals, last event seq, active run |
 | `GET` | `/api/sessions/:id/context` | Context occupancy snapshot: token estimate, budget, messages in context, last model usage |
-| `PATCH` | `/api/sessions/:id` | `{ title }` rename |
+| `PATCH` | `/api/sessions/:id` | `{ title }` rename and/or `{ permissionMode }` switch (`ask` \| `read-only` \| `plan` \| `acceptEdits`); invalid mode → 400 |
 | `DELETE` | `/api/sessions/:id` | Delete an idle session |
-| `POST` | `/api/sessions/:id/messages` | Start a run (`model`, `reasoningEffort`, `contextLimit`, `permissionMode: "ask" \| "read-only"` optional) |
+| `POST` | `/api/sessions/:id/messages` | Start a run (`model`, `reasoningEffort`, `contextLimit`, `permissionMode` optional four-value override for this run; omitted → session value) |
 | `GET` | `/api/sessions/:id/events?after=N` | SSE event stream with replay |
 | `POST` | `/api/approvals/:id` | `{ decision: "approve" \| "reject", reason? }` |
 | `POST` | `/api/runs/:id/cancel` | Abort a run |

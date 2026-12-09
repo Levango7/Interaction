@@ -9,11 +9,19 @@ import type {
   EventType,
   ModelClient,
   ModelMessage,
+  PermissionMode,
   PlanStep,
+  Session,
   RunStatus,
   SessionStatus,
   UsageSnapshot,
 } from "./types.js";
+import {
+  approvalRequiredForMode,
+  executionBlockedByMode,
+  isPermissionMode,
+  visibleToolsForMode,
+} from "./permission-policy.js";
 import { modeInstruction, type AgentMode } from "./prompts.js";
 
 export class KernelError extends Error {
@@ -35,7 +43,7 @@ interface RunState {
   modelName: string;
   reasoningEffort: "low" | "medium" | "high";
   contextLimit: number;
-  permissionMode: "ask" | "read-only";
+  permissionMode: PermissionMode;
   workspaceRoot: string;
   mode: AgentMode;
 }
@@ -44,7 +52,7 @@ export interface RunOptions {
   model?: string;
   reasoningEffort?: "low" | "medium" | "high";
   contextLimit?: number;
-  permissionMode?: "ask" | "read-only";
+  permissionMode?: PermissionMode;
   mode?: AgentMode;
 }
 
@@ -118,6 +126,11 @@ export interface AgentKernelOptions {
   contextTokenBudget?: number;
   /** 单条工具结果送给模型时的字符上限；缺省 40000。库里存的原文不受影响。 */
   maxToolResultChars?: number;
+  /**
+   * 审计 sink，由宿主注入（index.ts 的 audit()）。缺省走 no-op：仅供不关心审计的
+   * 单测/嵌入场景；生产入口始终注入，模式切换与拒绝写调用都会留痕。
+   */
+  audit?: (type: string, payload: Record<string, unknown>) => void;
 }
 
 export class AgentKernel {
@@ -134,6 +147,7 @@ export class AgentKernel {
   private readonly maxContextMessages: number;
   private readonly contextTokenBudget: number;
   private readonly maxToolResultChars: number;
+  private readonly audit: (type: string, payload: Record<string, unknown>) => void;
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
 
@@ -162,6 +176,7 @@ export class AgentKernel {
     this.maxContextMessages = options.maxContextMessages;
     this.contextTokenBudget = Math.max(1000, options.contextTokenBudget ?? 12_000);
     this.maxToolResultChars = Math.max(100, options.maxToolResultChars ?? 40_000);
+    this.audit = options.audit ?? (() => undefined);
   }
 
   modelsInfo(): Array<{ name: string; demo: boolean }> {
@@ -179,6 +194,21 @@ export class AgentKernel {
     const updated = this.store.updateSession(sessionId, { title: normalized });
     if (!updated) throw new KernelError("session not found", 404, "not_found");
     this.emit(sessionId, undefined, "session.updated", { session: updated });
+  }
+
+  /** 切换会话默认模式：写库 + 广播 session.updated + 审计，不打断当前 run。 */
+  setPermissionMode(sessionId: string, mode: PermissionMode): Session {
+    const current = this.store.getSession(sessionId);
+    if (!current) throw new KernelError("session not found", 404, "not_found");
+    const updated = this.store.updateSession(sessionId, { permissionMode: mode });
+    if (!updated) throw new KernelError("session not found", 404, "not_found");
+    this.emit(sessionId, undefined, "session.updated", { session: updated });
+    this.audit("permission_mode.changed", {
+      sessionId,
+      from: current.permissionMode,
+      to: mode,
+    });
+    return updated;
   }
 
   async startRun(
@@ -212,16 +242,18 @@ export class AgentKernel {
         Math.floor(requestedContext),
       ),
     );
-    const permissionMode = options.permissionMode ?? "ask";
-    if (permissionMode !== "ask" && permissionMode !== "read-only") {
+    const session = this.store.getSession(sessionId);
+    if (!session) throw new KernelError("session not found", 404, "not_found");
+    /* 本次显式传值优先；没传就取会话保存的模式。传值只在本次 run 生效，
+       不回写会话——API 层与内核都遵守这一条。 */
+    const permissionMode = options.permissionMode ?? session.permissionMode;
+    if (!isPermissionMode(permissionMode)) {
       throw new KernelError("invalid permission mode", 400, "invalid_permission_mode");
     }
     const mode = options.mode ?? "work";
     if (mode !== "code" && mode !== "work" && mode !== "design") {
       throw new KernelError("invalid agent mode", 400, "invalid_mode");
     }
-    const session = this.store.getSession(sessionId);
-    if (!session) throw new KernelError("session not found", 404, "not_found");
     if (session.status === "running" || session.status === "waiting_approval") {
       throw new KernelError("session already has an active run", 409, "busy");
     }
@@ -316,7 +348,7 @@ export class AgentKernel {
         modelName,
         reasoningEffort: "medium",
         contextLimit: this.maxContextMessages,
-        permissionMode: "ask",
+        permissionMode: session?.permissionMode ?? "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
         mode: "work",
       };
@@ -417,11 +449,13 @@ export class AgentKernel {
         );
         const response = await activeModel.complete({
           messages,
-          tools: this.tools.list().map((tool) => ({
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.parameters,
-          })),
+          tools: visibleToolsForMode(this.tools.list(), run.permissionMode).map(
+            (tool) => ({
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.parameters,
+            }),
+          ),
           signal: run.controller.signal,
           reasoningEffort: run.reasoningEffort,
           onDelta: (delta) => {
@@ -591,16 +625,27 @@ export class AgentKernel {
         call.id,
       );
 
-      if (run.permissionMode === "read-only" && tool.readOnly !== true) {
-        this.appendToolMessage(run, call.id, call.name, {
-          error: "read_only_mode",
-          reason: "当前会话处于只读模式，非只读工具未执行。",
+      /* 模式闸门必须在审批之前：plan / read-only 下被拒的写调用不得创建审批卡。
+         read-only 的错误文案保持不变；plan 明确告知"只出计划不执行"。 */
+      if (executionBlockedByMode(tool, run.permissionMode)) {
+        const isPlan = run.permissionMode === "plan";
+        const error = isPlan ? "plan_mode_write_blocked" : "read_only_mode";
+        const reason = isPlan
+          ? "当前为 plan 模式：只出计划不执行写入；该写调用已被拒绝，请切换模式后再试。"
+          : "当前会话处于只读模式，非只读工具未执行。";
+        this.appendToolMessage(run, call.id, call.name, { error, reason });
+        this.audit("permission_mode.write_blocked", {
+          sessionId: run.sessionId,
+          runId: run.id,
+          toolName: call.name,
+          permissionMode: run.permissionMode,
+          error,
         });
         answered.add(call.id);
         continue;
       }
 
-      if (tool.requiresApproval) {
+      if (approvalRequiredForMode(tool, run.permissionMode)) {
         if (!approval) {
           const created = this.store.createApproval({
             sessionId: run.sessionId,
