@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { planTool } from "./plan-tool.js";
+import { completeStepTool, planTool } from "./plan-tool.js";
+import { toolResultReadTool } from "./result-tool.js";
 import { workspaceTools } from "./workspace-tools.js";
 import { externalToolDefinitions } from "./external-tools.js";
 import type {
@@ -14,7 +15,14 @@ export class ToolRegistry {
   private readonly byName = new Map<string, ToolDefinition>();
   private external: ToolDefinition[] = [];
 
-  constructor(definitions: ToolDefinition[] = [...workspaceTools, planTool]) {
+  constructor(
+    definitions: ToolDefinition[] = [
+      ...workspaceTools,
+      planTool,
+      completeStepTool,
+      toolResultReadTool,
+    ],
+  ) {
     for (const tool of definitions) this.byName.set(tool.name, tool);
   }
 

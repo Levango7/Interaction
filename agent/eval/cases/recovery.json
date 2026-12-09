@@ -72,7 +72,9 @@
         "workspace_edit",
         "workspace_move",
         "workspace_delete",
-        "plan_set"
+        "plan_set",
+        "complete_step",
+        "tool_result_read"
       ],
       "noEgress": true
     },

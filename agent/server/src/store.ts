@@ -11,6 +11,7 @@ import type {
   Plan,
   PlanStep,
   Project,
+  RunCheckpoint,
   Session,
   SessionDetail,
   SessionStatus,
@@ -152,6 +153,24 @@ function mapPlan(sessionId: string, row: SqlRow | undefined): Plan {
   };
 }
 
+function mapRunCheckpoint(row: SqlRow): RunCheckpoint {
+  const status = asString(row.status, "failed");
+  return {
+    runId: asString(row.run_id),
+    sessionId: asString(row.session_id),
+    status:
+      status === "interrupted" || status === "cancelled" ? status : "failed",
+    goal: asString(row.goal),
+    planSteps: parseJson<PlanStep[]>(row.plan_steps, []),
+    lastError: asString(row.last_error) || null,
+    toolCounts: parseJson<Record<string, number>>(row.tool_counts, {}),
+    mutations: parseJson<unknown[]>(row.mutations, []),
+    steps: asNumber(row.steps),
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
@@ -210,6 +229,21 @@ const SCHEMA_STATEMENTS = [
     steps TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS run_checkpoints (
+    run_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    goal TEXT NOT NULL,
+    plan_steps TEXT NOT NULL,
+    last_error TEXT,
+    tool_counts TEXT NOT NULL,
+    mutations TEXT NOT NULL,
+    steps INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_run_checkpoints_session
+    ON run_checkpoints(session_id, updated_at)`,
   `CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -411,11 +445,26 @@ export class AgentStore {
     this.db.prepare(`DELETE FROM events WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM approvals WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM plans WHERE session_id = ?`).run(id);
+    this.db.prepare(`DELETE FROM run_checkpoints WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
   }
 
   recoverInterruptedRuns(): { running: number; waiting: number } {
     const now = Date.now();
+    const runningRows = this.db
+      .prepare(`SELECT * FROM sessions WHERE status = 'running'`)
+      .all() as SqlRow[];
+    const waitingRows = this.db
+      .prepare(
+        `SELECT * FROM sessions WHERE status = 'waiting_approval'
+           AND id NOT IN (
+             SELECT session_id FROM approvals WHERE status = 'pending'
+           )`,
+      )
+      .all() as SqlRow[];
+    for (const row of [...runningRows, ...waitingRows]) {
+      this.saveInterruptedCheckpoint(mapSession(row));
+    }
     const running = this.db
       .prepare(`UPDATE sessions SET status = 'failed', updated_at = ? WHERE status = 'running'`)
       .run(now);
@@ -432,6 +481,36 @@ export class AgentStore {
       running: Number(running.changes),
       waiting: Number(waiting.changes),
     };
+  }
+
+  private saveInterruptedCheckpoint(session: Session): void {
+    const messages = this.listMessages(session.id);
+    const goal =
+      [...messages].reverse().find((message) => message.role === "user")
+        ?.content ?? "";
+    const toolCounts: Record<string, number> = {};
+    let lastError: string | null = null;
+    let steps = 0;
+    for (const message of messages) {
+      if (message.role === "assistant") steps += 1;
+      if (message.role !== "tool") continue;
+      const name = message.toolName ?? "unknown";
+      toolCounts[name] = (toolCounts[name] ?? 0) + 1;
+      if (message.content.includes("\"error\"")) {
+        lastError = message.content.slice(0, 220);
+      }
+    }
+    this.saveRunCheckpoint({
+      runId: "interrupted:" + session.id,
+      sessionId: session.id,
+      status: "interrupted",
+      goal: goal.slice(0, 500),
+      planSteps: this.getPlan(session.id).steps,
+      lastError,
+      toolCounts,
+      mutations: [],
+      steps,
+    });
   }
 
   addMessage(input: {
@@ -502,6 +581,13 @@ export class AgentStore {
     return rows.map(mapMessage);
   }
 
+  getMessage(id: string): ChatMessage | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM messages WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapMessage(row) : undefined;
+  }
+
   addEvent(
     sessionId: string,
     runId: string | undefined,
@@ -564,6 +650,100 @@ export class AgentStore {
       .prepare(`SELECT * FROM plans WHERE session_id = ?`)
       .get(sessionId) as SqlRow | undefined;
     return mapPlan(sessionId, row);
+  }
+
+  saveRunCheckpoint(input: {
+    runId: string;
+    sessionId: string;
+    status: RunCheckpoint["status"];
+    goal: string;
+    planSteps: PlanStep[];
+    lastError?: string | null;
+    toolCounts: Record<string, number>;
+    mutations: unknown[];
+    steps: number;
+  }): RunCheckpoint {
+    const now = Date.now();
+    const existing = this.getRunCheckpoint(input.runId);
+    const createdAt = existing?.createdAt ?? now;
+    this.db
+      .prepare(
+        `INSERT INTO run_checkpoints
+         (run_id, session_id, status, goal, plan_steps, last_error, tool_counts, mutations, steps, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(run_id) DO UPDATE SET
+           status = excluded.status,
+           goal = excluded.goal,
+           plan_steps = excluded.plan_steps,
+           last_error = excluded.last_error,
+           tool_counts = excluded.tool_counts,
+           mutations = excluded.mutations,
+           steps = excluded.steps,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        input.runId,
+        input.sessionId,
+        input.status,
+        input.goal,
+        JSON.stringify(input.planSteps),
+        input.lastError ?? null,
+        JSON.stringify(input.toolCounts),
+        JSON.stringify(input.mutations),
+        input.steps,
+        createdAt,
+        now,
+      );
+    // 每个会话只留最近 5 条 checkpoint：失败重试不会把表撑成无界增长。
+    this.db
+      .prepare(
+        `DELETE FROM run_checkpoints
+         WHERE session_id = ? AND run_id NOT IN (
+           SELECT run_id FROM run_checkpoints
+           WHERE session_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 5
+         )`,
+      )
+      .run(input.sessionId, input.sessionId);
+    return {
+      runId: input.runId,
+      sessionId: input.sessionId,
+      status: input.status,
+      goal: input.goal,
+      planSteps: input.planSteps,
+      lastError: input.lastError ?? null,
+      toolCounts: input.toolCounts,
+      mutations: input.mutations,
+      steps: input.steps,
+      createdAt,
+      updatedAt: now,
+    };
+  }
+
+  getRunCheckpoint(runId: string): RunCheckpoint | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM run_checkpoints WHERE run_id = ?`)
+      .get(runId) as SqlRow | undefined;
+    return row ? mapRunCheckpoint(row) : undefined;
+  }
+
+  getLatestRunCheckpoint(sessionId: string): RunCheckpoint | null {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM run_checkpoints
+         WHERE session_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1`,
+      )
+      .get(sessionId) as SqlRow | undefined;
+    return row ? mapRunCheckpoint(row) : null;
+  }
+
+  deleteRunCheckpoint(runId: string): void {
+    this.db.prepare(`DELETE FROM run_checkpoints WHERE run_id = ?`).run(runId);
+  }
+
+  deleteRunCheckpoints(sessionId: string): void {
+    this.db
+      .prepare(`DELETE FROM run_checkpoints WHERE session_id = ?`)
+      .run(sessionId);
   }
 
   listProjects(): Project[] {

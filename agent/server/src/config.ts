@@ -32,6 +32,11 @@ function envList(name: string, fallback: string[]): string[] {
   return raw.split(",").map((item) => item.trim()).filter(Boolean);
 }
 
+function envFlag(name: string): boolean {
+  const raw = envString(name);
+  return raw ? /^(1|true|yes|on)$/i.test(raw) : false;
+}
+
 /** 从 package.json 原文里取出合法版本号；内容损坏或缺字段一律视为「没有版本」。 */
 export function parsePackageVersion(raw: string): string | null {
   try {
@@ -118,6 +123,12 @@ export interface AppConfig {
   maxContextMessages: number;
   contextTokenBudget: number;
   maxToolResultChars: number;
+  /** 单次 run 的墙钟预算（毫秒）。 */
+  maxRunDurationMs: number;
+  /** 独立验证器使用的模型名；缺省不启用（只跑确定性核验）。 */
+  verifierModel?: string;
+  /** 控制面调度：瞬态失败自动续跑；缺省关闭。 */
+  autoResume?: { maxAttempts: number; delayMs: number };
   /** 宿主提供的外部工具服务地址（宿主自己有场景工具时用）。 */
   externalToolUrl?: string;
   externalToolToken?: string;
@@ -190,6 +201,18 @@ export function loadConfig(): AppConfig {
     maxContextMessages: envNumber("AGENT_MAX_CONTEXT_MESSAGES", 80),
     contextTokenBudget: envNumber("AGENT_CONTEXT_TOKEN_BUDGET", 12_000),
     maxToolResultChars: envNumber("AGENT_MAX_TOOL_RESULT_CHARS", 40_000),
+    maxRunDurationMs: envNumber("AGENT_MAX_RUN_MS", 30 * 60 * 1000),
+    ...(envString("AGENT_VERIFIER_MODEL")
+      ? { verifierModel: envString("AGENT_VERIFIER_MODEL") as string }
+      : {}),
+    ...(envFlag("AGENT_AUTO_RESUME")
+      ? {
+          autoResume: {
+            maxAttempts: envNumber("AGENT_AUTO_RESUME_MAX", 1),
+            delayMs: envNumber("AGENT_AUTO_RESUME_DELAY_MS", 2000),
+          },
+        }
+      : {}),
     ...(envString("AGENT_EXTERNAL_TOOL_URL")
       ? {
           externalToolUrl: envString("AGENT_EXTERNAL_TOOL_URL") as string,

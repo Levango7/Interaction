@@ -100,6 +100,10 @@ describe("workspace_edit", () => {
       newText: "BETA",
     });
     assert.notEqual(result.isError, true);
+    assert.equal(
+      (JSON.parse(result.content) as Record<string, unknown>).verified,
+      true,
+    );
     assert.equal(await fs.readFile(targetOf("doc.txt"), "utf8"), "alpha\nBETA\ngamma\n");
   });
 
@@ -159,6 +163,10 @@ describe("workspace_move / workspace_delete", () => {
       to: "new/renamed.txt",
     });
     assert.notEqual(result.isError, true);
+    assert.equal(
+      (JSON.parse(result.content) as Record<string, unknown>).verified,
+      true,
+    );
     await assert.rejects(fs.stat(targetOf("old/name.txt")));
     assert.equal(await fs.readFile(targetOf("new/renamed.txt"), "utf8"), "content");
   });
@@ -187,6 +195,10 @@ describe("workspace_move / workspace_delete", () => {
 
     const deleted = await dispatch("workspace_delete", { path: "dir", recursive: true });
     assert.notEqual(deleted.isError, true);
+    assert.equal(
+      (JSON.parse(deleted.content) as Record<string, unknown>).verified,
+      true,
+    );
     await assert.rejects(fs.stat(targetOf("dir")));
 
     const sensitive = await dispatch("workspace_delete", { path: ".env" });

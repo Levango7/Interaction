@@ -292,12 +292,17 @@ export const workspaceTools: ToolDefinition[] = [
       if (ctx.signal.aborted) throw new ToolArgumentError("cancelled");
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, content, "utf8");
+      const written = await fs.readFile(target, "utf8").catch(() => null);
+      if (written !== content) {
+        throw new ToolArgumentError("write verification failed");
+      }
       return {
         content: JSON.stringify(
           {
             path: relativePath(ctx.workspaceRoot, target),
             bytes,
             written: true,
+            verified: true,
           },
           null,
           2,
@@ -509,6 +514,13 @@ export const workspaceTools: ToolDefinition[] = [
       if (bytes > MAX_WRITE_BYTES) throw new ToolArgumentError("result is too large");
       if (ctx.signal.aborted) throw new ToolArgumentError("cancelled");
       await fs.writeFile(target, updated, "utf8");
+      const after = await fs.readFile(target, "utf8").catch(() => null);
+      if (after === null) {
+        throw new ToolArgumentError("edit verification failed: file missing");
+      }
+      if (newText ? !after.includes(newText) : after.includes(oldText)) {
+        throw new ToolArgumentError("edit verification failed: content mismatch");
+      }
       return {
         content: JSON.stringify(
           {
@@ -516,6 +528,7 @@ export const workspaceTools: ToolDefinition[] = [
             replaced: input.replaceAll === true ? occurrences : 1,
             bytes,
             edited: true,
+            verified: true,
           },
           null,
           2,
@@ -569,12 +582,18 @@ export const workspaceTools: ToolDefinition[] = [
         await fs.cp(source, target, { recursive: true });
         await fs.rm(source, { recursive: true, force: true });
       }
+      const targetAfter = await fs.stat(target).catch(() => null);
+      const sourceAfter = await fs.stat(source).catch(() => null);
+      if (!targetAfter || sourceAfter) {
+        throw new ToolArgumentError("move verification failed");
+      }
       return {
         content: JSON.stringify(
           {
             from: relativePath(ctx.workspaceRoot, source),
             to: relativePath(ctx.workspaceRoot, target),
             moved: true,
+            verified: true,
           },
           null,
           2,
@@ -617,11 +636,16 @@ export const workspaceTools: ToolDefinition[] = [
         throw new ToolArgumentError("directory deletion requires recursive=true");
       }
       await fs.rm(target, { recursive: input.recursive === true, force: false });
+      const after = await fs.lstat(target).catch(() => null);
+      if (after) {
+        throw new ToolArgumentError("delete verification failed");
+      }
       return {
         content: JSON.stringify(
           {
             path: relativePath(ctx.workspaceRoot, target),
             deleted: true,
+            verified: true,
           },
           null,
           2,

@@ -121,23 +121,6 @@ export const FINDINGS = [
     },
   },
   {
-    id: "F-05",
-    title: "plan_set 是整表替换且 step id 按序号生成",
-    severity: "低（ROADMAP §2.2 #22 已自述）",
-    evidence:
-      "`agent/server/src/plan-tool.ts` 的 `invoke()` 用 `incoming.map((raw, index) => ({ id: \"step-\" + (index+1), ... }))` " +
-      "整表重写，`ctx.updatePlan(steps)` 直接覆盖。本次跑分有一题（`contract-008-fakemodel-plan`）把 " +
-      "`planStepIds: [\"step-1\",\"step-2\",\"step-3\"]` 固化为判据。",
-    impact:
-      "删掉中间一步会让后面所有 id 错位；计划无法增量更新，也无法被 `complete_step` 之类按 id 引用。",
-    handling: "属 PR-008 范围，超出本次边界，未改。",
-    verify() {
-      return /id: "step-" \+ String\(index \+ 1\)/.test(
-        read(path.join(serverSrc, "plan-tool.ts")),
-      );
-    },
-  },
-  {
     id: "F-06",
     title: "内核 100KB 工具参数上限比写工具自身 200KB 上限更紧，100–200KB 区间不可达",
     severity: "低（口径不一致，非安全缺陷）",
