@@ -243,11 +243,8 @@ export default function App() {
               onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
               onSend={agent.send}
               onStop={() => void agent.stop()}
-              // Composer 的 prop 类型保留旧两档兼容既有测试；四档取值由下拉选项保证。
-              permissionMode={permissionMode as "ask" | "read-only"}
-              onPermissionModeChange={(mode) =>
-                void agent.setPermissionMode(mode as PermissionMode)
-              }
+              permissionMode={permissionMode}
+              onPermissionModeChange={(mode) => void agent.setPermissionMode(mode)}
               onLoadContext={agent.loadContextUsage}
             />
           </>

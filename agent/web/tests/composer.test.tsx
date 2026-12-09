@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
-import type { Workspace } from "../src/lib/types.js";
+import type { PermissionMode, Workspace } from "../src/lib/types.js";
 
 const workspaceA: Workspace = {
   id: "ws-a",
@@ -28,7 +28,7 @@ const workspaceB: Workspace = {
 type ComposerProps = ComponentProps<typeof Composer>;
 
 function Harness(props: ComposerProps) {
-  const [mode, setMode] = useState<"ask" | "read-only">(props.permissionMode);
+  const [mode, setMode] = useState<PermissionMode>(props.permissionMode);
   return (
     <Composer
       {...props}
@@ -93,6 +93,15 @@ describe("Composer 输入区", () => {
     ).toContain("只读");
     expect(screen.getByText("写操作将被拒绝")).toBeInTheDocument();
     expect(screen.queryByText("写操作需审批")).toBeNull();
+  });
+
+  it.each([
+    ["plan", "仅计划", "只出计划，不执行工具"],
+    ["acceptEdits", "编辑免批", "编辑免批，命令仍审批"],
+  ] as const)("权限模式 %s 按传入档位显示对应文案", (mode, label, note) => {
+    renderComposer({ permissionMode: mode });
+    expect(screen.getByRole("button", { name: "审批策略" }).textContent).toContain(label);
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it("空内容不能发送", () => {

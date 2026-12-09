@@ -36,8 +36,8 @@ interface ComposerProps {
   onSelectWorkspace: (id: string) => void;
   onSend: (content: string, options: SendOptions) => Promise<boolean>;
   onStop: () => void;
-  permissionMode: "ask" | "read-only";
-  onPermissionModeChange: (mode: "ask" | "read-only") => void;
+  permissionMode: PermissionMode;
+  onPermissionModeChange: (mode: PermissionMode) => void;
   onLoadContext: (limit: number) => Promise<UsageSnapshot | null>;
 }
 
@@ -578,10 +578,8 @@ export function Composer({
                 { id: "plan", label: "仅计划", meta: "不执行工具" },
                 { id: "acceptEdits", label: "编辑免批", meta: "命令仍审批" },
               ]}
-              // id 只会来自上面四个固定选项；prop 类型保留旧两档以兼容既有测试。
-              onChange={(id) =>
-                onPermissionModeChange(id as "ask" | "read-only")
-              }
+              // 控件签名边界：Dropdown.onChange 给 string，四个 option id 即 PermissionMode 全集。
+              onChange={(id) => onPermissionModeChange(id as PermissionMode)}
             />
             <span className="permission-note">
               {PERMISSION_NOTES[permissionMode]}
