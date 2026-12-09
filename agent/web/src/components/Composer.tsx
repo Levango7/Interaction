@@ -68,6 +68,16 @@ function formatTokens(tokens: number): string {
   return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
 }
 
+/**
+ * 单次小额调用可能只值零点几分钱，固定两位小数会显示成 ¥0.00（等于什么都没说）。
+ * 按量级自适应精度，末尾去多余的 0，但不丢有效数字。
+ */
+function formatCost(amount: number, currency: string): string {
+  const digits = amount === 0 ? 2 : amount < 0.01 ? 6 : amount < 1 ? 4 : 2;
+  const text = amount.toFixed(digits).replace(/0+$/, "").replace(/\.$/, "");
+  return `${currency}${text}`;
+}
+
 export function Composer({
   disabled,
   running,
@@ -685,6 +695,19 @@ export function Composer({
                               : ""}
                           </em>
                         </div>
+                      )}
+                      {contextStats.cost && (
+                        <>
+                          <div data-testid="estimated-cost">
+                            <span>本次估算</span>
+                            <em>
+                              {formatCost(contextStats.cost.total, contextStats.cost.currency)}
+                            </em>
+                          </div>
+                          <div className="context-note" data-testid="cost-note">
+                            按配置单价估算，以供应商账单为准
+                          </div>
+                        </>
                       )}
                     </div>
                   ) : (

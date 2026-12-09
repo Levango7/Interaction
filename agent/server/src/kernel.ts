@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type { AgentStore } from "./store.js";
 import type { EventBus } from "./events.js";
 import type { ToolRegistry } from "./tool-registry.js";
+import type { ModelPricing } from "./pricing.js";
+import { estimateCost } from "./pricing.js";
 import type {
   AgentEvent,
   Approval,
@@ -126,6 +128,8 @@ export interface AgentKernelOptions {
   contextTokenBudget?: number;
   /** 单条工具结果送给模型时的字符上限；缺省 40000。库里存的原文不受影响。 */
   maxToolResultChars?: number;
+  /** 估算单价；两档都配齐才有。缺省不产金额（不给假数）。 */
+  pricing?: ModelPricing;
   /**
    * 审计 sink，由宿主注入（index.ts 的 audit()）。缺省走 no-op：仅供不关心审计的
    * 单测/嵌入场景；生产入口始终注入，模式切换与拒绝写调用都会留痕。
@@ -147,6 +151,7 @@ export class AgentKernel {
   private readonly maxContextMessages: number;
   private readonly contextTokenBudget: number;
   private readonly maxToolResultChars: number;
+  private readonly pricing?: ModelPricing;
   private readonly audit: (type: string, payload: Record<string, unknown>) => void;
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
@@ -176,6 +181,7 @@ export class AgentKernel {
     this.maxContextMessages = options.maxContextMessages;
     this.contextTokenBudget = Math.max(1000, options.contextTokenBudget ?? 12_000);
     this.maxToolResultChars = Math.max(100, options.maxToolResultChars ?? 40_000);
+    this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
   }
 
@@ -492,6 +498,7 @@ export class AgentKernel {
         // 读不到 usage 时不发事件（宁可没有，也不要给一个假数）。
         if (response.usage) {
           const snapshot = this.contextSnapshot(run.sessionId, run.contextLimit);
+          const cost = estimateCost(response.usage, this.pricing);
           const merged: UsageSnapshot = {
             inputTokens: response.usage.inputTokens,
             outputTokens: response.usage.outputTokens,
@@ -501,6 +508,7 @@ export class AgentKernel {
             contextTokenBudget: snapshot.contextTokenBudget,
             messagesInContext: snapshot.messagesInContext,
             breakdown: snapshot.breakdown,
+            ...(cost ? { cost } : {}),
           };
           this.lastUsage.set(run.sessionId, merged);
           this.emit(run.sessionId, run.id, "usage.updated", { usage: merged });
@@ -896,6 +904,7 @@ export class AgentKernel {
             totalTokens:
               (previous.inputTokens ?? 0) + (previous.outputTokens ?? 0),
           }),
+      ...(previous?.cost ? { cost: previous.cost } : {}),
       estimatedContextTokens: estimated,
       contextTokenBudget: this.contextTokenBudget,
       messagesInContext: messages.length,

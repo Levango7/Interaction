@@ -47,6 +47,17 @@ export interface UsageBreakdown {
   toolDefinitionTokens: number;
 }
 
+/** 估算金额：真实 token × 用户配置单价；未配单价时整个字段不出现。 */
+export interface UsageCost {
+  currency: string;
+  input: number;
+  output: number;
+  total: number;
+  priceInputPerMillion: number;
+  priceOutputPerMillion: number;
+  estimated: true;
+}
+
 export interface UsageSnapshot {
   inputTokens?: number;
   outputTokens?: number;
@@ -55,6 +66,7 @@ export interface UsageSnapshot {
   contextTokenBudget: number;
   messagesInContext: number;
   breakdown: UsageBreakdown;
+  cost?: UsageCost;
 }
 
 export interface Session {

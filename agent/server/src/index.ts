@@ -107,6 +107,7 @@ const kernel = new AgentKernel({
   maxContextMessages: config.maxContextMessages,
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
+  ...(config.model.pricing ? { pricing: config.model.pricing } : {}),
   audit,
 });
 

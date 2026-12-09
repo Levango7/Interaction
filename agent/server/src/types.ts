@@ -193,6 +193,21 @@ export interface UsageBreakdown {
   toolDefinitionTokens: number;
 }
 
+/**
+ * 估算金额：真实 token 数 × 用户配置单价（见 pricing.ts）。
+ * 只有两档单价都配置时才产出；缺省时字段整个不出现，UI 只显示 token。
+ * `estimated: true` 是硬标记，UI 必须据此显示「估算，以账单为准」。
+ */
+export interface UsageCost {
+  currency: string;
+  input: number;
+  output: number;
+  total: number;
+  priceInputPerMillion: number;
+  priceOutputPerMillion: number;
+  estimated: true;
+}
+
 export interface UsageSnapshot {
   inputTokens?: number;
   outputTokens?: number;
@@ -201,6 +216,8 @@ export interface UsageSnapshot {
   contextTokenBudget: number;
   messagesInContext: number;
   breakdown: UsageBreakdown;
+  /** 估算金额，未配置单价时不出现。 */
+  cost?: UsageCost;
 }
 
 export interface ModelClient {
