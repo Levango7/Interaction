@@ -349,6 +349,9 @@ ipcMain.handle("prism:bootstrap", async (event) => {
     base: model.base,
     model: model.model,
     temperature: model.temperature,
+    priceInput: model.priceInput ?? null,
+    priceOutput: model.priceOutput ?? null,
+    currency: model.currency ?? "¥",
     workspace: workspaceRoot(),
     version: app.getVersion(),
     platform: process.platform,
@@ -365,6 +368,9 @@ ipcMain.handle("prism:get-model-config", async (event) => {
     model: model.model,
     temperature: model.temperature,
     hasKey: model.hasKey,
+    priceInput: model.priceInput ?? null,
+    priceOutput: model.priceOutput ?? null,
+    currency: model.currency ?? "¥",
   };
 });
 

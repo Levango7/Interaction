@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { isPermissionMode } from "./permission-policy.js";
 import type {
   AgentEvent,
   Approval,
@@ -48,6 +49,8 @@ function mapSession(row: SqlRow): Session {
     workspaceId: asString(row.workspace_id),
     workspace: asString(row.workspace),
     scope: asString(row.scope, "local") === "cloud" ? "cloud" : "local",
+    // 持久化读取是边界：库里出现未知值（旧版本/手工改动）时安全回落到 ask。
+    permissionMode: isPermissionMode(row.permission_mode) ? row.permission_mode : "ask",
     createdAt: asNumber(row.created_at),
     updatedAt: asNumber(row.updated_at),
   };
@@ -162,6 +165,7 @@ const SCHEMA_STATEMENTS = [
     workspace_id TEXT,
     workspace TEXT NOT NULL,
     scope TEXT NOT NULL DEFAULT 'local',
+    permission_mode TEXT NOT NULL DEFAULT 'ask',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
@@ -263,6 +267,9 @@ export class AgentStore {
       "ALTER TABLE sessions ADD COLUMN project_id TEXT",
       "ALTER TABLE sessions ADD COLUMN workspace_id TEXT",
       "ALTER TABLE sessions ADD COLUMN scope TEXT DEFAULT 'local'",
+      /* 老库平滑升级：非空 + 默认值，旧代码/旧行读到 'ask' 行为不变；
+         新库已由 CREATE TABLE 建列，这里重复执行会抛 duplicate column，被下方吞掉。 */
+      "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
     ]) {
       try {
         this.db.prepare(statement).run();
@@ -349,14 +356,16 @@ export class AgentStore {
       workspaceId: input.workspaceId ?? this.defaultWorkspaceId,
       workspace: input.workspace,
       scope: input.scope === "cloud" ? "cloud" : "local",
+      permissionMode: "ask",
       createdAt: now,
       updatedAt: now,
     };
     this.db
       .prepare(
         `INSERT INTO sessions
-         (id, title, status, model, project_id, workspace_id, workspace, scope, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, title, status, model, project_id, workspace_id, workspace, scope,
+          permission_mode, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         session.id,
@@ -367,6 +376,7 @@ export class AgentStore {
         session.workspaceId,
         session.workspace,
         session.scope,
+        session.permissionMode,
         session.createdAt,
         session.updatedAt,
       );
@@ -389,7 +399,9 @@ export class AgentStore {
 
   updateSession(
     id: string,
-    patch: Partial<Pick<Session, "title" | "status" | "model" | "updatedAt">>,
+    patch: Partial<
+      Pick<Session, "title" | "status" | "model" | "permissionMode" | "updatedAt">
+    >,
   ): Session | undefined {
     const current = this.getSession(id);
     if (!current) return undefined;
@@ -400,9 +412,17 @@ export class AgentStore {
     };
     this.db
       .prepare(
-        `UPDATE sessions SET title = ?, status = ?, model = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE sessions SET title = ?, status = ?, model = ?, permission_mode = ?,
+         updated_at = ? WHERE id = ?`,
       )
-      .run(next.title, next.status, next.model, next.updatedAt, id);
+      .run(
+        next.title,
+        next.status,
+        next.model,
+        next.permissionMode,
+        next.updatedAt,
+        id,
+      );
     return next;
   }
 

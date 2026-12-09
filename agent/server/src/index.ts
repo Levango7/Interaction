@@ -16,8 +16,9 @@ import { GitRepository, isGitProvider } from "./git-providers.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
+import { isPermissionMode } from "./permission-policy.js";
 import { AUDIT_SESSION_ID } from "./types.js";
-import type { ModelClient } from "./types.js";
+import type { ModelClient, PermissionMode } from "./types.js";
 
 const config = loadConfig();
 const store = new AgentStore(config.dbPath, config.workspaceRoot);
@@ -106,6 +107,8 @@ const kernel = new AgentKernel({
   maxContextMessages: config.maxContextMessages,
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
+  ...(config.model.pricing ? { pricing: config.model.pricing } : {}),
+  audit,
 });
 
 // Web 界面目录：默认按「内核 dist 与 web 平级」的相对布局找（仓库内与 npm 包通用），
@@ -747,11 +750,33 @@ async function route(
     }
     if (method === "PATCH") {
       const body = objectBody(await readBody(request, config.bodyLimitBytes));
-      if (typeof body.title !== "string") {
-        sendError(response, 400, "bad_request", "title must be a string");
+      const hasTitle = body.title !== undefined;
+      const hasMode = body.permissionMode !== undefined;
+      if (!hasTitle && !hasMode) {
+        sendError(response, 400, "bad_request", "title or permissionMode is required");
         return;
       }
-      kernel.renameSession(sessionId, body.title);
+      let mode: PermissionMode | undefined;
+      if (hasMode) {
+        if (!isPermissionMode(body.permissionMode)) {
+          sendError(
+            response,
+            400,
+            "invalid_permission_mode",
+            "permissionMode must be ask, read-only, plan or acceptEdits",
+          );
+          return;
+        }
+        mode = body.permissionMode;
+      }
+      if (hasTitle) {
+        if (typeof body.title !== "string") {
+          sendError(response, 400, "bad_request", "title must be a string");
+          return;
+        }
+        kernel.renameSession(sessionId, body.title);
+      }
+      if (mode) kernel.setPermissionMode(sessionId, mode);
       sendOk(response, { session: store.getSession(sessionId) });
       return;
     }
@@ -806,6 +831,20 @@ async function route(
       sendError(response, 400, "bad_request", "content must be a string");
       return;
     }
+    /* 本次显式传值只覆盖本次 run；不传则由内核取会话保存的模式。 */
+    let requestedMode: PermissionMode | undefined;
+    if (body.permissionMode !== undefined && body.permissionMode !== null) {
+      if (!isPermissionMode(body.permissionMode)) {
+        sendError(
+          response,
+          400,
+          "invalid_permission_mode",
+          "permissionMode must be ask, read-only, plan or acceptEdits",
+        );
+        return;
+      }
+      requestedMode = body.permissionMode;
+    }
     const result = await kernel.startRun(sessionId, body.content, {
       ...(typeof body.model === "string" ? { model: body.model } : {}),
       ...(body.reasoningEffort === "low" ||
@@ -816,13 +855,18 @@ async function route(
       ...(typeof body.contextLimit === "number"
         ? { contextLimit: body.contextLimit }
         : {}),
-      ...(body.permissionMode === "ask" || body.permissionMode === "read-only"
-        ? { permissionMode: body.permissionMode }
-        : {}),
+      ...(requestedMode ? { permissionMode: requestedMode } : {}),
       ...(body.mode === "code" || body.mode === "work" || body.mode === "design"
         ? { mode: body.mode }
         : {}),
     });
+    if (requestedMode) {
+      audit("permission_mode.run_override", {
+        sessionId,
+        runId: result.runId,
+        permissionMode: requestedMode,
+      });
+    }
     sendOk(response, result, 202);
     return;
   }

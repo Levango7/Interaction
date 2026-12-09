@@ -20,8 +20,11 @@ contextBridge.exposeInMainWorld("prismDesktop", {
 
   /**
    * 保存模型配置并重启内核。
-   * @param {{ base?: string, model?: string, temperature?: number, key?: string | null }} cfg
+   * @param {{ base?: string, model?: string, temperature?: number, key?: string | null,
+   *          priceInput?: number|string, priceOutput?: number|string, currency?: string }} cfg
    *        key 省略 = 保留原 Key；key === null 或 "" = 清除 Key。
+   *        priceInput/priceOutput 是每百万 token 的价格，两档都填才生效；
+   *        都不填 = 清除单价（UI 只显示 token，不显示金额）。
    */
   setModelConfig: (cfg) => ipcRenderer.invoke("prism:set-model-config", cfg),
 

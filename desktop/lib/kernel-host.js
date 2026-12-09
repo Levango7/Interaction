@@ -51,6 +51,12 @@ class KernelHost {
       AGENT_WORKSPACE: this.workspaceRoot,
       AGENT_DB: this.dbPath,
     });
+    // 单价 env 先一律清掉：内核的金额只能来自用户在本机配置的表单，
+    // 不能让宿主进程自己的 AGENT_MODEL_PRICE_* 渗透进来变成「看起来像真的」金额。
+    // 下面确认模型配置两档齐全后再显式注入。
+    delete env.AGENT_MODEL_PRICE_INPUT;
+    delete env.AGENT_MODEL_PRICE_OUTPUT;
+    delete env.AGENT_MODEL_PRICE_CURRENCY;
     // 界面目录显式给：桌面端把内核与界面放在不同目录，靠相对路径推断会错位。
     if (this.webDir) env.AGENT_WEB_DIR = this.webDir;
     // 宿主工具服务（场景桥）：内核据此拿到工坊的场景工具目录并回调执行。
@@ -66,12 +72,31 @@ class KernelHost {
       if (typeof this.model.temperature === "number") {
         env.AGENT_MODEL_TEMPERATURE = String(this.model.temperature);
       }
+      // 单价：两档都合法才注入，和内核 pricing.ts 同口径。
+      // 没有 Key 的 demo 分支下面会显式删掉这些变量，避免继承宿主的 env 造成假金额。
+      if (
+        typeof this.model.priceInput === "number" &&
+        Number.isFinite(this.model.priceInput) &&
+        this.model.priceInput >= 0 &&
+        typeof this.model.priceOutput === "number" &&
+        Number.isFinite(this.model.priceOutput) &&
+        this.model.priceOutput >= 0
+      ) {
+        env.AGENT_MODEL_PRICE_INPUT = String(this.model.priceInput);
+        env.AGENT_MODEL_PRICE_OUTPUT = String(this.model.priceOutput);
+        env.AGENT_MODEL_PRICE_CURRENCY = this.model.currency || "¥";
+      }
     } else {
       // 没配 Key ⇒ 强制 demo。**不能**留 AGENT_MODEL_PROVIDER=openai 而无 Key，
       // 那会让内核去请求一个不存在凭据的端点，用户看到的是超时而不是「请填 Key」。
       env.AGENT_MODEL_PROVIDER = "fake";
       delete env.AGENT_MODEL_API_KEY;
       delete env.AGENT_MODEL_BASE_URL;
+      // demo 内核不产生真实用量 ⇒ 金额必须彻底消失。
+      // 显式删而不是「不设」：宿主进程若带了 AGENT_MODEL_PRICE_* 会被 Object.assign 继承进来。
+      delete env.AGENT_MODEL_PRICE_INPUT;
+      delete env.AGENT_MODEL_PRICE_OUTPUT;
+      delete env.AGENT_MODEL_PRICE_CURRENCY;
     }
     return env;
   }
