@@ -17,6 +17,7 @@ import { Sidebar } from "./components/Sidebar.js";
 import { TasksView } from "./components/TasksView.js";
 import { Topbar } from "./components/Topbar.js";
 import { UtilityPanel, type UtilityPanelKind } from "./components/UtilityPanel.js";
+import type { PermissionMode } from "./lib/types.js";
 import type { AppView } from "./lib/ui-types.js";
 import { useAgent } from "./lib/useAgent.js";
 
@@ -29,8 +30,8 @@ export default function App() {
   const [view, setView] = useState<AppView>("chat");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
-  /* 审批策略提升到 App：指令行与推荐 prompt 也必须带上，不能只在 Composer 里生效。 */
-  const [permissionMode, setPermissionMode] = useState<"ask" | "read-only">("ask");
+  /* 审批策略按会话设定：下拉显示当前会话的值，切换会话自动跟随，不沿用上一个会话。 */
+  const permissionMode: PermissionMode = agent.activeSession?.permissionMode ?? "ask";
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -242,8 +243,11 @@ export default function App() {
               onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
               onSend={agent.send}
               onStop={() => void agent.stop()}
-              permissionMode={permissionMode}
-              onPermissionModeChange={setPermissionMode}
+              // Composer 的 prop 类型保留旧两档兼容既有测试；四档取值由下拉选项保证。
+              permissionMode={permissionMode as "ask" | "read-only"}
+              onPermissionModeChange={(mode) =>
+                void agent.setPermissionMode(mode as PermissionMode)
+              }
               onLoadContext={agent.loadContextUsage}
             />
           </>

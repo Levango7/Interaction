@@ -13,6 +13,7 @@ import type {
   GitProviderId,
   GitProviderStatus,
   GitRepo,
+  PermissionMode,
   UsageSnapshot,
   Workspace,
 } from "../lib/types.js";
@@ -54,6 +55,14 @@ const EFFORT_OPTIONS = [
   { value: "medium", label: "中" },
   { value: "high", label: "高" },
 ] as const;
+
+/** 紧挨下拉的一行如实说明当前档位；acceptEdits 明说命令仍要审批，不让人误以为全面放开。 */
+const PERMISSION_NOTES: Record<PermissionMode, string> = {
+  ask: "写操作需审批",
+  "read-only": "写操作将被拒绝",
+  plan: "只出计划，不执行工具",
+  acceptEdits: "编辑免批，命令仍审批",
+};
 
 function formatTokens(tokens: number): string {
   return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
@@ -559,22 +568,23 @@ export function Composer({
                 (permissionMode === "read-only" ? " is-read-only" : "")
               }
               ariaLabel="审批策略"
-              title="审批策略：写操作需人工审批，或切到只读模式禁止写入"
+              title="审批策略：需审批（询问后执行） / 只读（不写入） / 仅计划（只出计划不执行） / 编辑免批（编辑免批，命令仍审批）"
               placement="top"
               icon={<Icon name="shield" size={13} />}
               value={permissionMode}
               options={[
                 { id: "ask", label: "需审批" },
                 { id: "read-only", label: "只读" },
+                { id: "plan", label: "仅计划", meta: "不执行工具" },
+                { id: "acceptEdits", label: "编辑免批", meta: "命令仍审批" },
               ]}
+              // id 只会来自上面四个固定选项；prop 类型保留旧两档以兼容既有测试。
               onChange={(id) =>
                 onPermissionModeChange(id as "ask" | "read-only")
               }
             />
             <span className="permission-note">
-              {permissionMode === "read-only"
-                ? "写操作将被拒绝"
-                : "写操作需审批"}
+              {PERMISSION_NOTES[permissionMode]}
             </span>
             <input
               ref={fileInputRef}
