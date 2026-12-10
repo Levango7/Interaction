@@ -14,6 +14,7 @@ import type {
   Note,
   NoteHit,
   Plan,
+  Skill,
   PlanStep,
   Project,
   RunCheckpoint,
@@ -170,13 +171,41 @@ function mapMemory(row: SqlRow): Memory {
   };
 }
 
-/** 中文按字、英文按词切分，归一化小写。 */
+function mapSkill(row: SqlRow): Skill {
+  return {
+    name: asString(row.name),
+    description: asString(row.description),
+    prompt: asString(row.prompt),
+    tools: parseJson<string[]>(row.tools, []),
+    triggers: parseJson<string[]>(row.triggers, []),
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+/**
+ * 中文按字二元组、英文/数字按词切分，归一化小写。
+ * 例：「生成本周周报」→ ["生成","成本","本周","周周","周报"]。
+ */
 function tokenize(text: string): string[] {
-  return String(text)
+  const normalized = String(text)
     .toLowerCase()
-    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, " ")
-    .split(/\s+/)
-    .filter((token) => token.length > 0);
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, " ");
+  const tokens: string[] = [];
+  for (const word of normalized.split(/\s+/)) {
+    if (!word) continue;
+    if (/^[\u4e00-\u9fff]+$/.test(word)) {
+      if (word.length === 1) tokens.push(word);
+      else {
+        for (let i = 0; i + 1 < word.length; i += 1) {
+          tokens.push(word.slice(i, i + 2));
+        }
+      }
+    } else {
+      tokens.push(word);
+    }
+  }
+  return tokens;
 }
 
 /** 词法 + 字符二元组重叠打分（轻量语义兜底，非 embedding）。 */
@@ -355,6 +384,15 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
     note_id, title, content, tokenize='unicode61'
+  )`,
+  `CREATE TABLE IF NOT EXISTS skills (
+    name TEXT PRIMARY KEY,
+    description TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    tools TEXT NOT NULL DEFAULT '[]',
+    triggers TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS run_checkpoints (
     run_id TEXT PRIMARY KEY,
@@ -867,7 +905,9 @@ export class AgentStore {
   }): Note {
     const id = "note-" + randomUUID();
     const now = Date.now();
-    const embedding = JSON.stringify(ngramVector(input.title + " " + input.content));
+    const embedding = JSON.stringify(
+      ngramVector(input.title + " " + input.content),
+    );
     this.db
       .prepare(
         `INSERT INTO notes (id, title, content, tags, category, embedding, created_at, updated_at)
@@ -894,6 +934,45 @@ export class AgentStore {
       content: input.content,
       tags: input.tags ?? [],
       category: input.category,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  addSkill(input: {
+    name: string;
+    description: string;
+    prompt: string;
+    tools?: string[];
+    triggers?: string[];
+  }): Skill {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO skills (name, description, prompt, tools, triggers, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(name) DO UPDATE SET
+           description = excluded.description,
+           prompt = excluded.prompt,
+           tools = excluded.tools,
+           triggers = excluded.triggers,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        input.name,
+        input.description,
+        input.prompt,
+        JSON.stringify(input.tools ?? []),
+        JSON.stringify(input.triggers ?? []),
+        now,
+        now,
+      );
+    return {
+      name: input.name,
+      description: input.description,
+      prompt: input.prompt,
+      tools: input.tools ?? [],
+      triggers: input.triggers ?? [],
       createdAt: now,
       updatedAt: now,
     };
@@ -945,6 +1024,36 @@ export class AgentStore {
       return true;
     }
     return false;
+  }
+
+  listSkills(): Skill[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM skills ORDER BY updated_at DESC`)
+      .all() as SqlRow[];
+    return rows.map(mapSkill);
+  }
+
+  /** 按触发词与文本的重叠度排序（相关度），返回命中技能。 */
+  relevantSkills(text: string, limit: number): Skill[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM skills`)
+      .all() as SqlRow[];
+    const terms = tokenize(text);
+    return rows
+      .map((row) => {
+        const skill = mapSkill(row);
+        const haystack =
+          skill.name +
+          " " +
+          skill.description +
+          " " +
+          skill.triggers.join(" ");
+        return { skill, score: overlapScore(terms, haystack) };
+      })
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((item) => item.skill);
   }
 
   saveRunCheckpoint(input: {
