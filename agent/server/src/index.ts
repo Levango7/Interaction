@@ -115,6 +115,7 @@ const kernel = new AgentKernel({
   }),
   maxSteps: config.maxSteps,
   maxContextMessages: config.maxContextMessages,
+  maxConcurrent: config.maxConcurrent,
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
   maxRunDurationMs: config.maxRunDurationMs,

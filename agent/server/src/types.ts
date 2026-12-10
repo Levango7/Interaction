@@ -323,6 +323,15 @@ export interface ToolContext {
     category?: string;
   }): Note;
   searchNotes?(query: string): NoteHit[];
+  /** 子代理派生（由内核注入）。 */
+  spawnSubagent?(spec: {
+    name?: string;
+    role?: string;
+    goal: string;
+    tools?: string[];
+    maxSteps?: number;
+    readOnly: boolean;
+  }): Promise<{ name: string; report: string }>;
 }
 
 export interface ToolResult {

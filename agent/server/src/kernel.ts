@@ -6,6 +6,7 @@ import type { EventBus } from "./events.js";
 import type { ToolRegistry } from "./tool-registry.js";
 import type { ModelPricing } from "./pricing.js";
 import { estimateCost } from "./pricing.js";
+import { RunScheduler } from "./scheduler.js";
 import type {
   AgentEvent,
   Approval,
@@ -19,6 +20,7 @@ import type {
   RunStatus,
   Session,
   SessionStatus,
+  ToolContext,
   UsageSnapshot,
 } from "./types.js";
 import {
@@ -77,6 +79,8 @@ interface RunState {
   lastError: string | null;
   verificationRounds: number;
   pendingVerification: string | null;
+  /** 子代理深度：顶层 0，子代理 1（子代理不能再派生）。 */
+  depth?: number;
   mutations: MutationRecord[];
 }
 
@@ -96,6 +100,10 @@ const MAX_CONTEXT_MESSAGES = 160;
 const SKILL_INJECT_MAX = 6;
 /** 单条技能「做法」截断长度。 */
 const SKILL_PROMPT_MAX = 400;
+/** 子代理默认步数预算。 */
+const DEFAULT_SUB_STEPS = 12;
+/** 子代理步数预算上限。 */
+const MAX_SUB_STEPS = 24;
 /** 连续工具失败达到这个数就熔断，避免同一个故障一直烧步数。 */
 const MAX_CONSECUTIVE_TOOL_FAILURES = 5;
 /** 只读工具遇到瞬态错误时的自动重试次数（写工具永不自动重放）。 */
@@ -301,6 +309,11 @@ export interface AgentKernelOptions {  store: AgentStore;
   /** 估算单价；两档都配齐才有。缺省不产金额（不给假数）。 */
   pricing?: ModelPricing;
   /**
+   * 并发 run 上限（调度层）。缺省 4；超出进排队，
+   * slot 释放后按优先级起。
+   */
+  maxConcurrent?: number;
+  /**
    * 审计 sink，由宿主注入（index.ts 的 audit()）。缺省走 no-op：仅供不关心审计的
    * 单测/嵌入场景；生产入口始终注入，模式切换与拒绝写调用都会留痕。
    */
@@ -331,6 +344,7 @@ export class AgentKernel {
   private readonly audit: (type: string, payload: Record<string, unknown>) => void;
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
+  private readonly scheduler: RunScheduler;
 
   constructor(options: AgentKernelOptions) {
     this.store = options.store;
@@ -377,6 +391,7 @@ export class AgentKernel {
       : null;
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
+    this.scheduler = new RunScheduler(options.maxConcurrent ?? 4);
   }
 
   modelsInfo(): Array<{ name: string; demo: boolean }> {
@@ -518,7 +533,16 @@ export class AgentKernel {
     this.runs.set(runId, run);
     this.setStatus(sessionId, "running");
     this.emit(sessionId, runId, "run.started", { runId });
-    void this.loop(run).catch((error: unknown) => this.fail(run, error));
+    this.scheduler.submit({
+      id: runId,
+      priority: 0,
+      enqueuedAt: Date.now(),
+      start: () => {
+        void this.loop(run).catch((error: unknown) =>
+          this.fail(run, error),
+        );
+      },
+    });
     return { runId };
   }
 
@@ -661,6 +685,7 @@ export class AgentKernel {
     this.setStatus(run.sessionId, "cancelled");
     this.emit(run.sessionId, run.id, "run.cancelled", { runId: run.id });
     this.runs.delete(runId);
+    this.scheduler.release(runId);
     return true;
   }
 
@@ -799,6 +824,7 @@ export class AgentKernel {
           this.setStatus(run.sessionId, "idle");
           this.emit(run.sessionId, run.id, "run.completed", { runId: run.id });
           this.runs.delete(run.id);
+          this.scheduler.release(run.id);
           return;
         }
       }
@@ -1023,7 +1049,7 @@ export class AgentKernel {
         name: call.name,
         args: parsedArgs,
       });
-      const toolContext = {
+      const toolContext: ToolContext = {
         sessionId: run.sessionId,
         workspaceRoot: run.workspaceRoot,
         signal: run.controller.signal,
@@ -1050,6 +1076,7 @@ export class AgentKernel {
         }) => this.store.addNote(input),
         searchNotes: (query: string) =>
           this.store.searchNotes(query, 8),
+        spawnSubagent: (spec) => this.spawnSubagent(run, spec),
         readToolResult: (handle: string, offset: number, length: number) => {
           const message = this.store.getMessage(handle);
           if (
@@ -1279,6 +1306,167 @@ export class AgentKernel {
       );
     }
     return block;
+  }
+
+  /**
+   * 起一个子 run（同进程、隔离上下文）完成单一子目标。
+   * 子代理不能再派生（深度 1 守卫）；并行侦查强制只读。
+   */
+  private async spawnSubagent(
+    parent: RunState,
+    spec: {
+      name?: string;
+      role?: string;
+      goal: string;
+      tools?: string[];
+      maxSteps?: number;
+      readOnly: boolean;
+    },
+  ): Promise<{ name: string; report: string }> {
+    const name = spec.name ?? "子代理";
+    const depth = (parent.depth ?? 0) + 1;
+    if (depth > 1) {
+      return {
+        name,
+        report: "子代理不能再派生子代理（深度上限 1）。",
+      };
+    }
+    const maxSteps = Math.min(
+      MAX_SUB_STEPS,
+      Math.max(1, spec.maxSteps ?? DEFAULT_SUB_STEPS),
+    );
+
+    /* 子代理工具面：父 run 可见工具，剥离派生工具；
+       并行侦查再剥离写工具。 */
+    const childTools = this.tools
+      .list()
+      .filter(
+        (tool) =>
+          tool.name !== "spawn_agent" &&
+          tool.name !== "spawn_agents_parallel",
+      )
+      .filter((tool) => !spec.readOnly || tool.readOnly === true);
+
+    const childController = new AbortController();
+    parent.controller.signal.addEventListener("abort", () =>
+      childController.abort(parent.controller.signal.reason),
+    );
+
+    const toolContext: ToolContext = {
+      sessionId: parent.sessionId,
+      workspaceRoot: parent.workspaceRoot,
+      signal: childController.signal,
+      updatePlan: () => undefined,
+      getPlan: () => [],
+      remember: (text, scope) =>
+        this.store.addMemory({
+          scope: this.resolveMemoryScope(
+            parent.sessionId,
+            scope,
+          ),
+          text,
+        }),
+      recall: (query) =>
+        this.store.searchMemories(
+          this.memoryScopes(parent.sessionId),
+          query,
+        ),
+      forget: (id) => this.store.deleteMemory(id),
+      addNote: (input) => this.store.addNote(input),
+      searchNotes: (query) => this.store.searchNotes(query, 8),
+    };
+
+    const rolePrompt = spec.role
+      ? "You are " + name + " (" + spec.role + ").\n"
+      : "";
+    const systemContent =
+      rolePrompt +
+      "Complete the assigned sub-goal. Use tools to gather evidence. " +
+      "Finish with a concise report of what you found or did. " +
+      "Never claim tool results you did not observe.";
+
+    const messages: ModelMessage[] = [
+      { role: "system", content: systemContent },
+      { role: "user", content: spec.goal },
+    ];
+    const activeModel =
+      this.models.get(parent.modelName) ??
+      this.models.get(this.defaultModelName);
+    if (!activeModel) throw new Error("model is unavailable");
+
+    const visible = childTools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.parameters,
+    }));
+
+    let report = "";
+    for (let step = 0; step < maxSteps; step += 1) {
+      if (childController.signal.aborted) {
+        report = "子代理被中断。";
+        break;
+      }
+      const response = await activeModel.complete({
+        messages,
+        tools: visible,
+        signal: childController.signal,
+        reasoningEffort: parent.reasoningEffort,
+      });
+      const content = response.content;
+      if (!response.toolCalls || response.toolCalls.length === 0) {
+        report = content;
+        break;
+      }
+      messages.push({
+        role: "assistant",
+        content,
+        tool_calls: response.toolCalls.map((call) => ({
+          id: call.id,
+          type: "function" as const,
+          function: {
+            name: call.name,
+            arguments: call.arguments,
+          },
+        })),
+      });
+      for (const call of response.toolCalls) {
+        const tool = childTools.find(
+          (item) => item.name === call.name,
+        );
+        if (!tool) {
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id,
+            content: JSON.stringify({
+              error: "unknown_tool",
+              tool: call.name,
+            }),
+          });
+          continue;
+        }
+        let parsedArgs: Record<string, unknown>;
+        try {
+          parsedArgs = tool.parse(call.arguments);
+        } catch {
+          parsedArgs = {};
+        }
+        const result = await this.tools.dispatch(
+          call.name,
+          parsedArgs,
+          toolContext,
+        );
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: result.content,
+        });
+      }
+      report = content;
+    }
+    if (report === "") {
+      report = "子代理达到步数上限，未产出报告。";
+    }
+    return { name, report };
   }
 
   private buildModelMessages(
@@ -2076,6 +2264,7 @@ export class AgentKernel {
       ...(autoResume ? { autoResume } : {}),
     });
     this.runs.delete(run.id);
+    this.scheduler.release(run.id);
   }
 
   /**
@@ -2174,7 +2363,16 @@ export class AgentKernel {
     this.runs.set(runId, run);
     this.setStatus(sessionId, "running");
     this.emit(sessionId, runId, "run.started", { runId, autoResumed: true });
-    void this.loop(run).catch((error: unknown) => this.fail(run, error));
+    this.scheduler.submit({
+      id: runId,
+      priority: 0,
+      enqueuedAt: Date.now(),
+      start: () => {
+        void this.loop(run).catch((error: unknown) =>
+          this.fail(run, error),
+        );
+      },
+    });
   }
 
   private setStatus(sessionId: string, status: SessionStatus): void {

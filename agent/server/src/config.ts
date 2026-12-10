@@ -124,6 +124,8 @@ export interface AppConfig {
   };
   maxSteps: number;
   maxContextMessages: number;
+  /** 并发 run 上限（调度层）；缺省 4。 */
+  maxConcurrent: number;
   contextTokenBudget: number;
   maxToolResultChars: number;
   /** 单次 run 的墙钟预算（毫秒）。 */
@@ -204,6 +206,7 @@ export function loadConfig(): AppConfig {
     },
     maxSteps: envNumber("AGENT_MAX_STEPS", 12),
     maxContextMessages: envNumber("AGENT_MAX_CONTEXT_MESSAGES", 80),
+    maxConcurrent: envNumber("AGENT_MAX_CONCURRENT", 4),
     contextTokenBudget: envNumber("AGENT_CONTEXT_TOKEN_BUDGET", 12_000),
     maxToolResultChars: envNumber("AGENT_MAX_TOOL_RESULT_CHARS", 40_000),
     maxRunDurationMs: envNumber("AGENT_MAX_RUN_MS", 30 * 60 * 1000),
