@@ -92,6 +92,10 @@ const MAX_ASSISTANT_CHARS = 200_000;
 const MAX_TOOL_ARGUMENT_CHARS = 100_000;
 const MIN_CONTEXT_MESSAGES = 8;
 const MAX_CONTEXT_MESSAGES = 160;
+/** 每轮最多注入的技能条数（防 token 膨胀）。 */
+const SKILL_INJECT_MAX = 6;
+/** 单条技能「做法」截断长度。 */
+const SKILL_PROMPT_MAX = 400;
 /** 连续工具失败达到这个数就熔断，避免同一个故障一直烧步数。 */
 const MAX_CONSECUTIVE_TOOL_FAILURES = 5;
 /** 只读工具遇到瞬态错误时的自动重试次数（写工具永不自动重放）。 */
@@ -1233,6 +1237,40 @@ export class AgentKernel {
     return block;
   }
 
+  /**
+   * 注入到上下文的技能块：按近期用户文本匹配相关技能，
+   * 条数（SKILL_INJECT_MAX）与 token 预算双限，被裁如实说明。
+   */
+  private skillContextBlock(sessionId: string): string {
+    const recent = this.store
+      .listMessages(sessionId, 6)
+      .filter((message) => message.role === "user")
+      .map((message) => message.content)
+      .join(" ");
+    const skills = this.store.relevantSkills(recent, SKILL_INJECT_MAX);
+    if (skills.length === 0) return "";
+    const blocks = skills.map(
+      (skill) =>
+        "## " +
+        skill.name +
+        "\n" +
+        skill.prompt.slice(0, SKILL_PROMPT_MAX) +
+        (skill.tools.length > 0
+          ? "\n建议工具：" + skill.tools.join(", ")
+          : ""),
+    );
+    const block =
+      "相关技能（按当前目标匹配，可直接遵循）：\n" +
+      blocks.join("\n\n");
+    if (estimateTokens(block) > this.contextTokenBudget * 0.1) {
+      return (
+        "相关技能（部分条目因 token 预算被裁，非完整）：\n" +
+        blocks.slice(0, 2).join("\n\n")
+      );
+    }
+    return block;
+  }
+
   private buildModelMessages(
     sessionId: string,
     contextLimit: number,
@@ -1243,9 +1281,10 @@ export class AgentKernel {
       ? this.systemPrompt + "\n\n" + modeInstruction(mode)
       : this.systemPrompt;
     const memoryBlock = this.memoryContextBlock(sessionId);
-    const systemPrompt = memoryBlock
-      ? basePrompt + "\n\n" + memoryBlock
-      : basePrompt;
+    const skillBlock = this.skillContextBlock(sessionId);
+    let systemPrompt = basePrompt;
+    if (memoryBlock) systemPrompt += "\n\n" + memoryBlock;
+    if (skillBlock) systemPrompt += "\n\n" + skillBlock;
     const history = this.store.listMessages(sessionId, contextLimit);
     const firstRelevant = history.findIndex(
       (message) => message.role === "user" || message.role === "assistant",

@@ -139,6 +139,20 @@ export interface NoteHit extends Note {
   score: number;
 }
 
+/**
+ * 技能：提示片段 + 建议工具 + 匹配规则（触发词）。
+ * 由宿主/用户配置，内核按相关度注入系统提示。
+ */
+export interface Skill {
+  name: string;
+  description: string;
+  prompt: string;
+  tools: string[];
+  triggers: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** 跨 run / 跨重启的控制面快照：目标、计划、已核实变更、最后错误。 */
 export interface RunCheckpoint {
   runId: string;
