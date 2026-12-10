@@ -1019,6 +1019,15 @@ export class AgentKernel {
         },
         getPlan: () =>
           this.store.getPlan(run.sessionId).steps.map((step) => ({ ...step })),
+        remember: (text: string, scope?: string) => {
+          const resolved = this.resolveMemoryScope(run.sessionId, scope);
+          return this.store.addMemory({ scope: resolved, text });
+        },
+        recall: (query: string) => {
+          const scopes = this.memoryScopes(run.sessionId);
+          return this.store.searchMemories(scopes, query);
+        },
+        forget: (id: string) => this.store.deleteMemory(id),
         readToolResult: (handle: string, offset: number, length: number) => {
           const message = this.store.getMessage(handle);
           if (
@@ -1173,15 +1182,62 @@ export class AgentKernel {
    * tool 消息必须同进同出，否则 OpenAI 兼容端点会因「tool 消息找不到对应 tool_call」
    * 直接报错；同理，最旧的保留块不能是「只剩 tool 消息」的孤儿块。
    */
+  /** 把语义 scope 解析成 store 里的键。 */
+  private resolveMemoryScope(sessionId: string, scope?: string): string {
+    if (scope === "global") return "global";
+    if (scope === "project") {
+      const session = this.store.getSession(sessionId);
+      return "project:" + (session?.projectId ?? "default");
+    }
+    return "session:" + sessionId;
+  }
+
+  /** 召回优先级：会话 → 项目 → 全局。 */
+  private memoryScopes(sessionId: string): string[] {
+    const session = this.store.getSession(sessionId);
+    return [
+      "session:" + sessionId,
+      "project:" + (session?.projectId ?? "default"),
+      "global",
+    ];
+  }
+
+  /**
+   * 注入到上下文的工作记忆：全局 + 当前会话的近期条目，
+   * 受 token 预算约束，被裁时如实说明（不假装完整）。
+   */
+  private memoryContextBlock(sessionId: string): string {
+    const memories = this.store.recentMemories(
+      ["global", "session:" + sessionId],
+      12,
+    );
+    if (memories.length === 0) return "";
+    const lines = memories.map(
+      (memory) => "- [" + memory.scope + "] " + memory.text,
+    );
+    const block = "Known user facts/preferences from memory:\n" + lines.join("\n");
+    if (estimateTokens(block) > this.contextTokenBudget * 0.1) {
+      return (
+        "Known user facts/preferences from memory (部分条目因 token 预算被裁，非完整):\n" +
+        lines.slice(0, 4).join("\n")
+      );
+    }
+    return block;
+  }
+
   private buildModelMessages(
     sessionId: string,
     contextLimit: number,
     mode?: AgentMode,
     run?: RunState,
   ): ModelMessage[] {
-    const systemPrompt = mode
+    const basePrompt = mode
       ? this.systemPrompt + "\n\n" + modeInstruction(mode)
       : this.systemPrompt;
+    const memoryBlock = this.memoryContextBlock(sessionId);
+    const systemPrompt = memoryBlock
+      ? basePrompt + "\n\n" + memoryBlock
+      : basePrompt;
     const history = this.store.listMessages(sessionId, contextLimit);
     const firstRelevant = history.findIndex(
       (message) => message.role === "user" || message.role === "assistant",

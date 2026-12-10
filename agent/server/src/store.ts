@@ -9,6 +9,8 @@ import type {
   ChatMessage,
   EventType,
   MessageRole,
+  Memory,
+  MemoryHit,
   Plan,
   PlanStep,
   Project,
@@ -156,6 +158,43 @@ function mapPlan(sessionId: string, row: SqlRow | undefined): Plan {
   };
 }
 
+function mapMemory(row: SqlRow): Memory {
+  return {
+    id: asString(row.id),
+    scope: asString(row.scope),
+    text: asString(row.text),
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+/** 中文按字、英文按词切分，归一化小写。 */
+function tokenize(text: string): string[] {
+  return String(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, " ")
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+}
+
+/** 词法 + 字符二元组重叠打分（轻量语义兜底，非 embedding）。 */
+function overlapScore(terms: string[], text: string): number {
+  if (terms.length === 0) return 0;
+  const tokens = new Set(tokenize(text));
+  const bigrams = new Set<string>();
+  const normalized = String(text).toLowerCase();
+  for (let i = 0; i + 1 < normalized.length; i += 1) {
+    const pair = normalized.slice(i, i + 2);
+    if (/[a-z0-9\u4e00-\u9fff]/.test(pair)) bigrams.add(pair);
+  }
+  let hits = 0;
+  for (const term of terms) {
+    if (tokens.has(term)) hits += 2;
+    else if (term.length >= 2 && bigrams.has(term.slice(0, 2))) hits += 1;
+  }
+  return hits;
+}
+
 function mapRunCheckpoint(row: SqlRow): RunCheckpoint {
   const status = asString(row.status, "failed");
   return {
@@ -233,6 +272,15 @@ const SCHEMA_STATEMENTS = [
     steps TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS memories (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_memories_scope
+    ON memories(scope, updated_at)`,
   `CREATE TABLE IF NOT EXISTS run_checkpoints (
     run_id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
@@ -670,6 +718,70 @@ export class AgentStore {
       .prepare(`SELECT * FROM plans WHERE session_id = ?`)
       .get(sessionId) as SqlRow | undefined;
     return mapPlan(sessionId, row);
+  }
+
+  addMemory(input: {
+    scope: string;
+    text: string;
+  }): Memory {
+    const id =
+      "mem-" + randomUUID();
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO memories (id, scope, text, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(id, input.scope, input.text, now, now);
+    return { id, scope: input.scope, text: input.text, createdAt: now, updatedAt: now };
+  }
+
+  listMemories(scope: string): Memory[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM memories WHERE scope = ? ORDER BY updated_at DESC`)
+      .all(scope) as SqlRow[];
+    return rows.map(mapMemory);
+  }
+
+  searchMemories(scopes: string[], query: string): MemoryHit[] {
+    const placeholders = scopes.map(() => "?").join(",");
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM memories WHERE scope IN (${placeholders}) ORDER BY updated_at DESC`,
+      )
+      .all(...scopes) as SqlRow[];
+    const terms = tokenize(query);
+    return rows
+      .map((row) => {
+        const memory = mapMemory(row);
+        return { ...memory, score: overlapScore(terms, memory.text) };
+      })
+      .filter((hit) => hit.score > 0)
+      .sort((a, b) => b.score - a.score || b.updatedAt - a.updatedAt);
+  }
+
+  deleteMemory(id: string): boolean {
+    const result = this.db
+      .prepare(`DELETE FROM memories WHERE id = ?`)
+      .run(id);
+    return result.changes > 0;
+  }
+
+  deleteMemoriesForScope(scope: string): number {
+    const result = this.db
+      .prepare(`DELETE FROM memories WHERE scope = ?`)
+      .run(scope);
+    return Number(result.changes);
+  }
+
+  recentMemories(scopes: string[], limit: number): Memory[] {
+    const placeholders = scopes.map(() => "?").join(",");
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM memories WHERE scope IN (${placeholders}) ORDER BY updated_at DESC LIMIT ?`,
+      )
+      .all(...scopes, limit) as SqlRow[];
+    return rows.map(mapMemory);
   }
 
   saveRunCheckpoint(input: {
