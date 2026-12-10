@@ -1948,7 +1948,7 @@ button.task-launch-chip:hover {
   color: var(--accent);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 560px) {
   .model-setup-prices {
     flex-wrap: wrap;
   }
@@ -2205,7 +2205,7 @@ button.task-launch-chip:hover {
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 560px) {
   .usage-panel,
   .version-panel {
     padding: 15px;
