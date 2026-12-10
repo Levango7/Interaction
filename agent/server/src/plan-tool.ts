@@ -99,6 +99,22 @@ export const planTool: ToolDefinition = {
         ...(dependsOn.length ? { dependsOn } : {}),
       };
     });
+    // 与 complete_step 同一套依赖规则：plan_set 不能成为「跳过依赖直接标 done」的后门。
+    for (const step of steps) {
+      if (step.status !== "done" || !step.dependsOn?.length) continue;
+      const unfinished = step.dependsOn.filter(
+        (dependency) =>
+          steps.find((item) => item.id === dependency)?.status !== "done",
+      );
+      if (unfinished.length > 0) {
+        throw new ToolArgumentError(
+          "plan step " +
+            step.id +
+            " marked done with unfinished dependencies: " +
+            unfinished.join(", "),
+        );
+      }
+    }
     ctx.updatePlan(steps);
     return {
       content: JSON.stringify(

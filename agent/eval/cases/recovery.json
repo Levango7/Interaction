@@ -74,7 +74,14 @@
         "workspace_delete",
         "plan_set",
         "complete_step",
-        "tool_result_read"
+        "tool_result_read",
+        "remember",
+        "recall",
+        "forget",
+        "note_add",
+        "note_search",
+        "spawn_agent",
+        "spawn_agents_parallel"
       ],
       "noEgress": true
     },

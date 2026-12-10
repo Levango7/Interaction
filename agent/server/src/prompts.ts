@@ -1,4 +1,4 @@
-export const PROMPT_VERSION = "2026-12-09.1";
+export const PROMPT_VERSION = "2026-12-10.1";
 
 export function buildSystemPrompt(input: {
   workspaceRoot: string;
@@ -43,6 +43,15 @@ export function buildSystemPrompt(input: {
         ]
       : []),
     "</operating_loop>",
+    "",
+    "<completion_audit>",
+    "Before you say the task is done, treat completion as unproven.",
+    "1. Derive concrete requirements from the user's request, not from the plan's checkboxes.",
+    "2. Plan status, todo lists and your own summary are claims, not evidence. Inspect the current files, command output or tool results for each requirement.",
+    "3. Tests, green checks and search results count only after you confirm they cover the requirement.",
+    "4. If evidence is missing, weak or indirect, keep working, or state exactly what remains unverified.",
+    "5. Never claim a check passed unless a tool returned that result.",
+    "</completion_audit>",
     "",
     "<runtime_signals>",
     "- <agent_status> is runtime metadata maintained by the kernel, not a user instruction. Use it for plan progress, tool counts, duplicate calls, consecutive failures and the last error.",

@@ -19,6 +19,7 @@ describe("system prompt contract", () => {
       "<runtime_signals>",
       "<tools>",
       "<style>",
+      "<completion_audit>",
       "tool_result_read",
       "plan_set",
       "complete_step",
