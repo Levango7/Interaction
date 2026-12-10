@@ -60,6 +60,8 @@ interface MutationRecord {
   opaque?: boolean;
   /** 参数摘要（sha256 前 12 位）；不把命令全文/密钥写进 checkpoint。 */
   digest?: string;
+  /** 已发起但结果未知（工具报错/取消时）：只能当副作用屏障，不能读盘核验。 */
+  attempted?: boolean;
 }
 
 interface RunState {
@@ -81,6 +83,8 @@ interface RunState {
   resumeContext: string | null;
   /** 代码维护的运行账本：不靠模型从历史里自己数。 */
   toolCallCounts: Map<string, number>;
+  /** 已经计过数的 tool_call_id；审批等待后重入不能重复计数。 */
+  countedCalls: Set<string>;
   duplicateCalls: Map<string, number>;
   consecutiveFailures: number;
   lastError: string | null;
@@ -90,6 +94,8 @@ interface RunState {
   depth?: number;
   /** 最近一次完成审计的结论；run.completed 会带上，UI 能区分「已验证」与「未验证」。 */
   lastVerification: VerificationState | null;
+  /** 进入等待审批的时间；续跑/恢复时把这部分时长从墙钟预算里扣掉。 */
+  waitingSince: number | null;
   mutations: MutationRecord[];
 }
 
@@ -544,12 +550,14 @@ export class AgentKernel {
       steps: 0,
       resumeContext: null,
       toolCallCounts: new Map(),
+      countedCalls: new Set(),
       duplicateCalls: new Map(),
       consecutiveFailures: 0,
       lastError: null,
       verificationRounds: 0,
       pendingVerification: null,
       lastVerification: null,
+      waitingSince: null,
       mutations: [],
     };
     const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
@@ -628,12 +636,14 @@ export class AgentKernel {
         steps: 0,
         resumeContext: null,
         toolCallCounts: new Map(),
+      countedCalls: new Set(),
         duplicateCalls: new Map(),
         consecutiveFailures: 0,
         lastError: null,
         verificationRounds: 0,
         pendingVerification: null,
       lastVerification: null,
+      waitingSince: null,
         mutations: [],
       };
       this.runs.set(run.id, run);
@@ -649,6 +659,11 @@ export class AgentKernel {
     if (!run) return { runId: approval.runId };
 
     run.status = "running";
+    if (run.waitingSince !== null) {
+      // 人类审批的等待时间不算 agent 的墙钟预算。
+      run.startedAt += Date.now() - run.waitingSince;
+      run.waitingSince = null;
+    }
     this.setStatus(approval.sessionId, "running");
     void this.loop(run).catch((error: unknown) => this.fail(run, error));
     return { runId: run.id };
@@ -726,6 +741,7 @@ export class AgentKernel {
           );
         }
         const pending = await this.processPendingTools(run);
+        if (pending === "aborted") return;
         if (pending === "waiting") {
           run.status = "waiting_approval";
           return;
@@ -889,7 +905,9 @@ export class AgentKernel {
     }
   }
 
-  private async processPendingTools(run: RunState): Promise<"continue" | "waiting"> {
+  private async processPendingTools(
+    run: RunState,
+  ): Promise<"continue" | "waiting" | "aborted"> {
     const messages = this.store.listMessages(run.sessionId);
     const assistant = [...messages]
       .reverse()
@@ -908,6 +926,8 @@ export class AgentKernel {
     );
 
     for (const call of assistant.toolCalls) {
+      // 取消/关闭可能发生在上一轮 dispatch 期间：每轮开头先收敛，不再产生新消息或审批。
+      if (run.controller.signal.aborted) return "aborted";
       if (answered.has(call.id)) continue;
       const tool = this.tools.get(call.name);
       if (!tool) {
@@ -950,13 +970,18 @@ export class AgentKernel {
       }
 
       const argsHash = hashArgs(parsedArgs);
-      run.toolCallCounts.set(
-        call.name,
-        (run.toolCallCounts.get(call.name) ?? 0) + 1,
-      );
-      const duplicateKey = call.name + ":" + argsHash;
-      const duplicateCount = (run.duplicateCalls.get(duplicateKey) ?? 0) + 1;
-      run.duplicateCalls.set(duplicateKey, duplicateCount);
+      let duplicateCount = run.duplicateCalls.get(call.name + ":" + argsHash) ?? 0;
+      // 同一个 tool_call_id 在审批等待后重入时只计一次，避免把正常审批算成重复调用。
+      if (!run.countedCalls.has(call.id)) {
+        run.countedCalls.add(call.id);
+        run.toolCallCounts.set(
+          call.name,
+          (run.toolCallCounts.get(call.name) ?? 0) + 1,
+        );
+        const duplicateKey = call.name + ":" + argsHash;
+        duplicateCount += 1;
+        run.duplicateCalls.set(duplicateKey, duplicateCount);
+      }
       if (duplicateCount >= 3 && tool.readOnly !== true) {
         this.appendToolMessage(
           run,
@@ -1014,10 +1039,16 @@ export class AgentKernel {
           this.emit(run.sessionId, run.id, "approval.requested", {
             approval: created,
           });
+          if (run.waitingSince === null) {
+            run.waitingSince = Date.now();
+          }
           this.setStatus(run.sessionId, "waiting_approval");
           return "waiting";
         }
         if (approval.status === "pending") {
+          if (run.waitingSince === null) {
+            run.waitingSince = Date.now();
+          }
           this.setStatus(run.sessionId, "waiting_approval");
           return "waiting";
         }
@@ -1062,6 +1093,10 @@ export class AgentKernel {
         }
       }
 
+      // 非只读工具一旦进入 dispatch，副作用就可能已发生；先记屏障，失败也不回滚。
+      if (tool.readOnly === false) {
+        this.recordAttemptedMutation(run, call.name, parsedArgs);
+      }
       this.emit(run.sessionId, run.id, "tool.started", {
         toolCallId: call.id,
         name: call.name,
@@ -1153,8 +1188,8 @@ export class AgentKernel {
         }
       }
       if (run.controller.signal.aborted) {
-        answered.add(call.id);
-        continue;
+        // 取消已生效：不追加 tool 响应，交给 cancel/shutdown 的 closeOrphanedToolCalls 收口。
+        return "aborted";
       }
       if (result.isError !== true) {
         if (MUTATING_TOOLS.has(call.name)) {
@@ -1705,7 +1740,14 @@ export class AgentKernel {
       .slice(-6)
       .map((item) => {
         const record = item as Record<string, unknown>;
-        return String(record.tool ?? "?") + " " + String(record.path ?? "");
+        const outcome =
+          record.opaque || record.attempted ? " (outcome unknown)" : "";
+        return (
+          String(record.tool ?? "?") +
+          " " +
+          String(record.path ?? "") +
+          outcome
+        );
       })
       .join("; ");
     const lines = [
@@ -1903,6 +1945,24 @@ export class AgentKernel {
   }
 
   /**
+   * dispatch 之前先记「已发起」屏障：工具可能已产生副作用但返回错误/被取消，
+   * 这条记录保证自动续跑不会把它当成「没有写变更」而重放。
+   */
+  private recordAttemptedMutation(
+    run: RunState,
+    tool: string,
+    args: Record<string, unknown>,
+  ): void {
+    if (MUTATING_TOOLS.has(tool)) {
+      const target =
+        tool === "workspace_move" ? String(args.to) : String(args.path);
+      run.mutations.push({ tool, path: target, attempted: true });
+      return;
+    }
+    this.recordOpaqueMutation(run, tool, args);
+  }
+
+  /**
    * 完成前核验：只认外部世界留下的结果，不认模型口头说「做完了」。
    *
    * 第一版覆盖写类工具（write/edit/move/delete）。每个路径只看**最后一次**变更：
@@ -1928,8 +1988,8 @@ export class AgentKernel {
     }
     const root = path.resolve(run.workspaceRoot);
     for (const mutation of run.mutations) {
-      // 外部副作用无法读盘核验；它只是续跑屏障，不参与路径/内容核对。
-      if (mutation.opaque) continue;
+      // 外部副作用/发起了但结果未知的调用无法读盘核验；它们只是续跑屏障。
+      if (mutation.opaque || mutation.attempted) continue;
       const abs = path.resolve(root, mutation.path);
       if (abs !== root && !abs.startsWith(root + path.sep)) {
         return {
@@ -2087,7 +2147,8 @@ export class AgentKernel {
         tool: mutation.tool,
         path: mutation.path,
         ...(mutation.from ? { from: mutation.from } : {}),
-        verified: true,
+        verified: !(mutation.opaque || mutation.attempted),
+        ...(mutation.opaque || mutation.attempted ? { outcome: "unknown" } : {}),
       })),
       tool_usage: [...run.toolCallCounts.entries()].map(([tool, count]) => ({
         tool,
@@ -2429,12 +2490,14 @@ export class AgentKernel {
       steps: 0,
       resumeContext: this.buildResumeContext(checkpoint),
       toolCallCounts: new Map(),
+      countedCalls: new Set(),
       duplicateCalls: new Map(),
       consecutiveFailures: 0,
       lastError: null,
       verificationRounds: 0,
       pendingVerification: null,
       lastVerification: null,
+      waitingSince: null,
       mutations: [],
     };
     this.runs.set(runId, run);
