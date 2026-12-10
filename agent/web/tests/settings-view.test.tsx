@@ -121,7 +121,9 @@ describe("设置独立页面", () => {
 
     await openGroup("记忆");
     const memory = findItem("记忆");
-    expect(memory.className).toContain("is-unavailable");
+    /* 记忆三件套已迁入内核（PR-007），不再标「未接入」。 */
+    expect(memory.className).not.toContain("is-unavailable");
+    expect(memory.textContent).toContain("可用");
   });
 
   it("用量统计显示本次会话真读数，不做成未接入死行", async () => {
