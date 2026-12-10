@@ -106,6 +106,23 @@ export interface Plan {
   updatedAt: number;
 }
 
+/**
+ * 工作记忆：一条用户事实/偏好/决定。
+ * scope 三级：`session:<id>` / `project:<id>` / `global`。
+ * 召回时按 session → project → global 的优先级合并。
+ */
+export interface Memory {
+  id: string;
+  scope: string;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MemoryHit extends Memory {
+  score: number;
+}
+
 /** 跨 run / 跨重启的控制面快照：目标、计划、已核实变更、最后错误。 */
 export interface RunCheckpoint {
   runId: string;
@@ -264,6 +281,10 @@ export interface ToolContext {
     offset: number,
     length: number,
   ): ToolResultSlice | null;
+  /** 记忆三件套（由内核注入，数据在 store）。 */
+  remember?(text: string, scope?: string): Memory;
+  recall?(query: string): MemoryHit[];
+  forget?(id: string): boolean;
 }
 
 export interface ToolResult {
