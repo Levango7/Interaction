@@ -1028,6 +1028,14 @@ export class AgentKernel {
           return this.store.searchMemories(scopes, query);
         },
         forget: (id: string) => this.store.deleteMemory(id),
+        addNote: (input: {
+          title: string;
+          content: string;
+          tags?: string[];
+          category?: string;
+        }) => this.store.addNote(input),
+        searchNotes: (query: string) =>
+          this.store.searchNotes(query, 8),
         readToolResult: (handle: string, offset: number, length: number) => {
           const message = this.store.getMessage(handle);
           if (

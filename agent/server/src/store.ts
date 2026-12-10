@@ -11,6 +11,8 @@ import type {
   MessageRole,
   Memory,
   MemoryHit,
+  Note,
+  NoteHit,
   Plan,
   PlanStep,
   Project,
@@ -195,6 +197,66 @@ function overlapScore(terms: string[], text: string): number {
   return hits;
 }
 
+function mapNote(row: SqlRow): Note {
+  return {
+    id: asString(row.id),
+    title: asString(row.title),
+    content: asString(row.content),
+    tags: parseJson<string[]>(row.tags, []),
+    category: row.category === null || row.category === undefined
+      ? null
+      : asString(row.category),
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+function mapNoteHit(row: SqlRow, score: number): NoteHit {
+  return { ...mapNote(row), score };
+}
+
+/**
+ * 轻量字二元组词频向量（确定性、零依赖）。
+ * 不是模型 embedding；只用于「换了说法」的字面重叠兜底。
+ */
+function ngramVector(text: string): Record<string, number> {
+  const normalized = String(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, " ");
+  const vector: Record<string, number> = {};
+  const tokens = normalized.split(/\s+/).filter((token) => token.length > 0);
+  for (const token of tokens) {
+    for (let i = 0; i + 1 < token.length; i += 1) {
+      const bigram = token.slice(i, i + 2);
+      vector[bigram] = (vector[bigram] ?? 0) + 1;
+    }
+  }
+  return vector;
+}
+
+function cosineScore(
+  a: Record<string, number>,
+  b: Record<string, number>,
+): number {
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (const key of Object.keys(a)) {
+    const av = a[key];
+    if (av === undefined) continue;
+    normA += av * av;
+  }
+  for (const key of Object.keys(b)) {
+    const bv = b[key];
+    if (bv === undefined) continue;
+    normB += bv * bv;
+    const av = a[key];
+    if (av !== undefined) dot += av * bv;
+  }
+  if (normA === 0 || normB === 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
 function mapRunCheckpoint(row: SqlRow): RunCheckpoint {
   const status = asString(row.status, "failed");
   return {
@@ -281,6 +343,19 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_memories_scope
     ON memories(scope, updated_at)`,
+  `CREATE TABLE IF NOT EXISTS notes (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    tags TEXT NOT NULL DEFAULT '[]',
+    category TEXT,
+    embedding BLOB,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
+    note_id, title, content, tokenize='unicode61'
+  )`,
   `CREATE TABLE IF NOT EXISTS run_checkpoints (
     run_id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
@@ -782,6 +857,94 @@ export class AgentStore {
       )
       .all(...scopes, limit) as SqlRow[];
     return rows.map(mapMemory);
+  }
+
+  addNote(input: {
+    title: string;
+    content: string;
+    tags?: string[];
+    category?: string;
+  }): Note {
+    const id = "note-" + randomUUID();
+    const now = Date.now();
+    const embedding = JSON.stringify(ngramVector(input.title + " " + input.content));
+    this.db
+      .prepare(
+        `INSERT INTO notes (id, title, content, tags, category, embedding, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        input.title,
+        input.content,
+        JSON.stringify(input.tags ?? []),
+        input.category ?? null,
+        Buffer.from(embedding, "utf8"),
+        now,
+        now,
+      );
+    this.db
+      .prepare(
+        `INSERT INTO notes_fts(note_id, title, content) VALUES (?, ?, ?)`,
+      )
+      .run(id, input.title, input.content);
+    return {
+      id,
+      title: input.title,
+      content: input.content,
+      tags: input.tags ?? [],
+      category: input.category,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  searchNotes(query: string, limit: number): NoteHit[] {
+    const ftsRows = this.db
+      .prepare(
+        `SELECT n.*, bm25(notes_fts) AS rank
+         FROM notes_fts fts JOIN notes n ON n.id = fts.note_id
+         WHERE notes_fts MATCH ?
+         ORDER BY rank LIMIT ?`,
+      )
+      .all(query, limit) as SqlRow[];
+    const ftsHits = ftsRows.map((row) => mapNoteHit(row, Number(row.rank)));
+    if (ftsHits.length > 0) return ftsHits;
+    /* FTS 无命中（换了说法）→ 字二元组向量余弦兜底。 */
+    const queryVec = ngramVector(query);
+    const all = this.db
+      .prepare(`SELECT * FROM notes`)
+      .all() as SqlRow[];
+    return all
+      .map((row) => {
+        const note = mapNote(row);
+        const vec = parseJson<Record<string, number>>(
+          row.embedding ? Buffer.from(row.embedding as Buffer).toString("utf8") : "{}",
+          {},
+        );
+        return { ...note, score: cosineScore(queryVec, vec) };
+      })
+      .filter((hit) => hit.score > 0)
+      .sort((a, b) => b.score - a.score || b.updatedAt - a.updatedAt)
+      .slice(0, limit);
+  }
+
+  listNotes(limit: number): Note[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM notes ORDER BY updated_at DESC LIMIT ?`)
+      .all(limit) as SqlRow[];
+    return rows.map(mapNote);
+  }
+
+  deleteNote(id: string): boolean {
+    const result = this.db
+      .prepare(`DELETE FROM notes WHERE id = ?`)
+      .run(id);
+    if (result.changes > 0) {
+      this.db.prepare(`DELETE FROM notes_fts WHERE note_id = ?`).run(id);
+      return true;
+    }
+    return false;
   }
 
   saveRunCheckpoint(input: {

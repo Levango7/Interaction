@@ -123,6 +123,22 @@ export interface MemoryHit extends Memory {
   score: number;
 }
 
+/** 笔记（知识库条目）。 */
+export interface Note {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  category?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** 笔记召回命中：带权重（score/rank）与出处。 */
+export interface NoteHit extends Note {
+  score: number;
+}
+
 /** 跨 run / 跨重启的控制面快照：目标、计划、已核实变更、最后错误。 */
 export interface RunCheckpoint {
   runId: string;
@@ -285,6 +301,14 @@ export interface ToolContext {
   remember?(text: string, scope?: string): Memory;
   recall?(query: string): MemoryHit[];
   forget?(id: string): boolean;
+  /** 笔记（由内核注入，数据在 store）。 */
+  addNote?(input: {
+    title: string;
+    content: string;
+    tags?: string[];
+    category?: string;
+  }): Note;
+  searchNotes?(query: string): NoteHit[];
 }
 
 export interface ToolResult {
