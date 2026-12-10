@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { memoryTools } from "./memory-tool.js";
+import { noteTools } from "./note-tool.js";
 import { completeStepTool, planTool } from "./plan-tool.js";
 import { toolResultReadTool } from "./result-tool.js";
 import { workspaceTools } from "./workspace-tools.js";
@@ -23,6 +24,7 @@ export class ToolRegistry {
       completeStepTool,
       toolResultReadTool,
       ...memoryTools,
+      ...noteTools,
     ],
   ) {
     for (const tool of definitions) this.byName.set(tool.name, tool);
