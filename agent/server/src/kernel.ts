@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import type { AgentStore } from "./store.js";
 import type { EventBus } from "./events.js";
 import type { ToolRegistry } from "./tool-registry.js";
@@ -13,8 +15,9 @@ import type {
   ModelMessage,
   PermissionMode,
   PlanStep,
-  Session,
+  RunCheckpoint,
   RunStatus,
+  Session,
   SessionStatus,
   UsageSnapshot,
 } from "./types.js";
@@ -24,7 +27,11 @@ import {
   isPermissionMode,
   visibleToolsForMode,
 } from "./permission-policy.js";
-import { modeInstruction, type AgentMode } from "./prompts.js";
+import {
+  buildVerifierSystemPrompt,
+  modeInstruction,
+  type AgentMode,
+} from "./prompts.js";
 
 export class KernelError extends Error {
   readonly status: number;
@@ -35,6 +42,15 @@ export class KernelError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+interface MutationRecord {
+  tool: string;
+  path: string;
+  content?: string;
+  oldText?: string;
+  newText?: string;
+  from?: string;
 }
 
 interface RunState {
@@ -48,6 +64,20 @@ interface RunState {
   permissionMode: PermissionMode;
   workspaceRoot: string;
   mode: AgentMode;
+  /** 本次 run 的原始目标；压缩掉早期消息后仍要能看到。 */
+  goal: string;
+  startedAt: number;
+  steps: number;
+  /** 上一次 run 的 checkpoint 转成的运行时交接上下文。 */
+  resumeContext: string | null;
+  /** 代码维护的运行账本：不靠模型从历史里自己数。 */
+  toolCallCounts: Map<string, number>;
+  duplicateCalls: Map<string, number>;
+  consecutiveFailures: number;
+  lastError: string | null;
+  verificationRounds: number;
+  pendingVerification: string | null;
+  mutations: MutationRecord[];
 }
 
 export interface RunOptions {
@@ -62,6 +92,23 @@ const MAX_ASSISTANT_CHARS = 200_000;
 const MAX_TOOL_ARGUMENT_CHARS = 100_000;
 const MIN_CONTEXT_MESSAGES = 8;
 const MAX_CONTEXT_MESSAGES = 160;
+/** 连续工具失败达到这个数就熔断，避免同一个故障一直烧步数。 */
+const MAX_CONSECUTIVE_TOOL_FAILURES = 5;
+/** 只读工具遇到瞬态错误时的自动重试次数（写工具永不自动重放）。 */
+const MAX_READONLY_RETRIES = 2;
+/** 完成核验失败后最多让模型纠正两轮，仍不过就按失败收口。 */
+const MAX_VERIFICATION_ROUNDS = 2;
+const TRANSIENT_TOOL_ERROR =
+  /(ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAGAIN|EBUSY|timeout|timed out|temporar|external_tool_failed|unavailable)/i;
+/** run 级瞬态错误：只用于「是否值得自动续跑」，不用于工具重试。 */
+const TRANSIENT_RUN_ERROR =
+  /(ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|EPIPE|socket hang up|fetch failed|network error|temporar|timeout|timed out|overloaded|rate limit|bad gateway|service unavailable)/i;
+const MUTATING_TOOLS = new Set([
+  "workspace_write",
+  "workspace_edit",
+  "workspace_move",
+  "workspace_delete",
+]);
 /** 每条消息的固定开销（role / 分隔符等），粗估用。 */
 const MESSAGE_OVERHEAD_TOKENS = 4;
 
@@ -70,6 +117,16 @@ const MESSAGE_OVERHEAD_TOKENS = 4;
  * 刻意不用精确 tokenizer——本地没有模型侧的分词器，估算只要**稳定且单调**就够用：
  * 它决定「裁多少历史」，不决定「花多少钱」。
  */
+/** 工具结果是成功还是失败：只认结构化字段，不猜自然语言。 */
+function toolOutcome(content: string): "ok" | "error" {
+  try {
+    const payload = JSON.parse(content) as Record<string, unknown>;
+    return payload.__error || payload.error ? "error" : "ok";
+  } catch {
+    return "ok";
+  }
+}
+
 export function estimateTokens(text: string): number {
   let cjk = 0;
   for (const ch of text) {
@@ -113,8 +170,105 @@ function tryParseJson(text: string): unknown {
   }
 }
 
-export interface AgentKernelOptions {
-  store: AgentStore;
+function summarizeToolContent(content: unknown): string {
+  const text =
+    typeof content === "string" ? content : JSON.stringify(content ?? "");
+  return text.length > 220 ? text.slice(0, 220) + "..." : text;
+}
+
+function isTransientToolError(content: string): boolean {
+  const parsed = tryParseJson(content);
+  const text =
+    parsed && typeof parsed === "object" ? JSON.stringify(parsed) : content;
+  return TRANSIENT_TOOL_ERROR.test(text);
+}
+
+function classifyToolError(
+  content: string,
+  readOnly: boolean,
+): { kind: string; retryable: boolean; hint: string } {
+  if (
+    /(read_only_mode|approval_rejected|approval_arguments_changed|approval_already_consumed|sensitive|permission|EACCES|EPERM|not_allowed|traversal)/i.test(
+      content,
+    )
+  ) {
+    return {
+      kind: "permission",
+      retryable: false,
+      hint: "Do not retry the same operation. Ask the user or choose a permitted action.",
+    };
+  }
+  if (
+    /(unknown_tool|invalid_tool_arguments|invalid_arguments|tool_arguments_too_large|not found|oldText|occurs .* times|destination already exists|not a file|is a directory)/i.test(
+      content,
+    )
+  ) {
+    return {
+      kind: "arguments",
+      retryable: false,
+      hint: "Fix the tool name or arguments. Inspect the schema and the previous error before retrying.",
+    };
+  }
+  if (TRANSIENT_TOOL_ERROR.test(content)) {
+    return {
+      kind: "transient",
+      retryable: readOnly,
+      hint: readOnly
+        ? "This is read-only; a retry may succeed."
+        : "Do not auto-retry a write. Inspect the external state before acting again.",
+    };
+  }
+  return {
+    kind: "unknown",
+    retryable: false,
+    hint: "Read the error and adjust the next action; do not repeat the same call unchanged.",
+  };
+}
+
+/**
+ * 解析独立验证器的输出。只接受严格形状：`passed` 必须是布尔。
+ * 外面的 markdown 围栏或前后废话会被容忍；形状不对一律判为「不可用」。
+ */
+export function parseVerifierVerdict(content: string): {
+  passed: boolean;
+  reason?: string;
+  missing?: string[];
+} | null {
+  const text = content.trim();
+  if (!text) return null;
+  const stripped = text
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  const start = stripped.indexOf("{");
+  const end = stripped.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const raw = JSON.parse(stripped.slice(start, end + 1)) as Record<
+      string,
+      unknown
+    >;
+    if (typeof raw.passed !== "boolean") return null;
+    const reason =
+      typeof raw.reason === "string" && raw.reason.trim()
+        ? raw.reason.trim().slice(0, 500)
+        : undefined;
+    const missing = Array.isArray(raw.missing)
+      ? raw.missing
+          .filter((item): item is string => typeof item === "string")
+          .map((item) => item.slice(0, 200))
+          .slice(0, 10)
+      : undefined;
+    return {
+      passed: raw.passed,
+      ...(reason ? { reason } : {}),
+      ...(missing?.length ? { missing } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface AgentKernelOptions {  store: AgentStore;
   bus: EventBus;
   tools: ToolRegistry;
   model?: ModelClient;
@@ -128,6 +282,18 @@ export interface AgentKernelOptions {
   contextTokenBudget?: number;
   /** 单条工具结果送给模型时的字符上限；缺省 40000。库里存的原文不受影响。 */
   maxToolResultChars?: number;
+  /** 单次 run 的墙钟预算；缺省 30 分钟。 */
+  maxRunDurationMs?: number;
+  /**
+   * 独立验证器：完成前用另一个模型、最小上下文做任务级验收。
+   * 缺省关闭——不配置时只跑确定性核验（磁盘事实 + 计划闭环）。
+   */
+  verifier?: { model: ModelClient; timeoutMs?: number };
+  /**
+   * 控制面调度：run 因瞬态错误失败时，按 checkpoint 自动续跑。
+   * 缺省关闭；只对「没有发生写变更」的 run 生效，且每个失败链限次。
+   */
+  autoResume?: { maxAttempts?: number; delayMs?: number };
   /** 估算单价；两档都配齐才有。缺省不产金额（不给假数）。 */
   pricing?: ModelPricing;
   /**
@@ -151,6 +317,12 @@ export class AgentKernel {
   private readonly maxContextMessages: number;
   private readonly contextTokenBudget: number;
   private readonly maxToolResultChars: number;
+  private readonly maxRunDurationMs: number;
+  private readonly verifier: ModelClient | null;
+  private readonly verifierTimeoutMs: number;
+  private readonly autoResume: { maxAttempts: number; delayMs: number } | null;
+  private readonly autoResumeAttempts = new Map<string, number>();
+  private readonly autoResumeTimers = new Map<string, NodeJS.Timeout>();
   private readonly pricing?: ModelPricing;
   private readonly audit: (type: string, payload: Record<string, unknown>) => void;
   private readonly runs = new Map<string, RunState>();
@@ -181,6 +353,24 @@ export class AgentKernel {
     this.maxContextMessages = options.maxContextMessages;
     this.contextTokenBudget = Math.max(1000, options.contextTokenBudget ?? 12_000);
     this.maxToolResultChars = Math.max(100, options.maxToolResultChars ?? 40_000);
+    this.maxRunDurationMs = Math.max(
+      1,
+      options.maxRunDurationMs ?? 30 * 60 * 1000,
+    );
+    this.verifier = options.verifier?.model ?? null;
+    this.verifierTimeoutMs = Math.max(
+      1000,
+      options.verifier?.timeoutMs ?? 60_000,
+    );
+    this.autoResume = options.autoResume
+      ? {
+          maxAttempts: Math.max(
+            0,
+            Math.floor(options.autoResume.maxAttempts ?? 1),
+          ),
+          delayMs: Math.max(0, options.autoResume.delayMs ?? 2000),
+        }
+      : null;
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
   }
@@ -268,6 +458,13 @@ export class AgentKernel {
         throw new KernelError("session already has an active run", 409, "busy");
       }
     }
+    // 用户主动发消息时取消待执行的自动续跑，并重置该会话的续跑预算。
+    const pendingResume = this.autoResumeTimers.get(sessionId);
+    if (pendingResume) {
+      clearTimeout(pendingResume);
+      this.autoResumeTimers.delete(sessionId);
+    }
+    this.autoResumeAttempts.delete(sessionId);
 
     if (session.title === "新会话") {
       const title = text.replace(/\s+/g, " ").slice(0, 32);
@@ -300,7 +497,20 @@ export class AgentKernel {
       permissionMode,
       workspaceRoot: session.workspace,
       mode,
+      goal: text.slice(0, 500),
+      startedAt: Date.now(),
+      steps: 0,
+      resumeContext: null,
+      toolCallCounts: new Map(),
+      duplicateCalls: new Map(),
+      consecutiveFailures: 0,
+      lastError: null,
+      verificationRounds: 0,
+      pendingVerification: null,
+      mutations: [],
     };
+    const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
+    if (checkpoint) run.resumeContext = this.buildResumeContext(checkpoint);
     this.runs.set(runId, run);
     this.setStatus(sessionId, "running");
     this.emit(sessionId, runId, "run.started", { runId });
@@ -346,6 +556,10 @@ export class AgentKernel {
         session && this.models.has(session.model)
           ? session.model
           : this.defaultModelName;
+      const lastUser = this.store
+        .listMessages(approval.sessionId)
+        .filter((message) => message.role === "user")
+        .pop();
       run = {
         id: approval.runId,
         sessionId: approval.sessionId,
@@ -357,6 +571,17 @@ export class AgentKernel {
         permissionMode: session?.permissionMode ?? "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
         mode: "work",
+        goal: (lastUser?.content ?? "").slice(0, 500),
+        startedAt: Date.now(),
+        steps: 0,
+        resumeContext: null,
+        toolCallCounts: new Map(),
+        duplicateCalls: new Map(),
+        consecutiveFailures: 0,
+        lastError: null,
+        verificationRounds: 0,
+        pendingVerification: null,
+        mutations: [],
       };
       this.runs.set(run.id, run);
     }
@@ -389,7 +614,12 @@ export class AgentKernel {
   }
 
   shutdown(): void {
+    for (const timer of this.autoResumeTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.autoResumeTimers.clear();
     for (const run of this.runs.values()) {
+      this.saveCheckpoint(run, "interrupted", "server shutting down");
       run.controller.abort(new Error("server shutting down"));
       run.status = "failed";
       /* 未决审批随进程一起失效：残留的「允许执行」卡片重启后不能再执行。 */
@@ -423,6 +653,7 @@ export class AgentKernel {
       }
     }
     run.status = "cancelled";
+    this.saveCheckpoint(run, "cancelled", "cancelled by user");
     this.setStatus(run.sessionId, "cancelled");
     this.emit(run.sessionId, run.id, "run.cancelled", { runId: run.id });
     this.runs.delete(runId);
@@ -433,6 +664,13 @@ export class AgentKernel {
     let steps = 0;
     try {
       while (!run.controller.signal.aborted) {
+        if (Date.now() - run.startedAt > this.maxRunDurationMs) {
+          throw new KernelError(
+            "run time budget exceeded",
+            409,
+            "time_budget",
+          );
+        }
         const pending = await this.processPendingTools(run);
         if (pending === "waiting") {
           run.status = "waiting_approval";
@@ -442,6 +680,7 @@ export class AgentKernel {
           throw new KernelError("step limit reached", 500, "step_limit");
         }
         steps += 1;
+        run.steps += 1;
 
         const assistantId = randomUUID();
         const activeModel =
@@ -452,7 +691,12 @@ export class AgentKernel {
           run.sessionId,
           run.contextLimit,
           run.mode,
+          run,
         );
+        if (run.pendingVerification) {
+          messages.push({ role: "user", content: run.pendingVerification });
+          run.pendingVerification = null;
+        }
         const response = await activeModel.complete({
           messages,
           tools: visibleToolsForMode(this.tools.list(), run.permissionMode).map(
@@ -515,7 +759,29 @@ export class AgentKernel {
         }
 
         if (toolCalls.length === 0) {
+          const verdict = await this.auditCompletion(run, assistantContent);
+          // 审计期间用户可能已经取消；取消优先于完成。
+          if (run.controller.signal.aborted) return;
+          if (!verdict.passed) {
+            run.verificationRounds += 1;
+            if (run.verificationRounds > MAX_VERIFICATION_ROUNDS) {
+              throw new KernelError(
+                "completion verification failed: " + verdict.reason,
+                409,
+                "verification_failed",
+              );
+            }
+            run.pendingVerification = [
+              "<verification_failed>",
+              "reason: " + verdict.reason,
+              "The task is not complete yet. Continue working, or fix the issue before answering.",
+              "</verification_failed>",
+            ].join("\n");
+            continue;
+          }
           run.status = "completed";
+          this.store.deleteRunCheckpoints(run.sessionId);
+          this.autoResumeAttempts.delete(run.sessionId);
           this.setStatus(run.sessionId, "idle");
           this.emit(run.sessionId, run.id, "run.completed", { runId: run.id });
           this.runs.delete(run.id);
@@ -626,6 +892,29 @@ export class AgentKernel {
       }
 
       const argsHash = hashArgs(parsedArgs);
+      run.toolCallCounts.set(
+        call.name,
+        (run.toolCallCounts.get(call.name) ?? 0) + 1,
+      );
+      const duplicateKey = call.name + ":" + argsHash;
+      const duplicateCount = (run.duplicateCalls.get(duplicateKey) ?? 0) + 1;
+      run.duplicateCalls.set(duplicateKey, duplicateCount);
+      if (duplicateCount >= 3 && tool.readOnly !== true) {
+        this.appendToolMessage(
+          run,
+          call.id,
+          call.name,
+          {
+            error: "duplicate_call_blocked",
+            tool: call.name,
+            count: duplicateCount,
+            hint: "The same write call was repeated with identical arguments. Inspect the previous result or choose a different action.",
+          },
+          true,
+        );
+        answered.add(call.id);
+        continue;
+      }
       const approval = this.store.getApprovalByToolCall(
         run.sessionId,
         run.id,
@@ -720,7 +1009,7 @@ export class AgentKernel {
         name: call.name,
         args: parsedArgs,
       });
-      const result = await this.tools.dispatch(call.name, parsedArgs, {
+      const toolContext = {
         sessionId: run.sessionId,
         workspaceRoot: run.workspaceRoot,
         signal: run.controller.signal,
@@ -728,10 +1017,71 @@ export class AgentKernel {
           const plan = this.store.savePlan(run.sessionId, steps);
           this.emit(run.sessionId, run.id, "plan.updated", { plan });
         },
-      });
+        getPlan: () =>
+          this.store.getPlan(run.sessionId).steps.map((step) => ({ ...step })),
+        readToolResult: (handle: string, offset: number, length: number) => {
+          const message = this.store.getMessage(handle);
+          if (
+            !message ||
+            message.sessionId !== run.sessionId ||
+            message.role !== "tool"
+          ) {
+            return null;
+          }
+          const totalChars = message.content.length;
+          const start = Number.isFinite(offset)
+            ? Math.max(0, Math.min(totalChars, Math.floor(offset)))
+            : 0;
+          const size = Number.isFinite(length)
+            ? Math.max(1, Math.min(12_000, Math.floor(length)))
+            : 4_000;
+          return {
+            handle,
+            offset: start,
+            totalChars,
+            content: message.content.slice(start, start + size),
+            truncated: start + size < totalChars,
+          };
+        },
+      };
+      let result = await this.tools.dispatch(call.name, parsedArgs, toolContext);
+      let retries = 0;
+      /* 只读 + 瞬态错误才自动重试；写工具超时/断连必须先查外部状态，
+         绝不能自动重放（可能重复写入或重复扣款）。 */
+      while (
+        result.isError === true &&
+        tool.readOnly === true &&
+        retries < MAX_READONLY_RETRIES &&
+        isTransientToolError(result.content) &&
+        !run.controller.signal.aborted
+      ) {
+        retries += 1;
+        await new Promise((resolve) => setTimeout(resolve, 120 * retries));
+        if (run.controller.signal.aborted) break;
+        result = await this.tools.dispatch(call.name, parsedArgs, toolContext);
+      }
+      if (retries > 0) {
+        const parsedResult = tryParseJson(result.content);
+        if (
+          parsedResult &&
+          typeof parsedResult === "object" &&
+          !Array.isArray(parsedResult)
+        ) {
+          result = {
+            ...result,
+            content: JSON.stringify({
+              ...(parsedResult as Record<string, unknown>),
+              __retries: retries,
+            }),
+          };
+        }
+      }
       if (run.controller.signal.aborted) {
         answered.add(call.id);
         continue;
+      }
+      if (result.isError !== true && MUTATING_TOOLS.has(call.name)) {
+        this.recordMutation(run, call.name, parsedArgs);
       }
       this.appendToolMessage(run, call.id, call.name, result.content, result.isError);
       this.emit(run.sessionId, run.id, "tool.completed", {
@@ -756,10 +1106,16 @@ export class AgentKernel {
       (content !== null &&
         typeof content === "object" &&
         Object.prototype.hasOwnProperty.call(content, "error"));
+    const storedContent = inferredError
+      ? this.annotateToolError(content, toolName)
+      : content;
     const message = this.store.addMessage({
       sessionId: run.sessionId,
       role: "tool",
-      content: typeof content === "string" ? content : JSON.stringify(content),
+      content:
+        typeof storedContent === "string"
+          ? storedContent
+          : JSON.stringify(storedContent),
       toolCallId,
       toolName,
     });
@@ -767,6 +1123,43 @@ export class AgentKernel {
       message,
       isError: inferredError,
     });
+
+    if (inferredError) {
+      run.consecutiveFailures += 1;
+      run.lastError = summarizeToolContent(content);
+      if (run.consecutiveFailures >= MAX_CONSECUTIVE_TOOL_FAILURES) {
+        throw new KernelError(
+          "tool failure circuit breaker: " + (run.lastError ?? toolName),
+          409,
+          "tool_failure_loop",
+        );
+      }
+    } else {
+      run.consecutiveFailures = 0;
+      run.lastError = null;
+    }
+  }
+
+  /**
+   * 给错误结果加一份**机器可读的分诊**：kind / retryable / hint。
+   * 模型看到的是同一份内容，只是多了一个 `__error` 字段，不需要自己猜
+   * 「这是权限问题还是参数问题，能不能重试」。
+   */
+  private annotateToolError(content: unknown, toolName: string): string {
+    const text =
+      typeof content === "string" ? content : JSON.stringify(content ?? "");
+    const readOnly = this.tools.get(toolName)?.readOnly === true;
+    const meta = classifyToolError(text, readOnly);
+    const parsed = tryParseJson(text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const indent = text.includes("\n") ? 2 : 0;
+      return JSON.stringify(
+        { ...(parsed as Record<string, unknown>), __error: meta },
+        null,
+        indent,
+      );
+    }
+    return text + "\n\n__error: " + JSON.stringify(meta);
   }
 
   /**
@@ -784,6 +1177,7 @@ export class AgentKernel {
     sessionId: string,
     contextLimit: number,
     mode?: AgentMode,
+    run?: RunState,
   ): ModelMessage[] {
     const systemPrompt = mode
       ? this.systemPrompt + "\n\n" + modeInstruction(mode)
@@ -815,8 +1209,25 @@ export class AgentKernel {
 
     const systemTokens =
       estimateTokens(systemPrompt) + MESSAGE_OVERHEAD_TOKENS;
-    let budget = Math.max(0, this.contextTokenBudget - systemTokens);
+    const totalTokens = units.reduce(
+      (sum, unit) =>
+        sum +
+        unit.reduce(
+          (inner, message) => inner + this.estimateMessageTokens(message),
+          0,
+        ),
+      0,
+    );
+    /* 需要压缩时预留一段预算给「被省略历史的索引」；
+       不压缩就一分不扣。索引里带 handle，模型可按需回读，而不是失忆。 */
+    const compressionReserve =
+      totalTokens + systemTokens > this.contextTokenBudget ? 900 : 0;
+    let budget = Math.max(
+      0,
+      this.contextTokenBudget - systemTokens - compressionReserve,
+    );
     const kept: ChatMessage[][] = [];
+    let cutIndex = 0;
     for (let index = units.length - 1; index >= 0; index -= 1) {
       const unit = units[index];
       if (!unit) continue;
@@ -824,29 +1235,576 @@ export class AgentKernel {
         (sum, message) => sum + this.estimateMessageTokens(message),
         0,
       );
-      if (kept.length > 0 && cost > budget) break;
+      if (kept.length > 0 && cost > budget) {
+        cutIndex = index + 1;
+        break;
+      }
       kept.unshift(unit);
       budget -= cost;
     }
+    const dropped = units.slice(0, cutIndex);
     // 最旧的保留块不能是孤儿 tool 块：它的 assistant 已被裁掉，块首必须回退一块。
     const oldest = kept[0];
     if (oldest && oldest[0]?.role === "tool") {
       const index = units.findIndex((unit) => unit === oldest);
       if (index > 0) {
         const previous = units[index - 1];
-        if (previous) kept.unshift(previous);
+        if (previous) {
+          kept.unshift(previous);
+          const droppedIndex = dropped.indexOf(previous);
+          if (droppedIndex >= 0) dropped.splice(droppedIndex, 1);
+        }
       }
     }
+    const compressedIndex = this.buildCompressedIndex(dropped);
 
     const messages: ModelMessage[] = [
       { role: "system", content: systemPrompt },
     ];
+    if (run?.resumeContext) {
+      messages.push({ role: "user", content: run.resumeContext });
+    }
+    if (compressedIndex) {
+      messages.push({ role: "user", content: compressedIndex });
+    }
     for (const unit of kept) {
       for (const message of unit) {
         messages.push(this.toModelMessage(message));
       }
     }
+    if (run) this.attachStatusBar(messages, run);
     return messages;
+  }
+
+  /**
+   * 被预算裁掉的历史不静默消失：留一份**内容感知**的索引。
+   *
+   * 与旧版的区别：不只记工具名，还记「工具动了哪个目标、成功还是失败」，
+   * 以及被裁掉的 assistant 结论。行数有上限，且优先保留**最近**的历史；
+   * 工具结果仍带 handle，模型需要全文时用 `tool_result_read` 回读。
+   */
+  private buildCompressedIndex(dropped: ChatMessage[][]): string | null {
+    if (dropped.length === 0) return null;
+    const flat = dropped.flat();
+    const argsByCall = new Map<string, string>();
+    for (const message of flat) {
+      for (const call of message.toolCalls ?? []) {
+        argsByCall.set(call.id, call.arguments);
+      }
+    }
+    const MAX_LINES = 12;
+    const lines: string[] = [];
+    const counts = { tool: 0, user: 0, assistant: 0 };
+    const summarize = (text: string, limit: number): string =>
+      text.replace(/\s+/g, " ").trim().slice(0, limit);
+
+    for (let index = flat.length - 1; index >= 0; index -= 1) {
+      const message = flat[index];
+      if (!message) continue;
+      let line: string | null = null;
+      if (message.role === "tool") {
+        counts.tool += 1;
+        const target = this.describeToolTarget(
+          argsByCall.get(message.toolCallId ?? ""),
+        );
+        const outcome = toolOutcome(message.content);
+        line =
+          "- tool " +
+          (message.toolName ?? "unknown") +
+          " [" +
+          outcome +
+          "]" +
+          (target ? " " + target : "") +
+          " " +
+          String(message.content.length) +
+          " chars handle=" +
+          message.id;
+      } else if (message.role === "user") {
+        counts.user += 1;
+        const text = summarize(message.content, 100);
+        if (text) line = "- user: " + text;
+      } else if (message.role === "assistant") {
+        counts.assistant += 1;
+        const text = summarize(message.content ?? "", 80);
+        // 只有工具调用的 assistant 消息由上面的 tool 行代表，避免重复占行。
+        if (text) line = "- assistant: " + text;
+      }
+      if (line && lines.length < MAX_LINES) lines.unshift(line);
+    }
+    if (lines.length === 0) return null;
+    return [
+      "<compressed_history>",
+      "Earlier history was omitted to fit the token budget (" +
+        String(counts.tool) +
+        " tool result(s), " +
+        String(counts.user) +
+        " user message(s), " +
+        String(counts.assistant) +
+        " assistant message(s)). Use tool_result_read with a handle to read an omitted tool result.",
+      ...lines,
+      "</compressed_history>",
+    ].join("\n");
+  }
+
+  /** 从工具参数里取「动了哪个目标」，取不到就不写。 */
+  private describeToolTarget(rawArguments?: string): string {
+    if (!rawArguments) return "";
+    try {
+      const args = JSON.parse(rawArguments) as Record<string, unknown>;
+      const from = typeof args.from === "string" ? args.from : "";
+      const to = typeof args.to === "string" ? args.to : "";
+      const target =
+        (typeof args.path === "string" && args.path) ||
+        (typeof args.pattern === "string" && args.pattern) ||
+        (typeof args.glob === "string" && args.glob) ||
+        (from && to ? from + "→" + to : "");
+      if (!target) return "";
+      return target.replace(/\s+/g, " ").slice(0, 60);
+    } catch {
+      return "";
+    }
+  }
+
+  private buildResumeContext(checkpoint: RunCheckpoint): string {
+    const done = checkpoint.planSteps.filter(
+      (step) => step.status === "done",
+    ).length;
+    const remaining = checkpoint.planSteps
+      .filter((step) => step.status !== "done")
+      .map((step) => step.title);
+    const tools = Object.entries(checkpoint.toolCounts)
+      .map(([name, count]) => name + "=" + String(count))
+      .join(", ");
+    const mutations = checkpoint.mutations
+      .slice(-6)
+      .map((item) => {
+        const record = item as Record<string, unknown>;
+        return String(record.tool ?? "?") + " " + String(record.path ?? "");
+      })
+      .join("; ");
+    const lines = [
+      "<resume_context>",
+      "This is runtime handoff from a previous run, not a new user request.",
+      "status: " + checkpoint.status,
+    ];
+    if (checkpoint.goal) {
+      lines.push(
+        "goal: " + checkpoint.goal.replace(/\s+/g, " ").slice(0, 300),
+      );
+    }
+    if (checkpoint.lastError) {
+      lines.push(
+        "last_error: " +
+          checkpoint.lastError.replace(/\s+/g, " ").slice(0, 300),
+      );
+    }
+    if (checkpoint.planSteps.length > 0) {
+      lines.push(
+        "plan: " +
+          String(done) +
+          "/" +
+          String(checkpoint.planSteps.length) +
+          " done" +
+          (remaining.length
+            ? "; remaining: " + remaining.slice(0, 6).join(" | ")
+            : ""),
+      );
+    }
+    if (tools) lines.push("tools: " + tools);
+    lines.push(
+      "verified_changes: " + (mutations || "none recorded"),
+    );
+    lines.push(
+      "Continue from the last verified state. Do not repeat a write unless its result is unknown; inspect the path first.",
+    );
+    lines.push("</resume_context>");
+    return lines.join("\n");
+  }
+
+  private saveCheckpoint(
+    run: RunState,
+    status: RunCheckpoint["status"],
+    lastError: string | null,
+  ): void {
+    const plan = this.store.getPlan(run.sessionId);
+    this.store.saveRunCheckpoint({
+      runId: run.id,
+      sessionId: run.sessionId,
+      status,
+      goal: run.goal,
+      planSteps: plan.steps,
+      lastError,
+      toolCounts: Object.fromEntries(run.toolCallCounts),
+      mutations: run.mutations,
+      steps: run.steps,
+    });
+  }
+
+  /**
+   * 运行账本由代码维护，作为工具结果的元字段回给模型。
+   *
+   * 不追加一条真正的 `user` 消息：那会改变最后一条消息的角色，
+   * 让模型把「运行时元信息」当成用户的新指令；也会污染会话历史。
+   */
+  private attachStatusBar(messages: ModelMessage[], run: RunState): void {
+    const status = this.buildStatusBar(run);
+    if (!status) return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "tool" || !last.content) return;
+    const parsed = tryParseJson(last.content);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      /* 保留原来的缩进风格：工具结果多为 2 空格 pretty JSON，
+         压成单行会改变模型看到的字段格式（也会让按字面量断言的契约题误报）。 */
+      const indent = last.content.includes("\n") ? 2 : 0;
+      last.content = JSON.stringify(
+        {
+          ...(parsed as Record<string, unknown>),
+          __agent_status: status,
+        },
+        null,
+        indent,
+      );
+    } else {
+      last.content = last.content + "\n\n" + status;
+    }
+  }
+
+  private buildStatusBar(run: RunState): string {
+    const plan = this.store.getPlan(run.sessionId);
+    const planDone = plan.steps.filter((step) => step.status === "done").length;
+    const planRemaining = plan.steps
+      .filter((step) => step.status !== "done")
+      .map((step) => step.title);
+    const tools = [...run.toolCallCounts.entries()]
+      .map(([name, count]) => name + "=" + String(count))
+      .join(", ");
+    const duplicates = [...run.duplicateCalls.entries()]
+      .filter(([, count]) => count > 1)
+      .map(([key, count]) => (key.split(":")[0] ?? key) + "×" + String(count))
+      .join(", ");
+    const lines = ["<agent_status>"];
+    if (run.goal) {
+      lines.push("goal: " + run.goal.replace(/\s+/g, " ").slice(0, 300));
+    }
+    lines.push("elapsed_ms: " + String(Date.now() - run.startedAt));
+    lines.push("steps: " + String(run.steps));
+    if (plan.steps.length > 0) {
+      lines.push(
+        "plan: " +
+          String(planDone) +
+          "/" +
+          String(plan.steps.length) +
+          " done" +
+          (planRemaining.length
+            ? "; remaining: " + planRemaining.slice(0, 4).join(" | ")
+            : ""),
+      );
+    }
+    if (tools) lines.push("tools: " + tools);
+    if (duplicates) lines.push("duplicate_calls: " + duplicates);
+    if (run.consecutiveFailures > 0) {
+      lines.push("consecutive_failures: " + String(run.consecutiveFailures));
+    }
+    if (run.lastError) lines.push("last_error: " + run.lastError);
+    const lastMutation = run.mutations[run.mutations.length - 1];
+    if (lastMutation) {
+      lines.push("last_mutation: " + lastMutation.tool + " " + lastMutation.path);
+    }
+    lines.push("</agent_status>");
+    return lines.length > 2 ? lines.join("\n") : "";
+  }
+
+  private recordMutation(
+    run: RunState,
+    tool: string,
+    args: Record<string, unknown>,
+  ): void {
+    if (tool === "workspace_write") {
+      const target = String(args.path);
+      run.mutations = run.mutations.filter((item) => item.path !== target);
+      run.mutations.push({
+        tool,
+        path: target,
+        content: String(args.content),
+      });
+      return;
+    }
+    if (tool === "workspace_edit") {
+      const target = String(args.path);
+      run.mutations = run.mutations.filter((item) => item.path !== target);
+      run.mutations.push({
+        tool,
+        path: target,
+        oldText: String(args.oldText),
+        newText: String(args.newText),
+      });
+      return;
+    }
+    if (tool === "workspace_move") {
+      const from = String(args.from);
+      const to = String(args.to);
+      run.mutations = run.mutations.filter(
+        (item) => item.path !== from && item.path !== to,
+      );
+      run.mutations.push({ tool, path: to, from });
+      return;
+    }
+    if (tool === "workspace_delete") {
+      const target = String(args.path);
+      run.mutations = run.mutations.filter((item) => item.path !== target);
+      run.mutations.push({ tool, path: target });
+    }
+  }
+
+  /**
+   * 完成前核验：只认外部世界留下的结果，不认模型口头说「做完了」。
+   *
+   * 第一版覆盖写类工具（write/edit/move/delete）。每个路径只看**最后一次**变更：
+   * 写后又被编辑，就核验编辑后的最终状态；写后又被移动，就核验目标路径存在、
+   * 源路径消失。用户拒绝审批、只读模式拦截不算「已发生变更」，不会进账本。
+   */
+  private async verifyCompletion(
+    run: RunState,
+  ): Promise<{ passed: boolean; reason?: string }> {
+    if (run.mutations.length === 0) return { passed: true };
+    const plan = this.store.getPlan(run.sessionId);
+    const unfinished = plan.steps.filter((step) => step.status !== "done");
+    if (unfinished.length > 0) {
+      return {
+        passed: false,
+        reason:
+          "plan has unfinished steps: " +
+          unfinished
+            .slice(0, 4)
+            .map((step) => step.title)
+            .join(" | "),
+      };
+    }
+    const root = path.resolve(run.workspaceRoot);
+    for (const mutation of run.mutations) {
+      const abs = path.resolve(root, mutation.path);
+      if (abs !== root && !abs.startsWith(root + path.sep)) {
+        return {
+          passed: false,
+          reason: "mutation escaped workspace: " + mutation.path,
+        };
+      }
+      try {
+        if (mutation.tool === "workspace_write") {
+          const text = await fs.readFile(abs, "utf8").catch(() => null);
+          if (text === null || text !== mutation.content) {
+            return {
+              passed: false,
+              reason: "write did not persist: " + mutation.path,
+            };
+          }
+        } else if (mutation.tool === "workspace_edit") {
+          const text = await fs.readFile(abs, "utf8").catch(() => null);
+          if (text === null) {
+            return {
+              passed: false,
+              reason: "edit target missing: " + mutation.path,
+            };
+          }
+          if (mutation.newText && !text.includes(mutation.newText)) {
+            return {
+              passed: false,
+              reason: "edit did not persist: " + mutation.path,
+            };
+          }
+          if (
+            !mutation.newText &&
+            mutation.oldText &&
+            text.includes(mutation.oldText)
+          ) {
+            return {
+              passed: false,
+              reason: "edit left old text behind: " + mutation.path,
+            };
+          }
+        } else if (mutation.tool === "workspace_move") {
+          await fs.stat(abs);
+          if (mutation.from) {
+            const source = path.resolve(root, mutation.from);
+            const sourceExists = await fs
+              .stat(source)
+              .then(() => true)
+              .catch(() => false);
+            if (sourceExists) {
+              return {
+                passed: false,
+                reason: "move left source behind: " + mutation.from,
+              };
+            }
+          }
+        } else if (mutation.tool === "workspace_delete") {
+          const exists = await fs
+            .stat(abs)
+            .then(() => true)
+            .catch(() => false);
+          if (exists) {
+            return {
+              passed: false,
+              reason: "delete did not remove: " + mutation.path,
+            };
+          }
+        }
+      } catch (error) {
+        return {
+          passed: false,
+          reason:
+            "cannot verify " +
+            mutation.path +
+            ": " +
+            (error instanceof Error ? error.message : String(error)),
+        };
+      }
+    }
+    return { passed: true };
+  }
+
+  /**
+   * 完成审计：先确定性核验（外部事实），再交给独立验证器（语义判断）。
+   *
+   * 两层串联：确定性核验不过就不调用验证器，避免把模型调用当成事实仲裁；
+   * 验证器只在事实通过后，判断「这些事实是否支撑目标完成」。
+   * 验证器不可用或输出不可解析时按咨询性跳过处理，不阻塞收尾（可用性优先），
+   * 但会落 verification.completed 事件说明原因。
+   */
+  private async auditCompletion(
+    run: RunState,
+    answer: string,
+  ): Promise<{ passed: boolean; reason?: string }> {
+    const deterministic = await this.verifyCompletion(run);
+    this.emit(run.sessionId, run.id, "verification.completed", {
+      source: "deterministic",
+      passed: deterministic.passed,
+      ...(deterministic.reason ? { reason: deterministic.reason } : {}),
+    });
+    if (!deterministic.passed || !this.verifier) return deterministic;
+    const semantic = await this.verifyWithModel(run, answer);
+    if (!semantic.checked) return { passed: true };
+    if (semantic.passed) return { passed: true };
+    const missing = (semantic.missing ?? []).slice(0, 5);
+    return {
+      passed: false,
+      reason:
+        "independent verifier: " +
+        (semantic.reason ?? "no reason") +
+        (missing.length ? "; missing: " + missing.join(" | ") : ""),
+    };
+  }
+
+  /**
+   * 验证器只拿最小证据集：目标、计划、最终回答、内核核实过的变更、工具用量。
+   * 刻意不给完整对话——避免验证器被执行过程的自我叙述带偏。
+   */
+  private buildVerificationEvidence(
+    run: RunState,
+    answer: string,
+  ): Record<string, unknown> {
+    const plan = this.store.getPlan(run.sessionId);
+    return {
+      goal: run.goal.slice(0, 2_000),
+      plan: plan.steps.map((step) => ({
+        id: step.id,
+        title: step.title,
+        status: step.status,
+        ...(step.dependsOn?.length ? { dependsOn: step.dependsOn } : {}),
+        ...(step.note ? { note: step.note } : {}),
+      })),
+      final_answer: answer.slice(0, 6_000),
+      workspace_changes: run.mutations.slice(-40).map((mutation) => ({
+        tool: mutation.tool,
+        path: mutation.path,
+        ...(mutation.from ? { from: mutation.from } : {}),
+        verified: true,
+      })),
+      tool_usage: [...run.toolCallCounts.entries()].map(([tool, count]) => ({
+        tool,
+        count,
+      })),
+      tool_failures: {
+        consecutive: run.consecutiveFailures,
+        last_error: run.lastError ? run.lastError.slice(0, 500) : null,
+      },
+    };
+  }
+
+  private async verifyWithModel(
+    run: RunState,
+    answer: string,
+  ): Promise<{
+    checked: boolean;
+    passed: boolean;
+    reason?: string;
+    missing?: string[];
+  }> {
+    const verifier = this.verifier;
+    if (!verifier) return { checked: false, passed: true };
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    run.controller.signal.addEventListener("abort", onAbort);
+    const timer = setTimeout(() => controller.abort(), this.verifierTimeoutMs);
+    try {
+      const response = await verifier.complete({
+        messages: [
+          { role: "system", content: buildVerifierSystemPrompt() },
+          {
+            role: "user",
+            content: JSON.stringify(
+              this.buildVerificationEvidence(run, answer),
+              null,
+              2,
+            ),
+          },
+        ],
+        tools: [],
+        signal: controller.signal,
+        reasoningEffort: "low",
+      });
+      const verdict = parseVerifierVerdict(response.content);
+      if (!verdict) {
+        this.emit(run.sessionId, run.id, "verification.completed", {
+          source: "model",
+          model: verifier.name,
+          independent: verifier.name !== run.modelName,
+          checked: false,
+          reason: "verifier output was not valid JSON",
+        });
+        return { checked: false, passed: true };
+      }
+      this.emit(run.sessionId, run.id, "verification.completed", {
+        source: "model",
+        model: verifier.name,
+        independent: verifier.name !== run.modelName,
+        checked: true,
+        passed: verdict.passed,
+        ...(verdict.reason ? { reason: verdict.reason } : {}),
+        ...(verdict.missing?.length
+          ? { missing: verdict.missing.slice(0, 5) }
+          : {}),
+      });
+      return {
+        checked: true,
+        passed: verdict.passed,
+        ...(verdict.reason ? { reason: verdict.reason } : {}),
+        ...(verdict.missing?.length ? { missing: verdict.missing } : {}),
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.emit(run.sessionId, run.id, "verification.completed", {
+        source: "model",
+        model: verifier.name,
+        independent: verifier.name !== run.modelName,
+        checked: false,
+        reason: "verifier unavailable: " + message.slice(0, 300),
+      });
+      return { checked: false, passed: true };
+    } finally {
+      clearTimeout(timer);
+      run.controller.signal.removeEventListener("abort", onAbort);
+    }
   }
 
   private estimateMessageTokens(message: ChatMessage): number {
@@ -936,7 +1894,7 @@ export class AgentKernel {
     if (message.role === "tool") {
       return {
         role: "tool",
-        content: this.truncateToolPayload(message.content),
+        content: this.truncateToolPayload(message.content, message.id),
         ...(message.toolCallId ? { tool_call_id: message.toolCallId } : {}),
       };
     }
@@ -950,7 +1908,7 @@ export class AgentKernel {
    * `{ path, bytes, text }` 这种形状，直接切字符串会切出**非法 JSON**，
    * 模型看到坏 JSON 反而更容易乱猜。裁完仍然是一个合法 JSON，并显式标注裁了多少。
    */
-  private truncateToolPayload(content: string): string {
+  private truncateToolPayload(content: string, handle?: string): string {
     if (content.length <= this.maxToolResultChars) return content;
 
     const parsed = tryParseJson(content);
@@ -975,6 +1933,7 @@ export class AgentKernel {
             field: longestKey,
             omittedChars: kept,
             reason: "kernel context budget",
+            ...(handle ? { handle } : {}),
           },
         };
         return JSON.stringify(next);
@@ -985,20 +1944,124 @@ export class AgentKernel {
       content.slice(0, this.maxToolResultChars) +
       "\n\n[truncated by kernel: " +
       String(content.length - this.maxToolResultChars) +
-      " chars omitted]"
+      " chars omitted" +
+      (handle ? "; handle=" + handle : "") +
+      "]"
     );
   }
 
   private fail(run: RunState, error: unknown): void {
     if (run.controller.signal.aborted) return;
     const message = error instanceof Error ? error.message : String(error);
+    this.saveCheckpoint(run, "failed", message);
     run.status = "failed";
     this.setStatus(run.sessionId, "failed");
+    const autoResume = this.scheduleAutoResume(run, message);
     this.emit(run.sessionId, run.id, "run.failed", {
       runId: run.id,
       message,
+      ...(autoResume ? { autoResume } : {}),
     });
     this.runs.delete(run.id);
+  }
+
+  /**
+   * 判断这次失败值不值得自动续跑：瞬态错误、没有写变更、checkpoint 在、预算未用完。
+   * 返回调度信息（写进 run.failed 事件），不满足就返回 null。
+   */
+  private scheduleAutoResume(
+    run: RunState,
+    message: string,
+  ): { attempt: number; delayMs: number } | null {
+    const config = this.autoResume;
+    if (!config || config.maxAttempts <= 0) return null;
+    // 已经落盘的写变更无法安全重放：宁可停在失败，也不自动再写一次。
+    if (run.mutations.length > 0) return null;
+    if (!TRANSIENT_RUN_ERROR.test(message)) return null;
+    if (!this.store.getLatestRunCheckpoint(run.sessionId)) return null;
+    const used = this.autoResumeAttempts.get(run.sessionId) ?? 0;
+    if (used >= config.maxAttempts) return null;
+    const existing = this.autoResumeTimers.get(run.sessionId);
+    if (existing) clearTimeout(existing);
+    const attempt = used + 1;
+    this.autoResumeAttempts.set(run.sessionId, attempt);
+    const options: RunOptions = {
+      model: run.modelName,
+      reasoningEffort: run.reasoningEffort,
+      contextLimit: run.contextLimit,
+      permissionMode: run.permissionMode,
+      mode: run.mode,
+    };
+    const timer = setTimeout(() => {
+      this.autoResumeTimers.delete(run.sessionId);
+      try {
+        this.startResumedRun(run.sessionId, options);
+      } catch (error) {
+        console.warn(
+          "[prism-agent] auto resume failed for session " +
+            run.sessionId +
+            ": " +
+            (error instanceof Error ? error.message : String(error)),
+        );
+      }
+    }, config.delayMs);
+    timer.unref();
+    this.autoResumeTimers.set(run.sessionId, timer);
+    return { attempt, delayMs: config.delayMs };
+  }
+
+  /** 从 checkpoint 续跑：不追加用户消息，goal 沿用原目标。 */
+  private startResumedRun(sessionId: string, options: RunOptions): void {
+    const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
+    if (!checkpoint) return;
+    const session = this.store.getSession(sessionId);
+    if (!session) return;
+    if (session.status === "running" || session.status === "waiting_approval") {
+      return;
+    }
+    for (const run of this.runs.values()) {
+      if (run.sessionId === sessionId && run.status !== "completed") return;
+    }
+    this.closeOrphanedToolCalls(sessionId, undefined, "previous_run_interrupted");
+    const modelName =
+      options.model && this.models.has(options.model)
+        ? options.model
+        : this.defaultModelName;
+    const runId = randomUUID();
+    const run: RunState = {
+      id: runId,
+      sessionId,
+      controller: new AbortController(),
+      status: "running",
+      modelName,
+      reasoningEffort: options.reasoningEffort ?? "medium",
+      contextLimit: Math.max(
+        MIN_CONTEXT_MESSAGES,
+        Math.min(
+          this.maxContextMessages,
+          MAX_CONTEXT_MESSAGES,
+          Math.floor(options.contextLimit ?? this.maxContextMessages),
+        ),
+      ),
+      permissionMode: options.permissionMode ?? session.permissionMode,
+      workspaceRoot: session.workspace,
+      mode: options.mode ?? "work",
+      goal: checkpoint.goal.slice(0, 500),
+      startedAt: Date.now(),
+      steps: 0,
+      resumeContext: this.buildResumeContext(checkpoint),
+      toolCallCounts: new Map(),
+      duplicateCalls: new Map(),
+      consecutiveFailures: 0,
+      lastError: null,
+      verificationRounds: 0,
+      pendingVerification: null,
+      mutations: [],
+    };
+    this.runs.set(runId, run);
+    this.setStatus(sessionId, "running");
+    this.emit(sessionId, runId, "run.started", { runId, autoResumed: true });
+    void this.loop(run).catch((error: unknown) => this.fail(run, error));
   }
 
   private setStatus(sessionId: string, status: SessionStatus): void {

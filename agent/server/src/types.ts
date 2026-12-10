@@ -97,11 +97,27 @@ export interface PlanStep {
   title: string;
   status: StepStatus;
   note?: string;
+  dependsOn?: string[];
 }
 
 export interface Plan {
   sessionId: string;
   steps: PlanStep[];
+  updatedAt: number;
+}
+
+/** 跨 run / 跨重启的控制面快照：目标、计划、已核实变更、最后错误。 */
+export interface RunCheckpoint {
+  runId: string;
+  sessionId: string;
+  status: "interrupted" | "failed" | "cancelled";
+  goal: string;
+  planSteps: PlanStep[];
+  lastError: string | null;
+  toolCounts: Record<string, number>;
+  mutations: unknown[];
+  steps: number;
+  createdAt: number;
   updatedAt: number;
 }
 
@@ -136,6 +152,7 @@ export type EventType =
   | "run.failed"
   | "run.cancelled"
   | "usage.updated"
+  | "verification.completed"
   | "audit.log";
 
 /** 审计事件不挂在任何会话下，用这个保留 id 落库。 */
@@ -226,11 +243,27 @@ export interface ModelClient {
   complete(request: ModelRequest): Promise<ModelResponse>;
 }
 
+export interface ToolResultSlice {
+  handle: string;
+  offset: number;
+  totalChars: number;
+  content: string;
+  truncated: boolean;
+}
+
 export interface ToolContext {
   sessionId: string;
   workspaceRoot: string;
   signal: AbortSignal;
   updatePlan(steps: PlanStep[]): void;
+  /** 读取当前会话的计划；complete_step 需要按 id 更新单步。 */
+  getPlan?(): PlanStep[];
+  /** 回读被截断的工具结果；只允许读同一会话里的 tool 消息。 */
+  readToolResult?(
+    handle: string,
+    offset: number,
+    length: number,
+  ): ToolResultSlice | null;
 }
 
 export interface ToolResult {

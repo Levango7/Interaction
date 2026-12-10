@@ -943,6 +943,276 @@
   font-size: 11.5px;
 }
 
+/* ---------- 任务页 v2：发起区在上，已有任务在下 ---------- */
+.tasks-view {
+  padding-top: clamp(18px, 4.5vh, 48px);
+}
+
+.task-hero {
+  max-width: 860px;
+  margin: 0 auto 28px;
+  text-align: center;
+}
+
+.task-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.task-hero h1 {
+  margin: 10px 0 8px;
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+
+.task-hero > p {
+  max-width: 620px;
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.task-launch-card {
+  position: relative;
+  margin-top: 22px;
+  padding: 13px 14px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.task-launch-card textarea {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  max-height: 260px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 2px 2px 10px;
+}
+
+.task-launch-card textarea::placeholder {
+  color: var(--muted-2);
+}
+
+.task-launch-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 9px;
+  padding-right: 46px;
+  border-top: 1px solid var(--line);
+}
+
+.task-launch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.task-launch-chip svg {
+  flex: none;
+}
+
+button.task-launch-chip:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.task-model-dropdown {
+  flex: none;
+}
+
+.task-model-dropdown .dropdown-trigger {
+  height: 28px;
+  border-radius: 999px;
+  padding: 0 9px;
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+.task-model-dropdown .dropdown-value {
+  max-width: 150px;
+}
+
+.task-launch-when input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.task-launch-spacer {
+  flex: 1;
+}
+
+.task-launch-hint {
+  color: var(--muted-2);
+  font-family: var(--mono);
+  font-size: 9.5px;
+}
+
+.task-launch-send {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  transition: 140ms ease;
+}
+
+.task-launch-send:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.task-launch-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.task-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.task-suggestion {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 11px;
+  font-size: 10.5px;
+  transition: 120ms ease;
+}
+
+.task-suggestion:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.task-existing {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.task-existing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+}
+
+.task-existing-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-existing-title h2 {
+  margin: 0;
+  font-size: 12.5px;
+  letter-spacing: -0.01em;
+}
+
+.task-existing-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted-2);
+  font-family: var(--mono);
+  font-size: 9.5px;
+}
+
+.task-mobile-tabs {
+  display: flex;
+  gap: 3px;
+  max-width: 860px;
+  margin: 0 auto 16px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+
+.task-mobile-tabs button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  transition: 120ms ease;
+}
+
+.task-mobile-tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.task-mobile-tabs em {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--muted-2);
+}
+
+.task-empty-line {
+  margin: 0;
+  padding: 16px 2px;
+  color: var(--muted-2);
+  font-size: 11.5px;
+}
+
 @media (max-width: 760px) {
   .task-toolbar {
     align-items: flex-start;
@@ -950,6 +1220,65 @@
 
   .task-filters {
     flex-wrap: wrap;
+  }
+
+  .tasks-view {
+    padding-top: 14px;
+  }
+
+  .tasks-view-mobile {
+    padding-top: 10px;
+  }
+
+  .tasks-view-mobile .task-hero {
+    margin-bottom: 0;
+  }
+
+  .tasks-view-mobile .task-hero h1 {
+    font-size: 22px;
+  }
+
+  .tasks-view-mobile .task-hero > p {
+    font-size: 11.5px;
+  }
+
+  .tasks-view-mobile .task-existing-title {
+    display: none;
+  }
+
+  .tasks-view-mobile .task-existing-head {
+    justify-content: flex-end;
+    margin: 0 0 10px;
+  }
+
+  .tasks-view-mobile .task-launch-card {
+    margin-top: 16px;
+    padding: 10px;
+    border-radius: 14px;
+  }
+
+  .tasks-view-mobile .task-launch-meta {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-right: 46px;
+    scrollbar-width: none;
+  }
+
+  .tasks-view-mobile .task-launch-meta::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tasks-view-mobile .task-launch-send {
+    right: 10px;
+    bottom: 8px;
+  }
+
+  .task-launch-hint {
+    display: none;
+  }
+
+  .task-existing-head {
+    align-items: flex-start;
   }
 }
 
@@ -1117,7 +1446,7 @@
   padding: 10px 16px 2px;
 }
 
-/* 移动端顶栏：品牌/新建/收起 三合一（按钮打开侧栏）+ 右侧新增对话 */
+/* 移动端顶栏：品牌居中，左栏开关留在左上角，右侧保留更多菜单 */
 .topbar-menu {
   display: none;
 }
@@ -1205,13 +1534,8 @@
     padding: 18px 14px 32px;
   }
 
-  .topbar-brand,
-  .topbar-left .topbar-side-toggle {
+  .topbar-brand span {
     display: none;
-  }
-
-  .topbar-menu {
-    display: inline-grid;
   }
 }
 

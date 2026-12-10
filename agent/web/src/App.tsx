@@ -135,10 +135,11 @@ export default function App() {
         leftOpen={leftOpen}
         rightOpen={rightOpen}
         rightMode={rightMode}
+        version={agent.health?.version ?? null}
         onToggleLeft={toggleLeft}
         onToggleRight={() => {
           setCommandOpen(false);
-            setSearchOpen(false);
+          setSearchOpen(false);
           toggleRight();
         }}
         onCommand={() => {
@@ -153,6 +154,13 @@ export default function App() {
           setSearchOpen(false);
           showFunctions();
         }}
+        onSearch={() => {
+          setCommandOpen(false);
+          setUtility(null);
+          setSearchOpen(true);
+        }}
+        onSettings={() => setView("settings")}
+        onUser={() => setUtility("user")}
       />
       <Sidebar
         projects={agent.projects}
@@ -265,6 +273,19 @@ export default function App() {
           <TasksView
             tasks={agent.tasks}
             scheduled={view === "scheduled"}
+            workspaceName={agent.currentWorkspace?.name ?? null}
+            permissionMode={permissionMode}
+            models={agent.health?.models ?? []}
+            defaultModel={agent.health?.defaultModel ?? null}
+            onPermissionModeChange={(mode) => void agent.setPermissionMode(mode)}
+            onStartTask={async (prompt, options) => {
+              const started = await agent.startTask(prompt, {
+                permissionMode,
+                ...options,
+              });
+              if (started) setView("chat");
+              return started;
+            }}
             onAdd={agent.addTask}
             onStatus={(id, status) => void agent.setTaskStatus(id, status)}
             onRemove={(id) => void agent.removeTask(id)}

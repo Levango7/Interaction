@@ -323,9 +323,22 @@ describe("权限模式 — HTTP 会话接口", () => {
       const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
       child.kill("SIGTERM");
       await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 3000))]);
-      if (child.exitCode === null) child.kill("SIGKILL");
+      if (child.exitCode === null) {
+        const killed = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+        child.kill("SIGKILL");
+        await Promise.race([killed, new Promise((resolve) => setTimeout(resolve, 3000))]);
+      }
     }
-    await fs.rm(root, { recursive: true, force: true });
+    /* Windows 上进程退出后 SQLite 文件句柄释放有延迟，直接删会 EBUSY。
+       短重试几次；仍失败也不该把「所有断言通过」的套件判红。 */
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      try {
+        await fs.rm(root, { recursive: true, force: true });
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
   });
 
   async function createSession(): Promise<string> {

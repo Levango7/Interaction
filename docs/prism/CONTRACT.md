@@ -162,6 +162,13 @@
 | `GET /api/audit?limit=` | 内核级审计（外部工作区根），倒序取最新 | 新增端点；审计事件挂在保留 session id `__audit__` 下，不混进任何会话流 |
 | 事件 `usage.updated` | 模型回报 usage 后立即下发；**模型没报就不发**（不给假数） | 客户端必须容忍未知事件（现有 `useAgent.ts` 已是忽略式处理） |
 | 事件 `audit.log` | 审计条目 | 同上 |
+| 事件 `verification.completed` | 完成审计：`source` 为 `deterministic` 或 `model`，带 `passed` / `reason`；模型验证器还带 `independent`（是否与生成模型不同）；不可用时 `checked:false`（咨询性跳过，不阻塞收尾） | 新增事件；客户端按「未知事件忽略」处理 |
+| 环境变量 `AGENT_VERIFIER_MODEL` | 启用**独立验证器**并指定模型名（另一模型、最小证据集、无工具）；缺省关闭，只跑确定性核验 | 缺省即旧行为 |
+| 环境变量 `AGENT_MAX_RUN_MS` | 单次 run 墙钟预算（毫秒，缺省 30 分钟）；超时以 `409 time_budget` 收口 | 缺省即旧行为 |
+| 环境变量 `AGENT_AUTO_RESUME` | `1` 启用控制面自动续跑：run 因**瞬态错误**失败、且没有已落盘的写变更时，按 checkpoint 自动续跑 | 缺省关闭；用户主动发消息会取消待执行的续跑 |
+| 环境变量 `AGENT_AUTO_RESUME_MAX` / `AGENT_AUTO_RESUME_DELAY_MS` | 每个失败链最多续跑次数（缺省 1）/ 延迟毫秒（缺省 2000） | 用尽后保持 `failed` |
+| `run.started` 载荷 `autoResumed: true` | 该 run 由控制面自动续跑启动（不是用户消息触发） | 旧客户端可忽略未知字段 |
+| `run.failed` 载荷 `autoResume` | 已调度续跑时带 `{ attempt, delayMs }`；未调度则无此字段 | 同上 |
 | 环境变量 `AGENT_CONTEXT_TOKEN_BUDGET` | 上下文 token 预算（缺省 12000） | 缺省即旧行为的安全版 |
 | 环境变量 `AGENT_MAX_TOOL_RESULT_CHARS` | 工具结果送给模型时的字符上限（缺省 40000） | **只裁送给模型的那一份，库里原文不动** |
 | 环境变量 `AGENT_ALLOW_EXTERNAL_WORKSPACE` | `1` 放行工作区根越出 `AGENT_WORKSPACE` 的全部场景 | 缺省：loopback 放行+审计；非 loopback 拒绝 |

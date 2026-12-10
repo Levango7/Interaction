@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "./BrandMark.js";
 import { Icon } from "./Icon.js";
 
@@ -5,46 +6,73 @@ interface TopbarProps {
   leftOpen: boolean;
   rightOpen: boolean;
   rightMode?: "workbench" | "functions";
+  version?: string | null;
   onToggleLeft: () => void;
   onToggleRight: () => void;
   onCommand: () => void;
   onWorkPanel: () => void;
   onFunction: () => void;
+  onSearch?: () => void;
+  onSettings?: () => void;
+  onUser?: () => void;
 }
 
 export function Topbar({
   leftOpen,
   rightOpen,
   rightMode = "workbench",
+  version,
   onToggleLeft,
   onToggleRight,
   onCommand,
   onWorkPanel,
   onFunction,
+  onSearch,
+  onSettings,
+  onUser,
 }: TopbarProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const closeAndRun = (action?: () => void) => {
+    setMenuOpen(false);
+    action?.();
+  };
+
   return (
     <header className="topbar">
       <div className="topbar-zone topbar-left">
-        <button
-          className="icon-button topbar-menu"
-          onClick={onToggleLeft}
-          aria-label="打开导航菜单"
-          title="打开导航菜单"
-        >
-          <BrandMark size={22} />
-        </button>
-        <div className="topbar-brand">
-          <BrandMark size={26} />
-          <span>Prism Agent</span>
-        </div>
         <button
           className="icon-button topbar-side-toggle"
           onClick={onToggleLeft}
           aria-label={leftOpen ? "收起左侧栏" : "展开左侧栏"}
           title={leftOpen ? "收起左侧栏" : "展开左侧栏"}
         >
-          <Icon name="chevron" className={leftOpen ? "flip-x" : ""} />
+          <Icon name="sidebar" size={17} />
         </button>
+      </div>
+
+      <div className="topbar-brand">
+        <BrandMark size={26} />
+        <span>Prism Agent</span>
       </div>
 
       <div className="topbar-zone topbar-right">
@@ -79,6 +107,7 @@ export function Topbar({
             <span>功能面板</span>
           </button>
         </div>
+
         <button
           className="icon-button topbar-side-toggle"
           onClick={onToggleRight}
@@ -87,6 +116,52 @@ export function Topbar({
         >
           <Icon name="chevron" className={rightOpen ? "" : "flip-x"} />
         </button>
+
+        <div className="topbar-menu-wrap" ref={menuRef}>
+          <button
+            className="icon-button topbar-menu-button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label="更多选项"
+            title="更多选项"
+          >
+            <Icon name="menu" size={17} />
+          </button>
+          {menuOpen && (
+            <div className="topbar-menu-pop" role="menu" aria-label="更多选项">
+              {onSearch && (
+                <button
+                  role="menuitem"
+                  onClick={() => closeAndRun(onSearch)}
+                >
+                  <Icon name="search" size={15} />
+                  <span>搜索</span>
+                  <span className="topbar-menu-meta">Ctrl K</span>
+                </button>
+              )}
+              {onSettings && (
+                <button
+                  role="menuitem"
+                  onClick={() => closeAndRun(onSettings)}
+                >
+                  <Icon name="settings" size={15} />
+                  <span>设置</span>
+                </button>
+              )}
+              {onUser && (
+                <button role="menuitem" onClick={() => closeAndRun(onUser)}>
+                  <Icon name="user" size={15} />
+                  <span>用户与账户</span>
+                </button>
+              )}
+              <div className="topbar-menu-foot">
+                <span>Prism Agent</span>
+                {version && <span>v{version}</span>}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

@@ -90,6 +90,15 @@ models.push(new FakeModel());
 const model = models[0];
 if (!model) throw new Error("no model configured");
 const defaultModel: ModelClient = model;
+const verifierModel = config.verifierModel
+  ? models.find((item) => item.name === config.verifierModel)
+  : undefined;
+if (config.verifierModel && !verifierModel) {
+  console.warn(
+    "[prism-agent] AGENT_VERIFIER_MODEL 未匹配到已配置的模型：" +
+      config.verifierModel,
+  );
+}
 
 const kernel = new AgentKernel({
   store,
@@ -107,6 +116,9 @@ const kernel = new AgentKernel({
   maxContextMessages: config.maxContextMessages,
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
+  maxRunDurationMs: config.maxRunDurationMs,
+  ...(verifierModel ? { verifier: { model: verifierModel } } : {}),
+  ...(config.autoResume ? { autoResume: config.autoResume } : {}),
   ...(config.model.pricing ? { pricing: config.model.pricing } : {}),
   audit,
 });

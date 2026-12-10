@@ -7,9 +7,9 @@
 
 | 项 | 值 |
 | --- | --- |
-| 基线 commit | `83b6758c456d6b10d0d2b4f4e42c8859928b5fa3` |
-| 分支 | `feat/agent-eval-suite` |
-| 跑分时间（UTC） | 2026-12-06T17:20:24.691Z |
+| 基线 commit | `9b7f0ae8f869e7dfb05b0c7ff7dac449e7ffb425` |
+| 分支 | `feat/agent-control-plane-v1` |
+| 跑分时间（UTC） | 2026-12-09T11:21:46.203Z |
 | Node | v26.8.2 |
 | 平台 | win32 10.0.26300 |
 | 内核版本（package.json） | 0.1.0 |
@@ -21,8 +21,8 @@
 
 同一 commit 连续跑 **2** 遍，逐题确定性指纹（不含任何时间量）**完全一致**。
 
-- 第 1 遍指纹：`e7fd553c6031efd0296b8201215d0fb662c5cfce7ed0914f2e8a5656703baf52`
-- 第 2 遍指纹：`e7fd553c6031efd0296b8201215d0fb662c5cfce7ed0914f2e8a5656703baf52`
+- 第 1 遍指纹：`3212e170060670cb04415666138a74d76304bb1c47315f37204bac7af30aefd0`
+- 第 2 遍指纹：`3212e170060670cb04415666138a74d76304bb1c47315f37204bac7af30aefd0`
 - 指纹覆盖：判据结果、步数、工具序列、错误码、审批状态、计划步骤、事件计数、文件内容 sha256、HTTP 状态码、出网尝试。
 - **不含**：任何延迟/耗时数字（这些标为非确定性，见 §4）。
 
@@ -118,7 +118,7 @@
 | --- | --- |
 | 模型侧 usage 覆盖 | 1 / 81（1.2%） |
 | 内核侧估算覆盖 | 81 / 81（100.0%） |
-| 内核估算 p50 / p95 / max（token） | 379 / 480 / 595 |
+| 内核估算 p50 / p95 / max（token） | 664 / 759 / 871 |
 
 > 模型侧 usage 覆盖只有 1 / 81 题（1.2%）—— 缺口来自 **FakeModel 不返回 usage**，不是采集代码缺失。那 1 题是脚本模型人为注入 usage 的管线验证题，**数字无业务含义**。内核侧估算覆盖 100.0%，但它是 `estimateTokens` 的粗估，不是模型侧真实占用。
 
@@ -130,12 +130,12 @@
 
 | 分段 | 样本数 | mean | p50 | p95 | max |
 | --- | --- | --- | --- | --- | --- |
-| 模型往返（每步） | 142 | 1.62 | 2 | 3 | 5 |
-| 工具执行（每次） | 64 | 4.406 | 4 | 8 | 10 |
-| 审批等待（每张） | 31 | 6.29 | 3 | 19 | 21 |
-| 整 run | 81 | 12.84 | 9 | 36 | 101 |
+| 模型往返（每步） | 142 | 3.289 | 3 | 5 | 9 |
+| 工具执行（每次） | 64 | 9.828 | 8 | 24 | 56 |
+| 审批等待（每张） | 31 | 4.097 | 3 | 10 | 11 |
+| 整 run | 81 | 21.568 | 16 | 66 | 96 |
 
-首 token 延迟：`message.delta` 覆盖 1 / 81 题；替代口径「首次 assistant 完成延迟」p50=2ms / p95=3ms。
+首 token 延迟：`message.delta` 覆盖 1 / 81 题；替代口径「首次 assistant 完成延迟」p50=3ms / p95=6ms。
 
 ## 5. 逐题结果
 
@@ -271,26 +271,12 @@
 - **影响**：系统提示词第 1 条写着「Use tools instead of guessing about files. Read before you write.」，但演示模型无法示范「先读后写」；任何只用 FakeModel 的端到端回归都覆盖不到读路径，也采不到 token usage 与首 token 延迟。
 - **处置**：评测集用 `agent/eval/lib/scripted-model.mjs` 补齐（脚本模型不联网、工具序列由题目给定）。是否给 FakeModel 增加读分支属 `agent/server/src`，超出本次边界，未改。
 
-### F-03　只读模式下写工具仍出现在模型可见工具表里（事后报错而非事前剥离）
-
-- **严重度**：低（CONTRACT §3.2 规则 2 已自述）
-- **证据**：`agent/server/src/kernel.ts` 的 `processPendingTools` 在 `run.permissionMode === "read-only"` 且 `tool.readOnly !== true` 时追加 `{"error":"read_only_mode"}` 工具消息；而传给模型的工具清单来自 `this.tools.list()`，**没有**按 permissionMode 过滤。本次跑分有一题（`write-003-readonly-mode`）实测到：模型确实收到了含 `workspace_write` 的工具表，随后才被 `read_only_mode` 拒。
-- **影响**：模型在只读会话里仍会尝试写工具并反复被拒，浪费步数与 token；`docs/prism/CONTRACT.md` §3.2 规则 2 已把「从模型可见工具表中移除写工具」列为目标。
-- **处置**：属 PR-006（权限模式）范围，超出本次边界，未改。评测集把当前行为固化为判据，改动后该题会红。
-
 ### F-04　步数上限是抛错而非优雅收尾
 
 - **严重度**：低（ROADMAP PR-008 判据 ④ 已自述）
 - **证据**：`agent/server/src/kernel.ts` 的 `loop()` 在 `steps >= this.maxSteps` 时 `throw new KernelError("step limit reached", 500, "step_limit")`，由 `fail()` 落成 `run.failed`。本次跑分有一题（`recovery-013-step-limit`）实测：会话直接进 `failed`，没有收尾总结，也没有把已完成的步骤标成 done。
 - **影响**：用户看到的是失败而不是「做到第 N 步停下」；计划面板停在中间态。
 - **处置**：属 PR-008（计划族升级）判据 ④，超出本次边界，未改。
-
-### F-05　plan_set 是整表替换且 step id 按序号生成
-
-- **严重度**：低（ROADMAP §2.2 #22 已自述）
-- **证据**：`agent/server/src/plan-tool.ts` 的 `invoke()` 用 `incoming.map((raw, index) => ({ id: "step-" + (index+1), ... }))` 整表重写，`ctx.updatePlan(steps)` 直接覆盖。本次跑分有一题（`contract-008-fakemodel-plan`）把 `planStepIds: ["step-1","step-2","step-3"]` 固化为判据。
-- **影响**：删掉中间一步会让后面所有 id 错位；计划无法增量更新，也无法被 `complete_step` 之类按 id 引用。
-- **处置**：属 PR-008 范围，超出本次边界，未改。
 
 ### F-06　内核 100KB 工具参数上限比写工具自身 200KB 上限更紧，100–200KB 区间不可达
 
