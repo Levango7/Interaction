@@ -13,6 +13,7 @@
     "start": "npm run start -w server",
     "test": "npm run test -w server && npm run test -w web",
     "lint": "eslint . --max-warnings 8",
+    "lint:agent-breakpoints": "node ../scripts/lint-agent-breakpoints.mjs",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web && npm run typecheck:test -w server && npm run typecheck:test -w web"
   },
   "devDependencies": {
