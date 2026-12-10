@@ -7,6 +7,9 @@ import type { ToolRegistry } from "./tool-registry.js";
 import type { ModelPricing } from "./pricing.js";
 import { estimateCost } from "./pricing.js";
 import { RunScheduler } from "./scheduler.js";
+import { McpClient } from "./mcp-client.js";
+import { mcpToolDefinitions } from "./mcp-tool.js";
+import type { McpServerConfig } from "./mcp-client.js";
 import type {
   AgentEvent,
   Approval,
@@ -313,6 +316,8 @@ export interface AgentKernelOptions {  store: AgentStore;
    * slot 释放后按优先级起。
    */
   maxConcurrent?: number;
+  /** 配置的 MCP 服务器（AGENT_MCP_SERVERS）。 */
+  mcpServers?: McpServerConfig[];
   /**
    * 审计 sink，由宿主注入（index.ts 的 audit()）。缺省走 no-op：仅供不关心审计的
    * 单测/嵌入场景；生产入口始终注入，模式切换与拒绝写调用都会留痕。
@@ -345,6 +350,7 @@ export class AgentKernel {
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
   private readonly scheduler: RunScheduler;
+  private readonly mcpClients: McpClient[] = [];
 
   constructor(options: AgentKernelOptions) {
     this.store = options.store;
@@ -392,6 +398,9 @@ export class AgentKernel {
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
     this.scheduler = new RunScheduler(options.maxConcurrent ?? 4);
+    for (const server of options.mcpServers ?? []) {
+      this.mcpClients.push(new McpClient(server));
+    }
   }
 
   modelsInfo(): Array<{ name: string; demo: boolean }> {
@@ -1457,6 +1466,36 @@ export class AgentKernel {
       report = "子代理达到步数上限，未产出报告。";
     }
     return { name, report };
+  }
+
+  /**
+   * 连接配置的 MCP 服务器，发现工具并注册进内核
+   * （source: "mcp"）。失败不阻断启动（单个服务器
+   * 不可达只跳过，其余继续）。
+   */
+  async connectMcpServers(): Promise<{
+    connected: number;
+    tools: number;
+  }> {
+    let connected = 0;
+    let tools = 0;
+    for (const client of this.mcpClients) {
+      try {
+        const specs = await client.listTools();
+        for (const definition of mcpToolDefinitions(
+          client,
+          specs,
+          "mcp",
+        )) {
+          this.tools.register(definition);
+        }
+        connected += 1;
+        tools += specs.length;
+      } catch {
+        /* 单个 MCP 服务器不可达不阻断启动 */
+      }
+    }
+    return { connected, tools };
   }
 
   private buildModelMessages(
