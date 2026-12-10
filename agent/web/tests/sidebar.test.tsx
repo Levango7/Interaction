@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+
 import { describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../src/components/Sidebar.js";
 import type {
@@ -64,6 +65,11 @@ function renderSidebar() {
 }
 
 describe("侧栏 IA", () => {
+  it("用量不是主导航：侧栏没有「用量」按钮", () => {
+    renderSidebar();
+    expect(screen.queryByRole("button", { name: "用量" })).toBeNull();
+  });
+
   it("不再渲染会话列表与「新建会话」行", () => {
     renderSidebar();
     expect(screen.queryByText("新建会话")).toBeNull();

@@ -28,6 +28,9 @@ export default function App() {
   const [rightMode, setRightMode] = useState<"workbench" | "functions">("workbench");
   const [searchOpen, setSearchOpen] = useState(false);
   const [view, setView] = useState<AppView>("chat");
+  /* 「去模型设置」带入的分类；只在本次引导条跳转时有效，内存态、不落盘。 */
+  const [modelSetupTarget, setModelSetupTarget] = useState<string | null>(null);
+  const [modelSetupDismissed, setModelSetupDismissed] = useState(false);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   /* 审批策略按会话设定：下拉显示当前会话的值，切换会话自动跟随，不沿用上一个会话。 */
@@ -64,6 +67,18 @@ export default function App() {
       </div>
     );
   }
+
+  /* needsModelSetup 由桌面宿主 bootstrap 给出；浏览器态没有该字段即不显示引导。 */
+  const needsModelSetup = agent.desktopInfo?.needsModelSetup === true;
+  const showModelSetupHint = needsModelSetup && !modelSetupDismissed;
+  const goToModelSetup = () => {
+    setModelSetupTarget("model");
+    setView("settings");
+  };
+  const openView = (next: AppView) => {
+    setModelSetupTarget(null);
+    setView(next);
+  };
 
   const notificationCount =
     agent.pendingApprovals.length +
@@ -114,11 +129,15 @@ export default function App() {
           agent.createNewWorkspace(name, root, isDefault)
         }
         onCreateProject={(name, root) => agent.createNewProject(name, root)}
-        onOpenView={setView}
+        onOpenView={openView}
         onOpenCommand={() => setCommandOpen(true)}
         onOpenUser={() => setUtility("user")}
-        onBack={() => setView("chat")}
-        usageStats={agent.usageStats}
+        onBack={() => {
+          setModelSetupTarget(null);
+          setView("chat");
+        }}
+        initialCategoryId={modelSetupTarget ?? undefined}
+        modelSetupHint={showModelSetupHint}
       />
     );
   }
@@ -186,18 +205,41 @@ export default function App() {
         onClose={() => agent.setSessionsOpen(false)}
         onSelectProject={(id) => void agent.selectProject(id)}
         onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
-        onView={setView}
+        onView={openView}
         onUtility={setUtility}
       />
 
       <main className="main">
-        {agent.health?.model.demo && (
-          <div className="demo-banner">
+        {showModelSetupHint ? (
+          <div className="demo-banner model-setup-banner">
             <Icon name="sparkles" size={14} />
             <span>
-              当前是演示内核。设置 <code>AGENT_MODEL_API_KEY</code> 后重启即可接真实模型。
+              当前尚未配置模型 Key，先用演示内核试试。要接自己的模型，去 设置 → 模型设置 填一下。
             </span>
+            <button
+              type="button"
+              className="model-setup-action"
+              onClick={goToModelSetup}
+            >
+              去模型设置
+            </button>
+            <button
+              type="button"
+              aria-label="关闭提示"
+              onClick={() => setModelSetupDismissed(true)}
+            >
+              <Icon name="x" size={14} />
+            </button>
           </div>
+        ) : (
+          agent.health?.model.demo && (
+            <div className="demo-banner">
+              <Icon name="sparkles" size={14} />
+              <span>
+                当前是演示内核。设置 <code>AGENT_MODEL_API_KEY</code> 后重启即可接真实模型。
+              </span>
+            </div>
+          )
         )}
 
         {agent.error && (
@@ -310,7 +352,7 @@ export default function App() {
         tools={agent.tools}
         activity={agent.activity}
         mode={rightMode}
-        onOpenView={setView}
+        onOpenView={openView}
         open={agent.inspectorOpen}
         onClose={() => agent.setInspectorOpen(false)}
         onDecision={(id, decision) => void agent.approve(id, decision)}
@@ -326,7 +368,7 @@ export default function App() {
         onClose={() => setUtility(null)}
         onOpenSettings={() => {
           setUtility(null);
-          setView("settings");
+          openView("settings");
         }}
         onOpenInspector={() => agent.setInspectorOpen(true)}
         onRefreshSession={() => {
