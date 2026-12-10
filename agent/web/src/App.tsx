@@ -118,6 +118,7 @@ export default function App() {
         onOpenCommand={() => setCommandOpen(true)}
         onOpenUser={() => setUtility("user")}
         onBack={() => setView("chat")}
+        usageStats={agent.usageStats}
       />
     );
   }

@@ -69,6 +69,18 @@ export interface UsageSnapshot {
   cost?: UsageCost;
 }
 
+/**
+ * 本次会话累计用量（内存态，刷新即清零）。
+ * 数据源：usage.updated 事件（token）+ tool.completed / run.completed 事件
+ * （调用次数 / run 数）。成本不在本接口 —— 单价与金额由 #38 的定价链负责。
+ */
+export interface UsageStats {
+  inputTokens: number;
+  outputTokens: number;
+  toolCalls: number;
+  runs: number;
+}
+
 export interface Session {
   id: string;
   title: string;

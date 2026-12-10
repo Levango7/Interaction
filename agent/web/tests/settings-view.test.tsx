@@ -124,6 +124,19 @@ describe("设置独立页面", () => {
     expect(memory.className).toContain("is-unavailable");
   });
 
+  it("用量统计显示本次会话真读数，不做成未接入死行", async () => {
+    renderSettings({
+      usageStats: { inputTokens: 1200, outputTokens: 340, toolCalls: 5, runs: 2 },
+    });
+    await openGroup("使用统计");
+    const usage = findItem("用量统计");
+    expect(usage.className).not.toContain("is-unavailable");
+    expect(usage.textContent).toContain("in 1.2k");
+    expect(usage.textContent).toContain("out 340");
+    expect(usage.textContent).toContain("工具 5 次");
+    expect(usage.tagName).toBe("DIV");
+  });
+
   it("没有动作的设置项明确标为只读，不再像可点的按钮", async () => {
     renderSettings();
     await openGroup("版本");

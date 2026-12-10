@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import type { Health, ProjectWithWorkspaces, Workspace } from "../lib/types.js";
+import type {
+  Health,
+  ProjectWithWorkspaces,
+  UsageStats,
+  Workspace,
+} from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { desktopApi } from "../lib/desktop.js";
 import { compactPath } from "../lib/format.js";
@@ -57,6 +62,8 @@ interface SettingsViewProps {
   onOpenCommand: () => void;
   onOpenUser: () => void;
   onBack: () => void;
+  /** 本次会话累计用量（内存态）；设置页「用量统计」显示真读数。 */
+  usageStats?: UsageStats;
 }
 
 interface SettingsItem {
@@ -127,6 +134,10 @@ function Segmented<T extends string>({
   );
 }
 
+function formatTokens(tokens: number): string {
+  return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
+}
+
 export function SettingsView({
   health,
   currentProject = null,
@@ -138,6 +149,7 @@ export function SettingsView({
   onOpenCommand,
   onOpenUser,
   onBack,
+  usageStats,
 }: SettingsViewProps) {
   const [activeCategoryId, setActiveCategoryId] = useState("general");
   const [query, setQuery] = useState("");
@@ -239,6 +251,14 @@ export function SettingsView({
       cancelled = true;
     };
   }, [desktop]);
+
+  /* 用量统计：显示本次会话累计真读数（内存态，刷新清零）。
+     成本不在此显示 —— 单价与金额由定价链（#38）负责。 */
+  const usageStatus = usageStats
+    ? "in " + formatTokens(usageStats.inputTokens) +
+      " · out " + formatTokens(usageStats.outputTokens) +
+      " · 工具 " + usageStats.toolCalls + " 次"
+    : "未接入";
 
   const groups: SettingsDataGroup[] = [
     {
@@ -493,7 +513,7 @@ export function SettingsView({
       hint: "同步、用量、存储与版本",
       items: [
         { id: "sync", name: "云端同步", desc: "跨设备同步会话与设置", icon: "globe", status: "未接入" },
-        { id: "usage", name: "用量统计", desc: "Token、调用次数与成本", icon: "gauge", status: "未接入" },
+        { id: "usage", name: "用量统计", desc: "本次会话 Token 与工具调用次数", icon: "gauge", status: usageStatus },
         { id: "archive", name: "归档存储", desc: "历史会话与交付物归档", icon: "copy", status: "未接入" },
         {
           id: "local",
