@@ -115,6 +115,7 @@ const kernel = new AgentKernel({
   maxSteps: config.maxSteps,
   maxContextMessages: config.maxContextMessages,
   maxConcurrent: config.maxConcurrent,
+  ...(config.mcpServers ? { mcpServers: config.mcpServers } : {}),
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
   maxRunDurationMs: config.maxRunDurationMs,
@@ -1028,6 +1029,16 @@ server.listen(config.port, config.host, async () => {
   console.log("[prism-agent] db: " + config.dbPath);
   if (!fs.existsSync(webDist)) {
     console.log("[prism-agent] web/dist not found; run the Vite dev server on :5173");
+  }
+  // MCP 服务器：连接并注册工具（失败不阻断启动）。
+  if (config.mcpServers && config.mcpServers.length > 0) {
+    const mcp = await kernel.connectMcpServers();
+    console.log(
+      "[prism-agent] mcp connected=" +
+        mcp.connected +
+        " tools=" +
+        mcp.tools,
+    );
   }
   // 外部工具：先拉一次（失败不阻断启动），之后每 10 秒刷新一次目录 ——
   // 宿主页面可能晚于内核加载完成（工坊页面要等自己的脚本跑起来才有场景工具）。

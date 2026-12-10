@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { McpServerConfig } from "./mcp-client.js";
 import { readPricing, type ModelPricing } from "./pricing.js";
 
 const serverRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -141,6 +142,8 @@ export interface AppConfig {
   shellExecutor?: { url: string; token: string };
   bodyLimitBytes: number;
   version: string;
+  /** 配置的 MCP 服务器列表（AGENT_MCP_SERVERS）。 */
+  mcpServers?: McpServerConfig[];
 }
 
 export function loadConfig(): AppConfig {
@@ -237,5 +240,31 @@ export function loadConfig(): AppConfig {
       : {}),
     bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
     version: resolveVersion(),
+    ...(envString("AGENT_MCP_SERVERS")
+      ? {
+          mcpServers: parseMcpServers(
+            envString("AGENT_MCP_SERVERS") as string,
+          ),
+        }
+      : {}),
   };
+}
+
+/** AGENT_MCP_SERVERS 是 JSON 数组；解析失败返回空数组。 */
+function parseMcpServers(raw: string): McpServerConfig[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is McpServerConfig => {
+        if (typeof item !== "object" || item === null) {
+          return false;
+        }
+        const transport = (item as McpServerConfig).transport;
+        return transport === "stdio" || transport === "http";
+      },
+    );
+  } catch {
+    return [];
+  }
 }
