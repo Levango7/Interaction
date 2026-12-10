@@ -6,6 +6,7 @@ import type { EventBus } from "./events.js";
 import type { ToolRegistry } from "./tool-registry.js";
 import type { ModelPricing } from "./pricing.js";
 import { estimateCost } from "./pricing.js";
+import { RunScheduler } from "./scheduler.js";
 import type {
   AgentEvent,
   Approval,
@@ -301,6 +302,11 @@ export interface AgentKernelOptions {  store: AgentStore;
   /** 估算单价；两档都配齐才有。缺省不产金额（不给假数）。 */
   pricing?: ModelPricing;
   /**
+   * 并发 run 上限（调度层）。缺省 4；超出进排队，
+   * slot 释放后按优先级起。
+   */
+  maxConcurrent?: number;
+  /**
    * 审计 sink，由宿主注入（index.ts 的 audit()）。缺省走 no-op：仅供不关心审计的
    * 单测/嵌入场景；生产入口始终注入，模式切换与拒绝写调用都会留痕。
    */
@@ -331,6 +337,7 @@ export class AgentKernel {
   private readonly audit: (type: string, payload: Record<string, unknown>) => void;
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
+  private readonly scheduler: RunScheduler;
 
   constructor(options: AgentKernelOptions) {
     this.store = options.store;
@@ -377,6 +384,7 @@ export class AgentKernel {
       : null;
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
+    this.scheduler = new RunScheduler(options.maxConcurrent ?? 4);
   }
 
   modelsInfo(): Array<{ name: string; demo: boolean }> {
@@ -518,7 +526,16 @@ export class AgentKernel {
     this.runs.set(runId, run);
     this.setStatus(sessionId, "running");
     this.emit(sessionId, runId, "run.started", { runId });
-    void this.loop(run).catch((error: unknown) => this.fail(run, error));
+    this.scheduler.submit({
+      id: runId,
+      priority: 0,
+      enqueuedAt: Date.now(),
+      start: () => {
+        void this.loop(run).catch((error: unknown) =>
+          this.fail(run, error),
+        );
+      },
+    });
     return { runId };
   }
 
@@ -661,6 +678,7 @@ export class AgentKernel {
     this.setStatus(run.sessionId, "cancelled");
     this.emit(run.sessionId, run.id, "run.cancelled", { runId: run.id });
     this.runs.delete(runId);
+    this.scheduler.release(runId);
     return true;
   }
 
@@ -789,6 +807,7 @@ export class AgentKernel {
           this.setStatus(run.sessionId, "idle");
           this.emit(run.sessionId, run.id, "run.completed", { runId: run.id });
           this.runs.delete(run.id);
+          this.scheduler.release(run.id);
           return;
         }
       }
@@ -2066,6 +2085,7 @@ export class AgentKernel {
       ...(autoResume ? { autoResume } : {}),
     });
     this.runs.delete(run.id);
+    this.scheduler.release(run.id);
   }
 
   /**
@@ -2164,7 +2184,16 @@ export class AgentKernel {
     this.runs.set(runId, run);
     this.setStatus(sessionId, "running");
     this.emit(sessionId, runId, "run.started", { runId, autoResumed: true });
-    void this.loop(run).catch((error: unknown) => this.fail(run, error));
+    this.scheduler.submit({
+      id: runId,
+      priority: 0,
+      enqueuedAt: Date.now(),
+      start: () => {
+        void this.loop(run).catch((error: unknown) =>
+          this.fail(run, error),
+        );
+      },
+    });
   }
 
   private setStatus(sessionId: string, status: SessionStatus): void {
