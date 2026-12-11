@@ -55,6 +55,7 @@ function mapSession(row: SqlRow): Session {
     projectId: asString(row.project_id),
     workspaceId: asString(row.workspace_id),
     workspace: asString(row.workspace),
+    gitDir: row.git_dir ? asString(row.git_dir) : undefined,
     scope: asString(row.scope, "local") === "cloud" ? "cloud" : "local",
     // 持久化读取是边界：库里出现未知值（旧版本/手工改动）时安全回落到 ask。
     permissionMode: isPermissionMode(row.permission_mode) ? row.permission_mode : "ask",
@@ -316,6 +317,7 @@ const SCHEMA_STATEMENTS = [
     project_id TEXT,
     workspace_id TEXT,
     workspace TEXT NOT NULL,
+    git_dir TEXT,
     scope TEXT NOT NULL DEFAULT 'local',
     permission_mode TEXT NOT NULL DEFAULT 'ask',
     created_at INTEGER NOT NULL,
@@ -479,6 +481,7 @@ export class AgentStore {
       "ALTER TABLE sessions ADD COLUMN project_id TEXT",
       "ALTER TABLE sessions ADD COLUMN workspace_id TEXT",
       "ALTER TABLE sessions ADD COLUMN scope TEXT DEFAULT 'local'",
+      "ALTER TABLE sessions ADD COLUMN git_dir TEXT",
       /* 老库平滑升级：非空 + 默认值，旧代码/旧行读到 'ask' 行为不变；
          新库已由 CREATE TABLE 建列，这里重复执行会抛 duplicate column，被下方吞掉。 */
       "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
@@ -558,6 +561,7 @@ export class AgentStore {
     projectId?: string;
     workspaceId?: string;
     scope?: "local" | "cloud";
+    gitDir?: string;
   }): Session {
     const now = Date.now();
     const session: Session = {
@@ -569,6 +573,7 @@ export class AgentStore {
       workspaceId: input.workspaceId ?? this.defaultWorkspaceId,
       workspace: input.workspace,
       scope: input.scope === "cloud" ? "cloud" : "local",
+      gitDir: input.gitDir,
       permissionMode: "ask",
       createdAt: now,
       updatedAt: now,
@@ -577,8 +582,8 @@ export class AgentStore {
       .prepare(
         `INSERT INTO sessions
          (id, title, status, model, project_id, workspace_id, workspace, scope,
-          permission_mode, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          git_dir, permission_mode, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         session.id,
@@ -589,6 +594,7 @@ export class AgentStore {
         session.workspaceId,
         session.workspace,
         session.scope,
+        session.gitDir ?? null,
         session.permissionMode,
         session.createdAt,
         session.updatedAt,
@@ -613,7 +619,16 @@ export class AgentStore {
   updateSession(
     id: string,
     patch: Partial<
-      Pick<Session, "title" | "status" | "model" | "permissionMode" | "updatedAt">
+      Pick<
+        Session,
+        | "title"
+        | "status"
+        | "model"
+        | "permissionMode"
+        | "workspace"
+        | "gitDir"
+        | "updatedAt"
+      >
     >,
   ): Session | undefined {
     const current = this.getSession(id);
@@ -626,13 +641,15 @@ export class AgentStore {
     this.db
       .prepare(
         `UPDATE sessions SET title = ?, status = ?, model = ?, permission_mode = ?,
-         updated_at = ? WHERE id = ?`,
+         workspace = ?, git_dir = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         next.title,
         next.status,
         next.model,
         next.permissionMode,
+        next.workspace,
+        next.gitDir ?? null,
         next.updatedAt,
         id,
       );

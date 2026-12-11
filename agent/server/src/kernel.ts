@@ -70,6 +70,8 @@ interface RunState {
   contextLimit: number;
   permissionMode: PermissionMode;
   workspaceRoot: string;
+  /** 绑定 worktree 后主仓库 .git 目录；未绑定为 undefined。 */
+  gitDir?: string;
   mode: AgentMode;
   /** 本次 run 的原始目标；压缩掉早期消息后仍要能看到。 */
   goal: string;
@@ -660,6 +662,7 @@ export class AgentKernel {
       contextLimit,
       permissionMode,
       workspaceRoot: session.workspace,
+      gitDir: session.gitDir,
       mode,
       goal: text.slice(0, 500),
       startedAt: Date.now(),
@@ -743,6 +746,7 @@ export class AgentKernel {
         contextLimit: this.maxContextMessages,
         permissionMode: session?.permissionMode ?? "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
+        gitDir: session?.gitDir,
         mode: "work",
         goal: (lastUser?.content ?? "").slice(0, 500),
         startedAt: Date.now(),
@@ -1197,6 +1201,20 @@ export class AgentKernel {
       const toolContext: ToolContext = {
         sessionId: run.sessionId,
         workspaceRoot: run.workspaceRoot,
+        gitDir: run.gitDir,
+        bindWorktree: (worktreeRoot: string, gitDir: string) => {
+          run.workspaceRoot = worktreeRoot;
+          run.gitDir = gitDir;
+          const updated = this.store.updateSession(run.sessionId, {
+            workspace: worktreeRoot,
+            gitDir,
+          });
+          if (updated) {
+            this.emit(run.sessionId, run.id, "session.updated", {
+              session: updated,
+            });
+          }
+        },
         signal: run.controller.signal,
         updatePlan: (steps: PlanStep[]) => {
           const plan = this.store.savePlan(run.sessionId, steps);
@@ -1500,6 +1518,7 @@ export class AgentKernel {
     const toolContext: ToolContext = {
       sessionId: parent.sessionId,
       workspaceRoot: parent.workspaceRoot,
+      gitDir: parent.gitDir,
       signal: childController.signal,
       updatePlan: () => undefined,
       getPlan: () => [],
@@ -2066,9 +2085,17 @@ export class AgentKernel {
       };
     }
     const root = path.resolve(run.workspaceRoot);
+    const gitRoot = run.gitDir ? path.resolve(run.gitDir) : null;
     for (const mutation of run.mutations) {
-      const abs = path.resolve(root, mutation.path);
-      if (abs !== root && !abs.startsWith(root + path.sep)) {
+      const normalized = mutation.path.replace(/\\/g, "/");
+      const inGit = normalized === ".git" || normalized.startsWith(".git/");
+      const base = inGit && gitRoot ? gitRoot : root;
+      const rel =
+        inGit && gitRoot
+          ? normalized.slice(".git/".length)
+          : mutation.path;
+      const abs = path.resolve(base, rel);
+      if (abs !== base && !abs.startsWith(base + path.sep)) {
         return {
           passed: false,
           reason: "mutation escaped workspace: " + mutation.path,
@@ -2110,7 +2137,15 @@ export class AgentKernel {
         } else if (mutation.tool === "workspace_move") {
           await fs.stat(abs);
           if (mutation.from) {
-            const source = path.resolve(root, mutation.from);
+            const fromNormalized = mutation.from.replace(/\\/g, "/");
+            const fromInGit =
+              fromNormalized === ".git" || fromNormalized.startsWith(".git/");
+            const fromBase = fromInGit && gitRoot ? gitRoot : root;
+            const fromRel =
+              fromInGit && gitRoot
+                ? fromNormalized.slice(".git/".length)
+                : mutation.from;
+            const source = path.resolve(fromBase, fromRel);
             const sourceExists = await fs
               .stat(source)
               .then(() => true)

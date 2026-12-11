@@ -49,6 +49,8 @@ export interface Session {
   projectId: string;
   workspaceId: string;
   workspace: string;
+  /** 绑定 worktree 后主仓库的 .git 目录（`git rev-parse --git-common-dir`）。 */
+  gitDir?: string;
   scope: "local" | "cloud";
   permissionMode: PermissionMode;
   createdAt: number;
@@ -313,6 +315,10 @@ export interface ToolResultSlice {
 export interface ToolContext {
   sessionId: string;
   workspaceRoot: string;
+  /** 绑定 worktree 后主仓库的 .git 目录；未绑定为 undefined。 */
+  gitDir?: string;
+  /** git_worktree_add 创建并绑定 worktree 后回调内核切换本次 run 的根。 */
+  bindWorktree?(worktreeRoot: string, gitDir: string): void;
   signal: AbortSignal;
   updatePlan(steps: PlanStep[]): void;
   /** 读取当前会话的计划；complete_step 需要按 id 更新单步。 */

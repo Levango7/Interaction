@@ -284,6 +284,7 @@ export const workspaceTools: ToolDefinition[] = [
       const target = await resolveWritable(
         ctx.workspaceRoot,
         requested,
+        ctx.gitDir,
       );
       const content = String(input.content);
       const bytes = Buffer.byteLength(content, "utf8");
@@ -490,7 +491,11 @@ export const workspaceTools: ToolDefinition[] = [
       if (isSensitivePath(requested)) {
         throw new ToolArgumentError("sensitive paths are not writable");
       }
-      const target = await resolveWritable(ctx.workspaceRoot, requested);
+      const target = await resolveWritable(
+        ctx.workspaceRoot,
+        requested,
+        ctx.gitDir,
+      );
       const stat = await fs.stat(target).catch(() => null);
       if (!stat || !stat.isFile()) throw new ToolArgumentError("not a file");
       if (stat.size > MAX_WRITE_BYTES) throw new ToolArgumentError("file is too large");
@@ -569,7 +574,11 @@ export const workspaceTools: ToolDefinition[] = [
         throw new ToolArgumentError("sensitive paths are not movable");
       }
       const source = await resolveReadable(ctx.workspaceRoot, sourceRequest);
-      const target = await resolveWritable(ctx.workspaceRoot, targetRequest);
+      const target = await resolveWritable(
+        ctx.workspaceRoot,
+        targetRequest,
+        ctx.gitDir,
+      );
       if (source === target) throw new ToolArgumentError("source and destination are the same");
       const sourceStat = await fs.stat(source).catch(() => null);
       if (!sourceStat) throw new ToolArgumentError("source was not found");
