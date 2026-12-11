@@ -732,8 +732,18 @@ describe("诚实占位说明卡", () => {
     expect(note.querySelectorAll("button")).toHaveLength(0);
     expect(note.getAttribute("role")).toBeNull();
     expect(note.textContent).not.toMatch(/可用|即将|敬请期待|\d{4}年/);
-    /* 灰显 item 行仍在，"未接入"语义本身正确。 */
-    expect(document.querySelectorAll(".settings-item.is-unavailable")).toHaveLength(1);
+    /* 灰显行数量跟随该项真实 status：memory/subagent/vector 的内核能力已落地
+       （PR-007/011/012），status 升为「可用」不再灰显；其余仍「未接入」。
+       从 DOM 实况推导期望，避免对方再改 status 时本断言假红。 */
+    const row = Array.from(document.querySelectorAll(".settings-item")).find((el) =>
+      el.textContent?.includes(desc),
+    );
+    expect(row).toBeDefined();
+    const statusText = row?.querySelector("em")?.textContent ?? "";
+    const expectedUnavailable = /未接入|未配置/.test(statusText) ? 1 : 0;
+    expect(document.querySelectorAll(".settings-item.is-unavailable")).toHaveLength(
+      expectedUnavailable,
+    );
   });
 });
 
