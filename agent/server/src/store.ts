@@ -7,6 +7,7 @@ import type {
   AgentEvent,
   Approval,
   ChatMessage,
+  ContentPart,
   EventType,
   MessageRole,
   Memory,
@@ -99,6 +100,7 @@ function mapTask(row: SqlRow): Task {
 
 function mapMessage(row: SqlRow): ChatMessage {
   const toolCalls = parseJson<ToolCall[] | undefined>(row.tool_calls, undefined);
+  const parts = parseJson<ContentPart[] | undefined>(row.parts, undefined);
   const message: ChatMessage = {
     id: asString(row.id),
     sessionId: asString(row.session_id),
@@ -107,6 +109,7 @@ function mapMessage(row: SqlRow): ChatMessage {
     content: asString(row.content),
     createdAt: asNumber(row.created_at),
   };
+  if (parts && parts.length) message.parts = parts;
   if (toolCalls && toolCalls.length) message.toolCalls = toolCalls;
   const toolCallId = asString(row.tool_call_id);
   if (toolCallId) message.toolCallId = toolCallId;
@@ -327,6 +330,7 @@ const SCHEMA_STATEMENTS = [
     tool_calls TEXT,
     tool_call_id TEXT,
     tool_name TEXT,
+    parts TEXT,
     created_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_messages_session_seq
@@ -478,6 +482,7 @@ export class AgentStore {
       /* 老库平滑升级：非空 + 默认值，旧代码/旧行读到 'ask' 行为不变；
          新库已由 CREATE TABLE 建列，这里重复执行会抛 duplicate column，被下方吞掉。 */
       "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
+      "ALTER TABLE messages ADD COLUMN parts TEXT",
     ]) {
       try {
         this.db.prepare(statement).run();
@@ -715,6 +720,7 @@ export class AgentStore {
     toolCalls?: ToolCall[];
     toolCallId?: string;
     toolName?: string;
+    parts?: ContentPart[];
   }): ChatMessage {
     const seqRow = this.db
       .prepare(
@@ -732,12 +738,13 @@ export class AgentStore {
     if (input.toolCalls?.length) message.toolCalls = input.toolCalls;
     if (input.toolCallId) message.toolCallId = input.toolCallId;
     if (input.toolName) message.toolName = input.toolName;
+    if (input.parts?.length) message.parts = input.parts;
 
     this.db
       .prepare(
         `INSERT INTO messages
-         (id, session_id, seq, role, content, tool_calls, tool_call_id, tool_name, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, session_id, seq, role, content, tool_calls, tool_call_id, tool_name, parts, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         message.id,
@@ -748,6 +755,7 @@ export class AgentStore {
         message.toolCalls ? JSON.stringify(message.toolCalls) : null,
         message.toolCallId ?? null,
         message.toolName ?? null,
+        message.parts ? JSON.stringify(message.parts) : null,
         message.createdAt,
       );
     this.db

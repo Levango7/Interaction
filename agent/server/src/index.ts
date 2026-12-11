@@ -20,7 +20,7 @@ import { relativePath, resolveReadable } from "./path-safety.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
 import { isPermissionMode } from "./permission-policy.js";
 import { AUDIT_SESSION_ID } from "./types.js";
-import type { ModelClient, PermissionMode } from "./types.js";
+import type { ContentPart, ModelClient, PermissionMode } from "./types.js";
 
 const config = loadConfig();
 const store = new AgentStore(config.dbPath, config.workspaceRoot);
@@ -882,7 +882,8 @@ async function route(
       return;
     }
     const body = objectBody(await readBody(request, config.bodyLimitBytes));
-    if (typeof body.content !== "string") {
+    const hasParts = Array.isArray(body.parts) && body.parts.length > 0;
+    if (!hasParts && typeof body.content !== "string") {
       sendError(response, 400, "bad_request", "content must be a string");
       return;
     }
@@ -900,21 +901,26 @@ async function route(
       }
       requestedMode = body.permissionMode;
     }
-    const result = await kernel.startRun(sessionId, body.content, {
-      ...(typeof body.model === "string" ? { model: body.model } : {}),
-      ...(body.reasoningEffort === "low" ||
-      body.reasoningEffort === "medium" ||
-      body.reasoningEffort === "high"
-        ? { reasoningEffort: body.reasoningEffort }
-        : {}),
-      ...(typeof body.contextLimit === "number"
-        ? { contextLimit: body.contextLimit }
-        : {}),
-      ...(requestedMode ? { permissionMode: requestedMode } : {}),
-      ...(body.mode === "code" || body.mode === "work" || body.mode === "design"
-        ? { mode: body.mode }
-        : {}),
-    });
+    const result = await kernel.startRun(
+      sessionId,
+      typeof body.content === "string" ? body.content : "",
+      {
+        ...(hasParts ? { parts: body.parts as ContentPart[] } : {}),
+        ...(typeof body.model === "string" ? { model: body.model } : {}),
+        ...(body.reasoningEffort === "low" ||
+        body.reasoningEffort === "medium" ||
+        body.reasoningEffort === "high"
+          ? { reasoningEffort: body.reasoningEffort }
+          : {}),
+        ...(typeof body.contextLimit === "number"
+          ? { contextLimit: body.contextLimit }
+          : {}),
+        ...(requestedMode ? { permissionMode: requestedMode } : {}),
+        ...(body.mode === "code" || body.mode === "work" || body.mode === "design"
+          ? { mode: body.mode }
+          : {}),
+      },
+    );
     if (requestedMode) {
       audit("permission_mode.run_override", {
         sessionId,
