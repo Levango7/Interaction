@@ -185,6 +185,8 @@
 | `POST /api/projects` / `POST /api/projects/:id/workspaces` | 根路径越出 `AGENT_WORKSPACE` 时：**非 loopback 绑定下返回 403 `workspace_root_not_allowed`**；loopback 下放行但响应多一个 `external: true` 且落审计 |
 | 上下文装配 | 由「按条数截断」改为「条数上限 **且** token 预算」，按**块**裁剪（assistant 带 tool_calls 与其 tool 回执同进同出）；`GET /api/sessions/:id/context` 可查实际装配结果 |
 | 工具结果 | 超长时**只裁送给模型的那一份**，裁的是 JSON 里最长的字符串字段，裁完仍是合法 JSON 并带 `__truncated` 标注；**库里存的原文不变** |
+| 模型请求重试 | HTTP 408/429/5xx 与网络瞬断自动退避重试（缺省 2s/5s/10s，尊重 `Retry-After`，最多 3 次）；400/401/403 不重试 |
+| 空回答 | 模型返回空 `content` 且无 tool_calls 时先注入 `<empty_reply>` 纠正（最多 2 次）；仍空以 `502 empty_model_response` 收口，**不再当成完成** |
 
 ---
 

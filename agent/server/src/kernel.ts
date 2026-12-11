@@ -90,6 +90,8 @@ interface RunState {
   lastError: string | null;
   verificationRounds: number;
   pendingVerification: string | null;
+  /** 连续「无文本、无工具调用」的空回答次数。 */
+  emptyResponses: number;
   /** 子代理深度：顶层 0，子代理 1（子代理不能再派生）。 */
   depth?: number;
   /** 最近一次完成审计的结论；run.completed 会带上，UI 能区分「已验证」与「未验证」。 */
@@ -563,6 +565,7 @@ export class AgentKernel {
       lastError: null,
       verificationRounds: 0,
       pendingVerification: null,
+      emptyResponses: 0,
       lastVerification: null,
       waitingSince: null,
       mutations: [],
@@ -643,14 +646,15 @@ export class AgentKernel {
         steps: 0,
         resumeContext: null,
         toolCallCounts: new Map(),
-      countedCalls: new Set(),
+        countedCalls: new Set(),
         duplicateCalls: new Map(),
         consecutiveFailures: 0,
         lastError: null,
         verificationRounds: 0,
         pendingVerification: null,
-      lastVerification: null,
-      waitingSince: null,
+        emptyResponses: 0,
+        lastVerification: null,
+        waitingSince: null,
         mutations: [],
       };
       this.runs.set(run.id, run);
@@ -835,7 +839,29 @@ export class AgentKernel {
           this.emit(run.sessionId, run.id, "usage.updated", { usage: merged });
         }
 
+        if (assistantContent.trim() || toolCalls.length > 0) {
+          run.emptyResponses = 0;
+        }
         if (toolCalls.length === 0) {
+          /* reasoning 模型可能只产出 reasoning_content、content 为空；
+             空回答既不是完成，也不是工具回合——必须显式纠正。 */
+          if (assistantContent.trim() === "") {
+            run.emptyResponses += 1;
+            if (run.emptyResponses > 2) {
+              throw new KernelError(
+                "model returned an empty reply repeatedly",
+                502,
+                "empty_model_response",
+              );
+            }
+            run.pendingVerification = [
+              "<empty_reply>",
+              "Your previous reply contained no visible text and no tool calls.",
+              "Do not stop silently. Either call a tool to continue, or write the concrete final answer.",
+              "</empty_reply>",
+            ].join("\n");
+            continue;
+          }
           const verdict = await this.auditCompletion(run, assistantContent);
           // 审计期间用户可能已经取消；取消优先于完成。
           if (run.controller.signal.aborted) return;
@@ -2516,6 +2542,7 @@ export class AgentKernel {
       lastError: null,
       verificationRounds: 0,
       pendingVerification: null,
+      emptyResponses: 0,
       lastVerification: null,
       waitingSince: null,
       mutations: [],
