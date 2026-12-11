@@ -8,6 +8,8 @@ import type { ToolRegistry } from "./tool-registry.js";
 import type { ModelPricing } from "./pricing.js";
 import { estimateCost } from "./pricing.js";
 import { RunScheduler } from "./scheduler.js";
+import { ScheduleRunner, type ScheduleScanResult } from "./schedule.js";
+import { cronValidationError } from "./cron.js";
 import { McpClient } from "./mcp-client.js";
 import { mcpToolDefinitions } from "./mcp-tool.js";
 import type { McpServerConfig } from "./mcp-client.js";
@@ -23,6 +25,7 @@ import type {
   PlanStep,
   RunCheckpoint,
   RunStatus,
+  Schedule,
   Session,
   SessionStatus,
   ToolContext,
@@ -445,6 +448,11 @@ export interface AgentKernelOptions {  store: AgentStore;
    * slot 释放后按优先级起。
    */
   maxConcurrent?: number;
+  /**
+   * 定时执行扫描（ROADMAP §3 #8）。缺省关闭；启用后内核周期性
+   * 为到期计划起 run。
+   */
+  schedule?: { enabled?: boolean; intervalMs?: number };
   /** 配置的 MCP 服务器（AGENT_MCP_SERVERS）。 */
   mcpServers?: McpServerConfig[];
   /**
@@ -479,6 +487,7 @@ export class AgentKernel {
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
   private readonly scheduler: RunScheduler;
+  private readonly scheduleRunner: ScheduleRunner | null;
   private readonly mcpClients: McpClient[] = [];
 
   constructor(options: AgentKernelOptions) {
@@ -527,6 +536,14 @@ export class AgentKernel {
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
     this.scheduler = new RunScheduler(options.maxConcurrent ?? 4);
+    this.scheduleRunner = new ScheduleRunner({
+      store: this.store,
+      kernel: this,
+      ...(options.schedule?.intervalMs !== undefined
+        ? { intervalMs: options.schedule.intervalMs }
+        : {}),
+    });
+    if (options.schedule?.enabled) this.scheduleRunner.start();
     for (const server of options.mcpServers ?? []) {
       this.mcpClients.push(new McpClient(server));
     }
@@ -790,7 +807,67 @@ export class AgentKernel {
     return null;
   }
 
+  /** 列出定时计划；可按会话过滤。 */
+  listSchedules(sessionId?: string): Schedule[] {
+    return this.store.listSchedules(sessionId);
+  }
+
+  /** 新建定时计划：先校验 cron 表达式，非法即拒（创建即报错）。 */
+  createSchedule(input: {
+    sessionId: string;
+    cron: string;
+    goal: string;
+    enabled?: boolean;
+  }): Schedule {
+    const cronError = cronValidationError(input.cron);
+    if (cronError) {
+      throw new KernelError(cronError, 400, "bad_cron");
+    }
+    const goal = input.goal.trim();
+    if (!goal) {
+      throw new KernelError("goal is empty", 400, "empty_goal");
+    }
+    if (!this.store.getSession(input.sessionId)) {
+      throw new KernelError("session not found", 404, "not_found");
+    }
+    return this.store.createSchedule({
+      sessionId: input.sessionId,
+      cron: input.cron,
+      enabled: input.enabled ?? true,
+      goal,
+    });
+  }
+
+  /** 更新计划（cron / enabled / goal）。 */
+  updateSchedule(
+    id: string,
+    patch: Partial<Pick<Schedule, "cron" | "enabled" | "goal">>,
+  ): Schedule | undefined {
+    if (patch.cron !== undefined) {
+      const cronError = cronValidationError(patch.cron);
+      if (cronError) {
+        throw new KernelError(cronError, 400, "bad_cron");
+      }
+    }
+    if (patch.goal !== undefined && !patch.goal.trim()) {
+      throw new KernelError("goal is empty", 400, "empty_goal");
+    }
+    return this.store.updateSchedule(id, patch);
+  }
+
+  deleteSchedule(id: string): void {
+    this.store.deleteSchedule(id);
+  }
+
+  /** 手动触发一次到期扫描（测试与「立即检查」入口）。 */
+  scanDueSchedules(): Promise<ScheduleScanResult[]> {
+    return this.scheduleRunner
+      ? this.scheduleRunner.scan()
+      : Promise.resolve([]);
+  }
+
   shutdown(): void {
+    this.scheduleRunner?.stop();
     for (const timer of this.autoResumeTimers.values()) {
       clearTimeout(timer);
     }

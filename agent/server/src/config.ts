@@ -144,6 +144,11 @@ export interface AppConfig {
   version: string;
   /** 配置的 MCP 服务器列表（AGENT_MCP_SERVERS）。 */
   mcpServers?: McpServerConfig[];
+  /** 定时执行（内核侧到期扫描）。 */
+  schedule: {
+    enabled: boolean;
+    intervalMs: number;
+  };
   /** 联网工具（web_search / web_fetch）配置。 */
   web: {
     searchEnabled: boolean;
@@ -249,6 +254,13 @@ export function loadConfig(): AppConfig {
       : {}),
     bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
     version: resolveVersion(),
+    schedule: {
+      enabled:
+        envString("AGENT_SCHEDULE_ENABLED") === undefined
+          ? true
+          : envFlag("AGENT_SCHEDULE_ENABLED"),
+      intervalMs: envNumber("AGENT_SCHEDULE_INTERVAL_MS", 30_000),
+    },
     ...(envString("AGENT_MCP_SERVERS")
       ? {
           mcpServers: parseMcpServers(

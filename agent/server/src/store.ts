@@ -19,6 +19,7 @@ import type {
   PlanStep,
   Project,
   RunCheckpoint,
+  Schedule,
   Session,
   SessionDetail,
   SessionStatus,
@@ -94,6 +95,19 @@ function mapTask(row: SqlRow): Task {
     title: asString(row.title),
     status: asString(row.status, "todo") as Task["status"],
     scheduleAt: scheduleAt || null,
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+function mapSchedule(row: SqlRow): Schedule {
+  return {
+    id: asString(row.id),
+    sessionId: asString(row.session_id),
+    cron: asString(row.cron),
+    enabled: asNumber(row.enabled) === 1,
+    goal: asString(row.goal),
+    lastFiredAt: row.last_fired_at ? asNumber(row.last_fired_at) : null,
     createdAt: asNumber(row.created_at),
     updatedAt: asNumber(row.updated_at),
   };
@@ -444,6 +458,18 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tasks_project
     ON tasks(project_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS schedules (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    cron TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    goal TEXT NOT NULL,
+    last_fired_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_schedules_session
+    ON schedules(session_id, created_at)`,
   /* 跨会话累计的模型调用真实 usage。纯追加事件日志：不建 version/deleted_at。
      message_id UNIQUE 作幂等键（防 recovery 重放 / 重复 emit），INSERT OR IGNORE。 */
   `CREATE TABLE IF NOT EXISTS usage_records (
@@ -1372,6 +1398,98 @@ export class AgentStore {
 
   deleteTask(id: string): void {
     this.db.prepare(`DELETE FROM tasks WHERE id = ?`).run(id);
+  }
+
+  listSchedules(sessionId?: string): Schedule[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM schedules
+         WHERE (? IS NULL OR session_id = ?)
+         ORDER BY created_at DESC`,
+      )
+      .all(sessionId ?? null, sessionId ?? null) as SqlRow[];
+    return rows.map(mapSchedule);
+  }
+
+  createSchedule(input: {
+    sessionId: string;
+    cron: string;
+    enabled?: boolean;
+    goal: string;
+  }): Schedule {
+    const now = Date.now();
+    const schedule: Schedule = {
+      id: randomUUID(),
+      sessionId: input.sessionId,
+      cron: input.cron,
+      enabled: input.enabled ?? true,
+      goal: input.goal,
+      lastFiredAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO schedules
+         (id, session_id, cron, enabled, goal, last_fired_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        schedule.id,
+        schedule.sessionId,
+        schedule.cron,
+        schedule.enabled ? 1 : 0,
+        schedule.goal,
+        schedule.lastFiredAt,
+        schedule.createdAt,
+        schedule.updatedAt,
+      );
+    return schedule;
+  }
+
+  getSchedule(id: string): Schedule | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM schedules WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapSchedule(row) : undefined;
+  }
+
+  updateSchedule(
+    id: string,
+    patch: Partial<Pick<Schedule, "cron" | "enabled" | "goal">>,
+  ): Schedule | undefined {
+    const current = this.getSchedule(id);
+    if (!current) return undefined;
+    const next: Schedule = {
+      ...current,
+      ...patch,
+      updatedAt: Date.now(),
+    };
+    this.db
+      .prepare(
+        `UPDATE schedules SET cron = ?, enabled = ?, goal = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(next.cron, next.enabled ? 1 : 0, next.goal, next.updatedAt, id);
+    return next;
+  }
+
+  deleteSchedule(id: string): void {
+    this.db.prepare(`DELETE FROM schedules WHERE id = ?`).run(id);
+  }
+
+  /** 到期扫描候选：所有 enabled 计划（精确到期判断在 ScheduleRunner）。 */
+  enabledSchedules(): Schedule[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM schedules WHERE enabled = 1 ORDER BY created_at ASC`)
+      .all() as SqlRow[];
+    return rows.map(mapSchedule);
+  }
+
+  markScheduleFired(id: string, firedAt: number): void {
+    this.db
+      .prepare(`UPDATE schedules SET last_fired_at = ?, updated_at = ? WHERE id = ?`)
+      .run(firedAt, firedAt, id);
   }
 
   createApproval(input: {
