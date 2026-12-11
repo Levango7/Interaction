@@ -4,7 +4,7 @@ import {
   checkUrl,
   resolveHostAllowed,
 } from "./net-safety.js";
-import type { ToolContext, ToolDefinition, ToolResult } from "./types.js";
+import type { ToolDefinition, ToolResult } from "./types.js";
 
 /**
  * 联网工具（PR-009）：web_search / web_fetch 迁入内核。
@@ -371,7 +371,7 @@ export function createWebTools(config: WebToolsConfig): ToolDefinition[] {
       }
 
       let current = checked.url;
-      let response: Response | null = null;
+      let response: Response;
       for (let hop = 0; ; hop++) {
         if (!(await resolveHostAllowed(current.hostname, allowHosts))) {
           return netError("forbidden_host", current.hostname);
@@ -428,9 +428,6 @@ export function createWebTools(config: WebToolsConfig): ToolDefinition[] {
         break;
       }
 
-      if (!response) {
-        return netError("fetch_failed", "no response");
-      }
       if (response.status === 204 || response.status === 304) {
         return {
           content: JSON.stringify({
