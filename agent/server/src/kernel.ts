@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import path from "node:path";
 import type { AgentStore } from "./store.js";
 import type { EventBus } from "./events.js";
@@ -14,6 +15,7 @@ import type {
   AgentEvent,
   Approval,
   ChatMessage,
+  ContentPart,
   EventType,
   ModelClient,
   ModelMessage,
@@ -93,6 +95,8 @@ export interface RunOptions {
   contextLimit?: number;
   permissionMode?: PermissionMode;
   mode?: AgentMode;
+  /** 用户消息的多模态部件（文本/图像）。传了即以部件为准。 */
+  parts?: ContentPart[];
 }
 
 const MAX_ASSISTANT_CHARS = 200_000;
@@ -101,6 +105,15 @@ const MIN_CONTEXT_MESSAGES = 8;
 const MAX_CONTEXT_MESSAGES = 160;
 /** 每轮最多注入的技能条数（防 token 膨胀）。 */
 const SKILL_INJECT_MAX = 6;
+/**
+ * 单张图像在上下文中的估算 token（主流视觉模型按分辨率计费，
+ * 这里取保守固定值；真实占用以模型返回 usage 为准）。
+ */
+const IMAGE_TOKENS = 256;
+/** 单条消息允许的最大图像部件数（防 token 爆炸）。 */
+const MAX_IMAGE_PARTS = 8;
+/** data URL 最大字节（超过即拒，避免内存膨胀）。 */
+const MAX_IMAGE_DATA_URL_BYTES = 5 * 1024 * 1024;
 /** 单条技能「做法」截断长度。 */
 const SKILL_PROMPT_MAX = 400;
 /** 子代理默认步数预算。 */
@@ -156,6 +169,120 @@ export function estimateTokens(text: string): number {
   }
   const other = text.length - cjk;
   return cjk + Math.ceil(other / 4);
+}
+
+/** 消息内容的 token 估算：字符串按文本，部件数组按 text/image 分别计。 */
+function contentTokens(content: ModelMessage["content"]): number {
+  if (typeof content === "string") return estimateTokens(content);
+  if (Array.isArray(content)) {
+    return content.reduce(
+      (sum, part) =>
+        sum + (part.type === "image_url" ? IMAGE_TOKENS : estimateTokens(part.text)),
+      0,
+    );
+  }
+  return 0;
+}
+
+/** 部件数组里纯文本拼接（供消息正文与标题用）。 */
+function flattenPartsText(parts: ContentPart[]): string {
+  return parts
+    .filter((part): part is Extract<ContentPart, { type: "text" }> => part.type === "text")
+    .map((part) => part.text)
+    .join(" ")
+    .trim();
+}
+
+const IMAGE_MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+};
+
+/** 图像 url 解析为 data URL：data/http(s) 原样，相对路径读盘转 base64。 */
+function resolveImageUrl(url: string, workspaceRoot: string): string {
+  if (url.startsWith("data:")) return url;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  const resolved = path.resolve(workspaceRoot, url);
+  const rel = path.relative(workspaceRoot, resolved);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new KernelError(
+      "image path escapes workspace",
+      400,
+      "image_path_outside_workspace",
+    );
+  }
+  const mime = IMAGE_MIME[path.extname(resolved).toLowerCase()];
+  if (!mime) {
+    throw new KernelError("unsupported image type", 400, "unsupported_image_type");
+  }
+  const buf = fsSync.readFileSync(resolved);
+  if (buf.byteLength > MAX_IMAGE_DATA_URL_BYTES) {
+    throw new KernelError("image too large", 413, "image_too_large");
+  }
+  return "data:" + mime + ";base64," + buf.toString("base64");
+}
+
+/**
+ * 校验并规范化用户消息的 parts：形状、图像数量、路径不越界。
+ * 越界/超限抛 KernelError（400/413），由调用方在摄入期即拒绝。
+ */
+export function normalizeParts(
+  parts: unknown,
+  workspaceRoot: string,
+): ContentPart[] {
+  if (!Array.isArray(parts) || parts.length === 0) {
+    throw new KernelError("parts must be a non-empty array", 400, "bad_parts");
+  }
+  if (parts.length > 64) {
+    throw new KernelError("too many parts", 413, "too_many_parts");
+  }
+  const normalized: ContentPart[] = [];
+  let images = 0;
+  for (const raw of parts) {
+    if (!raw || typeof raw !== "object") {
+      throw new KernelError("invalid part", 400, "bad_parts");
+    }
+    const part = raw as ContentPart;
+    if (part.type === "text") {
+      if (typeof part.text !== "string") {
+        throw new KernelError("text part needs a string", 400, "bad_parts");
+      }
+      normalized.push({ type: "text", text: part.text });
+      continue;
+    }
+    if (part.type === "image_url") {
+      const url = part.image_url?.url;
+      if (typeof url !== "string" || !url) {
+        throw new KernelError("image part needs a url", 400, "bad_parts");
+      }
+      if (!url.startsWith("data:") && !url.startsWith("http://") && !url.startsWith("https://")) {
+        /* 相对路径：摄入期即校验不越界，构建期再读盘。 */
+        const resolved = path.resolve(workspaceRoot, url);
+        const rel = path.relative(workspaceRoot, resolved);
+        if (rel.startsWith("..") || path.isAbsolute(rel)) {
+          throw new KernelError(
+            "image path escapes workspace",
+            400,
+            "image_path_outside_workspace",
+          );
+        }
+      }
+      images += 1;
+      if (images > MAX_IMAGE_PARTS) {
+        throw new KernelError("too many images", 413, "too_many_images");
+      }
+      normalized.push({ type: "image_url", image_url: { url } });
+      continue;
+    }
+    throw new KernelError("unsupported part type", 400, "bad_parts");
+  }
+  if (normalized.length === 0) {
+    throw new KernelError("parts must be a non-empty array", 400, "bad_parts");
+  }
+  return normalized;
 }
 
 function canonical(value: unknown): unknown {
@@ -440,10 +567,14 @@ export class AgentKernel {
     content: string,
     options: RunOptions = {},
   ): Promise<{ runId: string }> {
-    const text = content.trim();
-    if (!text) throw new KernelError("message is empty", 400, "empty_message");
-    if (text.length > 20_000) {
-      throw new KernelError("message is too long", 413, "message_too_long");
+    const rawParts = options.parts;
+    const hasParts = Array.isArray(rawParts) && rawParts.length > 0;
+    const text = hasParts ? "" : content.trim();
+    if (!hasParts) {
+      if (!text) throw new KernelError("message is empty", 400, "empty_message");
+      if (text.length > 20_000) {
+        throw new KernelError("message is too long", 413, "message_too_long");
+      }
     }
     const modelName = options.model ?? this.defaultModelName;
     if (!this.models.has(modelName)) {
@@ -468,6 +599,10 @@ export class AgentKernel {
     );
     const session = this.store.getSession(sessionId);
     if (!session) throw new KernelError("session not found", 404, "not_found");
+    const parts = hasParts
+      ? normalizeParts(rawParts, session.workspace)
+      : undefined;
+    const messageText = parts ? flattenPartsText(parts) : text;
     /* 本次显式传值优先；没传就取会话保存的模式。传值只在本次 run 生效，
        不回写会话——API 层与内核都遵守这一条。 */
     const permissionMode = options.permissionMode ?? session.permissionMode;
@@ -495,7 +630,7 @@ export class AgentKernel {
     this.autoResumeAttempts.delete(sessionId);
 
     if (session.title === "新会话") {
-      const title = text.replace(/\s+/g, " ").slice(0, 32);
+      const title = messageText.replace(/\s+/g, " ").slice(0, 32);
       const updated = this.store.updateSession(sessionId, { title });
       if (updated) this.emit(sessionId, undefined, "session.updated", { session: updated });
     }
@@ -509,7 +644,8 @@ export class AgentKernel {
     const message = this.store.addMessage({
       sessionId,
       role: "user",
-      content: text,
+      content: messageText,
+      ...(parts ? { parts } : {}),
     });
     this.emit(sessionId, undefined, "message.created", { message });
 
@@ -1609,7 +1745,9 @@ export class AgentKernel {
     }
     for (const unit of kept) {
       for (const message of unit) {
-        messages.push(this.toModelMessage(message));
+        messages.push(
+          this.toModelMessage(message, run?.workspaceRoot ?? this.workspaceRoot),
+        );
       }
     }
     if (run) this.attachStatusBar(messages, run);
@@ -1790,7 +1928,14 @@ export class AgentKernel {
     const status = this.buildStatusBar(run);
     if (!status) return;
     const last = messages[messages.length - 1];
-    if (!last || last.role !== "tool" || !last.content) return;
+    if (
+      !last ||
+      last.role !== "tool" ||
+      typeof last.content !== "string" ||
+      !last.content
+    ) {
+      return;
+    }
     const parsed = tryParseJson(last.content);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       /* 保留原来的缩进风格：工具结果多为 2 空格 pretty JSON，
@@ -2149,6 +2294,10 @@ export class AgentKernel {
 
   private estimateMessageTokens(message: ChatMessage): number {
     let total = MESSAGE_OVERHEAD_TOKENS + estimateTokens(message.content ?? "");
+    for (const part of message.parts ?? []) {
+      if (part.type === "image_url") total += IMAGE_TOKENS;
+      else total += estimateTokens(part.text);
+    }
     for (const call of message.toolCalls ?? []) {
       total += estimateTokens(call.name) + estimateTokens(call.arguments);
     }
@@ -2168,7 +2317,7 @@ export class AgentKernel {
     for (const message of messages) {
       const cost =
         MESSAGE_OVERHEAD_TOKENS +
-        estimateTokens(message.content ?? "") +
+        contentTokens(message.content) +
         (message.tool_calls ?? []).reduce(
           (inner, call) =>
             inner + estimateTokens(call.function.name) + estimateTokens(call.function.arguments),
@@ -2215,7 +2364,10 @@ export class AgentKernel {
     };
   }
 
-  private toModelMessage(message: ChatMessage): ModelMessage {
+  private toModelMessage(
+    message: ChatMessage,
+    workspaceRoot: string,
+  ): ModelMessage {
     if (message.role === "assistant") {
       return {
         role: "assistant",
@@ -2238,7 +2390,31 @@ export class AgentKernel {
         ...(message.toolCallId ? { tool_call_id: message.toolCallId } : {}),
       };
     }
+    if (message.role === "user" && message.parts?.length) {
+      const parts = this.userPartsContent(message, workspaceRoot);
+      if (parts) return { role: "user", content: parts };
+    }
     return { role: message.role, content: message.content };
+  }
+
+  /**
+   * 用户消息的多模态部件 → 模型消息内容。
+   * data/http(s) 图像原样透传；工作区相对路径读盘转 data URL
+   *（路径越界在摄入期已被 normalizeParts 拒绝，这里再防御一次）。
+   */
+  private userPartsContent(
+    message: ChatMessage,
+    workspaceRoot: string,
+  ): ContentPart[] | null {
+    const parts = message.parts;
+    if (!parts || parts.length === 0) return null;
+    return parts.map((part) => {
+      if (part.type === "text") return { type: "text", text: part.text };
+      return {
+        type: "image_url",
+        image_url: { url: resolveImageUrl(part.image_url.url, workspaceRoot) },
+      };
+    });
   }
 
   /**
