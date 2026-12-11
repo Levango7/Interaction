@@ -208,7 +208,9 @@ describe("设置独立页面", () => {
 
     await openGroup("记忆");
     const memory = findItem("记忆");
-    expect(memory.className).toContain("is-unavailable");
+    /* 记忆三件套已迁入内核（PR-007），不再标「未接入」。 */
+    expect(memory.className).not.toContain("is-unavailable");
+    expect(memory.textContent).toContain("可用");
   });
 
   it("用量统计是设置分类：进入后在主区承载用量页，不再跳主导航", async () => {
