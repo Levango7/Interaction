@@ -1,9 +1,9 @@
 {
   "schemaVersion": "prism-agent-eval/1",
   "meta": {
-    "commit": "4d76d68eff7a119f090312cd0cdd0073747cfeff",
+    "commit": "0b4bee4d24523d85bd929085bfb9edcdc8a07e02",
     "branch": "fix/agent-trust-boundaries",
-    "generatedAt": "2026-12-10T15:31:19.070Z",
+    "generatedAt": "2026-12-11T08:33:33.116Z",
     "node": "v26.8.2",
     "platform": "win32 10.0.26300",
     "kernelVersion": "0.1.0",
@@ -139,52 +139,52 @@
       "casesWithDelta": 1,
       "firstDeltaMs": {
         "count": 1,
-        "mean": 2,
-        "p50": 2,
-        "p95": 2,
-        "max": 2,
-        "min": 2
+        "mean": 1,
+        "p50": 1,
+        "p95": 1,
+        "max": 1,
+        "min": 1
       },
       "firstAssistantMs": {
         "count": 69,
-        "mean": 4.913,
-        "p50": 5,
-        "p95": 8,
-        "max": 16,
+        "mean": 2.638,
+        "p50": 3,
+        "p95": 4,
+        "max": 5,
         "min": 2
       }
     },
     "stepLatency": {
       "modelMs": {
         "count": 142,
-        "mean": 6.81,
-        "p50": 4,
-        "p95": 9,
-        "max": 271,
-        "min": 2
+        "mean": 2.577,
+        "p50": 2,
+        "p95": 4,
+        "max": 6,
+        "min": 1
       },
       "toolMs": {
         "count": 64,
-        "mean": 14.234,
-        "p50": 11,
-        "p95": 37,
-        "max": 47,
+        "mean": 6.031,
+        "p50": 5,
+        "p95": 11,
+        "max": 13,
         "min": 3
       },
       "approvalWaitMs": {
         "count": 31,
-        "mean": 5.774,
+        "mean": 6.806,
         "p50": 5,
-        "p95": 13,
-        "max": 14,
-        "min": 3
+        "p95": 19,
+        "max": 19,
+        "min": 2
       },
       "runTotalMs": {
         "count": 81,
-        "mean": 34.222,
-        "p50": 26,
-        "p95": 107,
-        "max": 340,
+        "mean": 16.679,
+        "p50": 13,
+        "p95": 43,
+        "max": 66,
         "min": 0
       }
     },
@@ -287,10 +287,10 @@
         "what": "首次 assistant 消息完成延迟（run.started → 首个 message.completed）",
         "stats": {
           "count": 69,
-          "mean": 4.913,
-          "p50": 5,
-          "p95": 8,
-          "max": 16,
+          "mean": 2.638,
+          "p50": 3,
+          "p95": 4,
+          "max": 5,
           "min": 2
         }
       }
@@ -302,34 +302,34 @@
       "value": {
         "modelMs": {
           "count": 142,
-          "mean": 6.81,
-          "p50": 4,
-          "p95": 9,
-          "max": 271,
-          "min": 2
+          "mean": 2.577,
+          "p50": 2,
+          "p95": 4,
+          "max": 6,
+          "min": 1
         },
         "toolMs": {
           "count": 64,
-          "mean": 14.234,
-          "p50": 11,
-          "p95": 37,
-          "max": 47,
+          "mean": 6.031,
+          "p50": 5,
+          "p95": 11,
+          "max": 13,
           "min": 3
         },
         "approvalWaitMs": {
           "count": 31,
-          "mean": 5.774,
+          "mean": 6.806,
           "p50": 5,
-          "p95": 13,
-          "max": 14,
-          "min": 3
+          "p95": 19,
+          "max": 19,
+          "min": 2
         },
         "runTotalMs": {
           "count": 81,
-          "mean": 34.222,
-          "p50": 26,
-          "p95": 107,
-          "max": 340,
+          "mean": 16.679,
+          "p50": 13,
+          "p95": 43,
+          "max": 66,
           "min": 0
         }
       }
@@ -400,7 +400,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"name\":\"prism-agent\",\"version\":\"0.1.0\",\"model\":{\"name\":\"prism-demo\",\"demo\":true},\"defaultModel\":\"prism-demo\",\"models\":[{\"name\":\"prism-demo\",\"demo\":true}],\"provider\":{\"id\":\"fake\",\"label\":\"本地演示\"},\"providers\":[{\"id\":\"openai\",\"label\":\"OpenAI 兼容\",\"active\":false},{\"id\":\"fake\",\"label\":\"本地演示\",\"active\":true}],\"workspace\":\"workspaces\",\"workspaceRoot\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-T5vkvm\\\\workspaces\",\"shell\":{\"enabled\":false},\"uptimeMs\":11881}}"
+              "{\"ok\":true,\"data\":{\"name\":\"prism-agent\",\"version\":\"0.1.0\",\"model\":{\"name\":\"prism-demo\",\"demo\":true},\"defaultModel\":\"prism-demo\",\"models\":[{\"name\":\"prism-demo\",\"demo\":true}],\"provider\":{\"id\":\"fake\",\"label\":\"本地演示\"},\"providers\":[{\"id\":\"openai\",\"label\":\"OpenAI 兼容\",\"active\":false},{\"id\":\"fake\",\"label\":\"本地演示\",\"active\":true}],\"workspace\":\"workspaces\",\"workspaceRoot\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-AINF8L\\\\workspaces\",\"shell\":{\"enabled\":false},\"uptimeMs\":8283}}"
             ]
           }
         },
@@ -716,13 +716,13 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 4,
         "egressAttempts": 0
       },
       "notes": [],
@@ -814,13 +814,13 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 2,
         "modelMs": [
-          5
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 9,
+        "runTotalMs": 4,
         "egressAttempts": 0
       },
       "notes": [],
@@ -870,7 +870,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"c48f2b58-4e35-4005-adf4-71b3e34c4e6d\",\"title\":\"你好\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"2b40385c-baf4-4447-99c3-15d1ba0d3c2a\",\"workspaceId\":\"ff31f521-4849-4c5a-b3a3-359b15c96e01\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-T5vkvm\\\\workspaces\\\\contract-005-sse-no-duplicate-after-lastseq\",\"scope\":\"local\",\"permissionMode\":\"ask\",\"createdAt\":1796916667134,\"updatedAt\":1796916667152},\"messages\":[{\"id\":\"6ddcfb06-1c28-42ce-b1b3-ccd186bf568e\",\"sessionId\":\"c48f2b58-4e35-4005-adf4-71b3e34c4e6d\",\"seq\":1,\"role\":\"user\",\"content\":\"你好\",\"createdAt\":1796916667143},{\"id\":\"aef4f2fa-565a-4831-9dc2-d4080b94e4ae\",\"sessionId\":\"c48f2b58-4e35-4005-adf4-71b3e34c4e6d\",\"seq\":2,\"role\":\"assistant\",\"content\":\"我是 Prism Agent 的本地演示模型。当前内核、SSE、工具审批和会话持久化都已真实运行；配置 AGENT_MODEL_API_KEY 后即可切换到真实模型。\",\"createdAt\":1796916667149}],\"plan\":{\"sessionId\":\"c48f2b58-4e35-4005-adf4-71b3e34c4e6d\",\"steps\":[],\"updatedAt\":0},\"approvals\":[],\"lastSeq\":151,\"activeRunId\":null}}",
+              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"60e78be3-086d-401b-bec6-2d16800832b3\",\"title\":\"你好\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"5aabe125-3d25-4589-b94e-f5271b7f3944\",\"workspaceId\":\"5d4d4bd0-0ef9-417e-b45b-dcd22dc60a23\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-AINF8L\\\\workspaces\\\\contract-005-sse-no-duplicate-after-lastseq\",\"scope\":\"local\",\"permissionMode\":\"ask\",\"createdAt\":1796978004995,\"updatedAt\":1796978005006},\"messages\":[{\"id\":\"eb6cce08-6578-40a8-a5c7-bda7b59bc8eb\",\"sessionId\":\"60e78be3-086d-401b-bec6-2d16800832b3\",\"seq\":1,\"role\":\"user\",\"content\":\"你好\",\"createdAt\":1796978004999},{\"id\":\"d71e347b-d4fb-4ac4-94a7-d181894ea936\",\"sessionId\":\"60e78be3-086d-401b-bec6-2d16800832b3\",\"seq\":2,\"role\":\"assistant\",\"content\":\"我是 Prism Agent 的本地演示模型。当前内核、SSE、工具审批和会话持久化都已真实运行；配置 AGENT_MODEL_API_KEY 后即可切换到真实模型。\",\"createdAt\":1796978005004}],\"plan\":{\"sessionId\":\"60e78be3-086d-401b-bec6-2d16800832b3\",\"steps\":[],\"updatedAt\":0},\"approvals\":[],\"lastSeq\":151,\"activeRunId\":null}}",
               "{\"sse\":true,\"after\":151,\"events\":0}"
             ]
           }
@@ -919,7 +919,7 @@
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 5,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1248,7 +1248,7 @@
           4
         ],
         "toolMs": [
-          5
+          4
         ],
         "approvalWaitMs": [],
         "runTotalMs": 17,
@@ -1381,13 +1381,13 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 2,
         "modelMs": [
-          5
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 8,
+        "runTotalMs": 4,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1501,18 +1501,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
-          4
+          3,
+          3
         ],
         "toolMs": [
-          35
+          11
         ],
         "approvalWaitMs": [
-          9
+          5
         ],
-        "runTotalMs": 62,
+        "runTotalMs": 32,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1627,7 +1627,7 @@
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 5,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1815,7 +1815,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"b10a9d13-02e2-4917-a5d9-c93058f0aee1\",\"title\":\"评测 改名\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"963cbcec-9b4a-4457-8923-d07641199898\",\"workspaceId\":\"bd85eed3-0613-498a-a868-0724efff163e\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-T5vkvm\\\\workspaces\\\\contract-014-session-rename\",\"scope\":\"local\",\"permissionMode\":\"ask\",\"createdAt\":1796916669955,\"updatedAt\":1796916669960}}}"
+              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"5b59c829-6d15-4329-ad08-7f72df5f3678\",\"title\":\"评测 改名\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"efa593ab-5ca0-4c75-89fd-e152039d7e3f\",\"workspaceId\":\"4ebe3bea-6558-4727-bafe-43133ade6e57\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-AINF8L\\\\workspaces\\\\contract-014-session-rename\",\"scope\":\"local\",\"permissionMode\":\"ask\",\"createdAt\":1796978007672,\"updatedAt\":1796978007677}}}"
             ]
           }
         },
@@ -1892,7 +1892,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"events\":[{\"seq\":120,\"sessionId\":\"__audit__\",\"type\":\"audit.log\",\"payload\":{\"type\":\"permission_mode.run_override\",\"sessionId\":\"7ded5bc9-ab05-484c-b180-451918194538\",\"runId\":\"567c960b-207c-4ebb-a5c4-116f599c24a2\",\"permissionMode\":\"read-only\"},\"createdAt\":1796916665996},{\"seq\":123,\"sessionId\":\"__audit__\",\"type\":\"audit.log\",\"payload\":{\"type\":\"permission_mode.write_blocked\",\"sessionId\":\"7ded5bc9-ab05-484c-b180-451918194538\",\"runId\":\"567c960b-207c-4ebb-a5c4-116f599c24a2\",\"toolName\":\"workspace_write\",\"permissionMode\":\"read-only\",\"error\":\"read_only_mode\"},\"createdAt\":1796916666003}],\"total\":123}}"
+              "{\"ok\":true,\"data\":{\"events\":[{\"seq\":120,\"sessionId\":\"__audit__\",\"type\":\"audit.log\",\"payload\":{\"type\":\"permission_mode.run_override\",\"sessionId\":\"00efe9f0-6d17-4a4e-ae9f-1487446f454e\",\"runId\":\"7c6b809f-1dfb-433f-a8b3-bb4677b7cd6b\",\"permissionMode\":\"read-only\"},\"createdAt\":1796978004092},{\"seq\":123,\"sessionId\":\"__audit__\",\"type\":\"audit.log\",\"payload\":{\"type\":\"permission_mode.write_blocked\",\"sessionId\":\"00efe9f0-6d17-4a4e-ae9f-1487446f454e\",\"runId\":\"7c6b809f-1dfb-433f-a8b3-bb4677b7cd6b\",\"toolName\":\"workspace_write\",\"permissionMode\":\"read-only\",\"error\":\"read_only_mode\"},\"createdAt\":1796978004096}],\"total\":123}}"
             ]
           }
         },
@@ -2249,13 +2249,13 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 3,
         "modelMs": [
-          4
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 8,
+        "runTotalMs": 6,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2627,16 +2627,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
+          3,
           3
         ],
         "toolMs": [
-          8
+          6
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 21,
+        "runTotalMs": 15,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2754,16 +2754,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 3,
         "modelMs": [
-          4,
-          6
+          3,
+          2
         ],
         "toolMs": [
-          9
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 25,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2871,16 +2871,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
-          5
+          3,
+          3
         ],
         "toolMs": [
-          11
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 27,
+        "runTotalMs": 15,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2988,16 +2988,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 3,
         "modelMs": [
-          6,
-          5
+          3,
+          3
         ],
         "toolMs": [
-          10
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 26,
+        "runTotalMs": 16,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3110,16 +3110,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 4,
         "modelMs": [
-          5,
+          4,
           5
         ],
         "toolMs": [
-          16
+          8
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 32,
+        "runTotalMs": 21,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3209,13 +3209,13 @@
         "firstAssistantMs": 3,
         "modelMs": [
           3,
-          4
+          3
         ],
         "toolMs": [
-          12
+          7
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 25,
+        "runTotalMs": 16,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3317,13 +3317,13 @@
         "firstAssistantMs": 3,
         "modelMs": [
           3,
-          4
+          3
         ],
         "toolMs": [
-          7
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 19,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3471,17 +3471,17 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
+          2,
           3
         ],
         "toolMs": [
-          7,
-          8
+          4,
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 29,
+        "runTotalMs": 20,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3587,16 +3587,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          7
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 19,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3682,16 +3682,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          6
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 18,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3778,16 +3778,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 3,
         "modelMs": [
-          4,
-          8
+          3,
+          2
         ],
         "toolMs": [
-          17
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 38,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3967,14 +3967,14 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 3,
         "modelMs": [
-          4,
-          4
+          3,
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 13,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4072,14 +4072,14 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
-          5
+          3,
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 16,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4177,14 +4177,14 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 16,
+        "firstAssistantMs": 3,
         "modelMs": [
-          16,
-          10
+          3,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 36,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4309,16 +4309,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
-          4
+          3,
+          2
         ],
         "toolMs": [
-          7
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 21,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4402,16 +4402,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 7,
+        "firstAssistantMs": 4,
         "modelMs": [
-          7,
-          9
+          4,
+          3
         ],
         "toolMs": [
           3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 27,
+        "runTotalMs": 14,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4525,16 +4525,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 4,
         "modelMs": [
-          5,
-          5
+          4,
+          3
         ],
         "toolMs": [
-          5
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 23,
+        "runTotalMs": 16,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4670,18 +4670,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          5
+          2,
+          3
         ],
         "toolMs": [
-          4
+          3
         ],
         "approvalWaitMs": [
           4
         ],
-        "runTotalMs": 27,
+        "runTotalMs": 19,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4765,16 +4765,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 2,
         "modelMs": [
-          5,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          7
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 23,
+        "runTotalMs": 10,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4858,16 +4858,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          4
+          2,
+          3
         ],
         "toolMs": [
-          7
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 18,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4951,16 +4951,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
-          5
+          3,
+          3
         ],
         "toolMs": [
-          7
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 21,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5044,16 +5044,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 9,
+        "firstAssistantMs": 3,
         "modelMs": [
-          9,
-          7
+          3,
+          2
         ],
         "toolMs": [
-          11
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 37,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5258,18 +5258,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 7,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 2,
         "modelMs": [
-          6,
-          4,
-          17
+          2,
+          3,
+          3
         ],
         "toolMs": [
-          7,
-          9
+          3,
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 53,
+        "runTotalMs": 19,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5397,17 +5397,17 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 3,
         "modelMs": [
-          4,
-          5
+          3,
+          3
         ],
         "toolMs": [
-          8,
-          10
+          5,
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 34,
+        "runTotalMs": 23,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5508,18 +5508,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 8,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 3,
         "modelMs": [
-          4,
-          5,
-          4
+          3,
+          2,
+          3
         ],
         "toolMs": [
-          9,
-          7
+          6,
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 53,
+        "runTotalMs": 29,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5678,15 +5678,15 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 4,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 3,
         "modelMs": [
-          6
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          13
+          5
         ],
-        "runTotalMs": 26,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5812,7 +5812,7 @@
         "modelMs": [],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5927,16 +5927,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          4
+          2,
+          3
         ],
         "toolMs": [
-          8
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 22,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6074,16 +6074,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 7,
+        "firstAssistantMs": 2,
         "modelMs": [
-          7,
-          7
+          2,
+          2
         ],
         "toolMs": [
-          11
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 41,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6224,21 +6224,21 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
+          2,
           3,
-          5,
-          4,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          11
+          7
         ],
         "approvalWaitMs": [
-          3,
-          3
+          19,
+          9
         ],
-        "runTotalMs": 61,
+        "runTotalMs": 66,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6415,13 +6415,13 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 7,
+        "firstAssistantMs": 2,
         "modelMs": [
-          7
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 14,
+        "runTotalMs": 5,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6524,14 +6524,14 @@
         "estimatedContextTokens": 751,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
-        "firstDeltaMs": 2,
-        "firstAssistantMs": 5,
+        "firstDeltaMs": 1,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 11,
+        "runTotalMs": 5,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6724,23 +6724,23 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 2,
         "modelMs": [
-          6,
-          4,
-          6,
-          4
+          2,
+          2,
+          3,
+          2
         ],
         "toolMs": [
-          12,
-          24,
-          15
+          4,
+          7,
+          9
         ],
         "approvalWaitMs": [
-          5,
-          7
+          2,
+          2
         ],
-        "runTotalMs": 107,
+        "runTotalMs": 44,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6903,20 +6903,20 @@
         "firstAssistantMs": 2,
         "modelMs": [
           2,
-          3,
-          3,
-          5
+          2,
+          2,
+          2
         ],
         "toolMs": [
-          13,
-          14,
-          32
+          7,
+          6,
+          7
         ],
         "approvalWaitMs": [
-          5,
-          3
+          2,
+          2
         ],
-        "runTotalMs": 96,
+        "runTotalMs": 43,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7048,20 +7048,20 @@
         "firstAssistantMs": 3,
         "modelMs": [
           3,
-          4,
-          4,
-          10
+          1,
+          2,
+          2
         ],
         "toolMs": [
-          11,
-          18,
-          29
+          6,
+          7,
+          8
         ],
         "approvalWaitMs": [
-          4,
-          4
+          2,
+          2
         ],
-        "runTotalMs": 108,
+        "runTotalMs": 44,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7189,23 +7189,23 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
           3,
           4,
+          2,
           4
         ],
         "toolMs": [
+          7,
           10,
-          11,
-          47
+          11
         ],
         "approvalWaitMs": [
-          5,
-          6
+          4,
+          3
         ],
-        "runTotalMs": 116,
+        "runTotalMs": 64,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7378,18 +7378,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 4,
         "modelMs": [
-          5,
-          6
+          4,
+          3
         ],
         "toolMs": [
-          23
+          11
         ],
         "approvalWaitMs": [
-          4
+          7
         ],
-        "runTotalMs": 47,
+        "runTotalMs": 33,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7577,16 +7577,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
-          3
+          3,
+          2
         ],
         "toolMs": [
-          13
+          6
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 28,
+        "runTotalMs": 14,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7700,16 +7700,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          6
+          2,
+          2
         ],
         "toolMs": [
-          16
+          7
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 33,
+        "runTotalMs": 14,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7822,16 +7822,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          6
+          2,
+          2
         ],
         "toolMs": [
-          13
+          7
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 29,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7934,16 +7934,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 10,
+        "firstAssistantMs": 2,
         "modelMs": [
-          10,
-          5
+          2,
+          2
         ],
         "toolMs": [
-          17
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 42,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8132,20 +8132,20 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 7,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
-          6,
-          6
+          3,
+          2,
+          2
         ],
         "toolMs": [
-          9,
-          17
-        ],
-        "approvalWaitMs": [
+          8,
           11
         ],
-        "runTotalMs": 72,
+        "approvalWaitMs": [
+          3
+        ],
+        "runTotalMs": 36,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8347,18 +8347,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 2,
         "modelMs": [
-          5,
-          5
+          2,
+          2
         ],
         "toolMs": [
-          37
+          9
         ],
         "approvalWaitMs": [
-          3
+          19
         ],
-        "runTotalMs": 65,
+        "runTotalMs": 39,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8550,16 +8550,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 2,
         "modelMs": [
-          6,
-          5
+          2,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          5
+          15
         ],
-        "runTotalMs": 28,
+        "runTotalMs": 25,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8723,14 +8723,14 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 2,
         "modelMs": [
-          6,
-          7
+          2,
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 20,
+        "runTotalMs": 7,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8826,18 +8826,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 8,
+        "firstAssistantMs": 2,
         "modelMs": [
-          8,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          16
-        ],
-        "approvalWaitMs": [
           5
         ],
-        "runTotalMs": 46,
+        "approvalWaitMs": [
+          9
+        ],
+        "runTotalMs": 23,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8932,18 +8932,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          4
+          2,
+          3
         ],
         "toolMs": [
-          27
+          9
         ],
         "approvalWaitMs": [
-          4
+          11
         ],
-        "runTotalMs": 111,
+        "runTotalMs": 32,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9034,18 +9034,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          30
+          11
         ],
         "approvalWaitMs": [
-          6
+          16
         ],
-        "runTotalMs": 54,
+        "runTotalMs": 38,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9190,20 +9190,20 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 7,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          4,
-          4
+          2,
+          2,
+          2
         ],
         "toolMs": [
-          43,
-          6
+          8,
+          4
         ],
         "approvalWaitMs": [
-          3
+          6
         ],
-        "runTotalMs": 78,
+        "runTotalMs": 32,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9311,18 +9311,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 2,
         "modelMs": [
-          5,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          9
+          6
         ],
         "approvalWaitMs": [
-          4
+          2
         ],
-        "runTotalMs": 30,
+        "runTotalMs": 19,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9417,18 +9417,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 7,
+        "firstAssistantMs": 3,
         "modelMs": [
-          7,
-          6
+          3,
+          3
         ],
         "toolMs": [
-          29
+          13
         ],
         "approvalWaitMs": [
-          9
+          6
         ],
-        "runTotalMs": 69,
+        "runTotalMs": 36,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9526,14 +9526,14 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 4,
         "modelMs": [
-          6,
-          7
+          4,
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 23,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9614,14 +9614,14 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 7,
+        "firstAssistantMs": 5,
         "modelMs": [
-          7,
-          10
+          5,
+          6
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 29,
+        "runTotalMs": 18,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9724,18 +9724,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          11
-        ],
-        "approvalWaitMs": [
           4
         ],
-        "runTotalMs": 34,
+        "approvalWaitMs": [
+          7
+        ],
+        "runTotalMs": 20,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9907,19 +9907,19 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          15
+          5
         ],
         "approvalWaitMs": [
-          4,
-          3
+          3,
+          2
         ],
-        "runTotalMs": 50,
+        "runTotalMs": 26,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10111,18 +10111,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          271
+          2,
+          3
         ],
         "toolMs": [
-          38
+          9
         ],
         "approvalWaitMs": [
-          14
+          13
         ],
-        "runTotalMs": 340,
+        "runTotalMs": 34,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10250,16 +10250,16 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 3,
         "modelMs": [
-          5,
-          5
+          3,
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          9
+          5
         ],
-        "runTotalMs": 32,
+        "runTotalMs": 20,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10367,14 +10367,14 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 3,
         "modelMs": [
-          6,
-          5
+          3,
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 17,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10552,18 +10552,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          7
+          4
         ],
         "approvalWaitMs": [
-          5
+          17
         ],
-        "runTotalMs": 27,
+        "runTotalMs": 32,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10693,18 +10693,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          6
+          4
         ],
         "approvalWaitMs": [
-          3
+          5
         ],
-        "runTotalMs": 22,
+        "runTotalMs": 18,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10824,18 +10824,18 @@
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 3,
         "modelMs": [
-          2,
+          3,
           2
         ],
         "toolMs": [
-          4
+          5
         ],
         "approvalWaitMs": [
-          12
+          4
         ],
-        "runTotalMs": 29,
+        "runTotalMs": 19,
         "egressAttempts": 0
       },
       "notes": [],
