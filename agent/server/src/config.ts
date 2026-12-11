@@ -144,6 +144,15 @@ export interface AppConfig {
   version: string;
   /** 配置的 MCP 服务器列表（AGENT_MCP_SERVERS）。 */
   mcpServers?: McpServerConfig[];
+  /** 联网工具（web_search / web_fetch）配置。 */
+  web: {
+    searchEnabled: boolean;
+    searchEndpoint?: string;
+    allowHosts: string[];
+    fetchMaxBytes: number;
+    fetchTimeoutMs: number;
+    maxRedirects: number;
+  };
 }
 
 export function loadConfig(): AppConfig {
@@ -247,6 +256,27 @@ export function loadConfig(): AppConfig {
           ),
         }
       : {}),
+    web: {
+      searchEnabled:
+        envString("AGENT_WEB_SEARCH_ENABLED") === undefined
+          ? true
+          : /^(1|true|yes|on)$/i.test(
+              envString("AGENT_WEB_SEARCH_ENABLED") as string,
+            ),
+      ...(envString("AGENT_WEB_SEARCH_ENDPOINT")
+        ? {
+            searchEndpoint: envString(
+              "AGENT_WEB_SEARCH_ENDPOINT",
+            ) as string,
+          }
+        : {}),
+      allowHosts: envList("AGENT_WEB_ALLOW_HOSTS", []).map((item) =>
+        item.toLowerCase(),
+      ),
+      fetchMaxBytes: envNumber("AGENT_WEB_FETCH_MAX_BYTES", 1_000_000),
+      fetchTimeoutMs: envNumber("AGENT_WEB_FETCH_TIMEOUT_MS", 10_000),
+      maxRedirects: envNumber("AGENT_WEB_MAX_REDIRECTS", 3),
+    },
   };
 }
 
