@@ -38,6 +38,14 @@ function envFlag(name: string): boolean {
   return raw ? /^(1|true|yes|on)$/i.test(raw) : false;
 }
 
+function envBoolean(name: string, fallback: boolean): boolean {
+  const raw = envString(name);
+  if (!raw) return fallback;
+  if (/^(0|false|no|off)$/i.test(raw)) return false;
+  if (/^(1|true|yes|on)$/i.test(raw)) return true;
+  return fallback;
+}
+
 /** 从 package.json 原文里取出合法版本号；内容损坏或缺字段一律视为「没有版本」。 */
 export function parsePackageVersion(raw: string): string | null {
   try {
@@ -134,6 +142,8 @@ export interface AppConfig {
   verifierModel?: string;
   /** 控制面调度：瞬态失败自动续跑；缺省关闭。 */
   autoResume?: { maxAttempts: number; delayMs: number };
+  /** PTC 程序化工具编排（run_code）；缺省开启。 */
+  runCodeEnabled: boolean;
   /** 宿主提供的外部工具服务地址（宿主自己有场景工具时用）。 */
   externalToolUrl?: string;
   externalToolToken?: string;
@@ -210,6 +220,7 @@ export function loadConfig(): AppConfig {
     contextTokenBudget: envNumber("AGENT_CONTEXT_TOKEN_BUDGET", 12_000),
     maxToolResultChars: envNumber("AGENT_MAX_TOOL_RESULT_CHARS", 40_000),
     maxRunDurationMs: envNumber("AGENT_MAX_RUN_MS", 30 * 60 * 1000),
+    runCodeEnabled: envBoolean("AGENT_RUN_CODE", false),
     ...(envString("AGENT_VERIFIER_MODEL")
       ? { verifierModel: envString("AGENT_VERIFIER_MODEL") as string }
       : {}),

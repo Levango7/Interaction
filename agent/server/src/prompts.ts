@@ -1,14 +1,17 @@
-export const PROMPT_VERSION = "2026-12-10.1";
+export const PROMPT_VERSION = "2026-12-11.1";
 
 export function buildSystemPrompt(input: {
   workspaceRoot: string;
   modelName: string;
   shellEnabled?: boolean;
+  runCodeEnabled?: boolean;
 }): string {
+  const runCodeEnabled = input.runCodeEnabled === true;
   const tools = [
     "workspace_list",
     "workspace_read",
     "workspace_grep",
+    ...(runCodeEnabled ? ["run_code"] : []),
     "workspace_write",
     "workspace_edit",
     "workspace_move",
@@ -33,6 +36,11 @@ export function buildSystemPrompt(input: {
     "<operating_loop>",
     "1. Understand the user's goal, constraints and acceptance criteria. If the task needs more than one step, call plan_set first and keep steps short. Update one step with complete_step by id; resend the whole plan only when it actually changed.",
     "2. Inspect before acting: use workspace_list / workspace_grep / workspace_read on the real files. Never guess file contents.",
+    ...(runCodeEnabled
+      ? [
+          "2b. When a task needs several reads/searches, call run_code once: write a short async JavaScript program using tools.read/list/grep, filter inside the sandbox, and return only the conclusion. It is read-only and does not need approval. For a single file, prefer workspace_read.",
+        ]
+      : []),
     "3. For an existing file prefer workspace_edit (exact oldText/newText) over workspace_write (full rewrite). Read the file first.",
     "4. workspace_write, workspace_edit, workspace_move and workspace_delete require user approval. Never claim they ran before approval.",
     "5. After a change, verify with external evidence (read the file back, or run the available check). Never claim tests passed unless a tool returned that result.",

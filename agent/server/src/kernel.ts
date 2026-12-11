@@ -142,6 +142,13 @@ const MUTATING_TOOLS = new Set([
   "workspace_move",
   "workspace_delete",
 ]);
+/** run_code 沙盒只能调用这些只读工具；不按 readOnly 泛化，避免新工具被自动放行。 */
+const RUN_CODE_CHILD_TOOLS = new Set([
+  "workspace_read",
+  "workspace_list",
+  "workspace_grep",
+  "tool_result_read",
+]);
 /** 每条消息的固定开销（role / 分隔符等），粗估用。 */
 const MESSAGE_OVERHEAD_TOKENS = 4;
 
@@ -1153,6 +1160,19 @@ export class AgentKernel {
             content: message.content.slice(start, start + size),
             truncated: start + size < totalChars,
           };
+        },
+        callTool: async (name: string, args: Record<string, unknown>) => {
+          if (!RUN_CODE_CHILD_TOOLS.has(name)) {
+            return {
+              isError: true,
+              content: JSON.stringify({
+                error: "tool_not_allowed",
+                tool: name,
+                hint: "run_code can only call workspace_read, workspace_list, workspace_grep and tool_result_read.",
+              }),
+            };
+          }
+          return this.tools.dispatch(name, args, toolContext);
         },
       };
       let result = await this.tools.dispatch(call.name, parsedArgs, toolContext);

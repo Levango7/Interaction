@@ -37,6 +37,11 @@ export class ToolRegistry {
     this.byName.set(tool.name, tool);
   }
 
+  /** 按配置关闭某个内置工具（例如 AGENT_RUN_CODE=0）。 */
+  unregister(name: string): void {
+    this.byName.delete(name);
+  }
+
   /**
    * 挂上宿主提供的外部工具。
    *
