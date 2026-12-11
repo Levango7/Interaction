@@ -12,7 +12,16 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("prismDesktop", {
   isDesktop: true,
 
-  /** 启动握手：拿到 API 基址、一次性 token、模型配置状态。 */
+  /**
+   * 启动握手：拿到 API 基址、一次性 token、模型配置状态。
+   * @returns {Promise<{ hasKey: boolean, needsModelSetup: boolean, base: string,
+   *   model: string, temperature: number, priceInput: number|null,
+   *   priceOutput: number|null, currency: string, apiBase: string|null,
+   *   token: string|null, workspace: string, version: string, platform: string,
+   *   isDesktop: true, lastError: string|null }>}
+   *   needsModelSetup = !hasKey：为 true 时前端应在设置页高亮「模型设置」并显示引导条；
+   *   首启不再自动弹独立接入窗口，无 Key 也先进主界面（demo 内核可用）。
+   */
   bootstrap: () => ipcRenderer.invoke("prism:bootstrap"),
 
   /** 读模型配置（不含明文 Key）。 */
@@ -47,7 +56,7 @@ contextBridge.exposeInMainWorld("prismDesktop", {
   /** 交系统浏览器打开（主进程校验 http/https）。 */
   openExternal: (url) => ipcRenderer.invoke("prism:open-external", url),
 
-  /** 打开桌面端自带的「模型接入」窗口 —— 模型配置的**唯一**入口。 */
+  /** 按需重新打开模型接入浮层（首启引导已改由设置页「模型设置」子页面承担）。 */
   openModelSetup: () => ipcRenderer.invoke("prism:open-model-setup"),
 
   getAutoLaunch: () => ipcRenderer.invoke("prism:get-autolaunch"),

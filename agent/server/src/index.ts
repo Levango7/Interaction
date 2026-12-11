@@ -8,6 +8,7 @@ import { loadConfig } from "./config.js";
 import { EventBus } from "./events.js";
 import { AgentKernel, KernelError } from "./kernel.js";
 import { FakeModel, OpenAIModel } from "./model.js";
+import { estimateCost } from "./pricing.js";
 import { buildSystemPrompt } from "./prompts.js";
 import { AgentStore } from "./store.js";
 import { ToolRegistry } from "./tool-registry.js";
@@ -428,6 +429,41 @@ async function route(
 
   if (!authorized(request)) {
     sendError(response, 401, "unauthorized", "missing or invalid bearer token");
+    return;
+  }
+
+  // 跨会话用量聚合。读库异常一律 500，不降级成假 0（DL-O27）。
+  if (pathname === "/api/usage/summary" && method === "GET") {
+    try {
+      const aggregate = store.getUsageAggregate();
+      const hasUsage = aggregate.modelCalls > 0;
+      // 金额现场重算、不落库；未配/半配单价或空表时整个 cost 字段不出现。
+      const cost = hasUsage
+        ? estimateCost(
+            {
+              inputTokens: aggregate.inputTokens,
+              outputTokens: aggregate.outputTokens,
+            },
+            config.model.pricing,
+          )
+        : undefined;
+      sendOk(response, {
+        summary: {
+          hasUsage,
+          inputTokens: aggregate.inputTokens,
+          outputTokens: aggregate.outputTokens,
+          totalTokens: aggregate.totalTokens,
+          modelCalls: aggregate.modelCalls,
+          ...(cost ? { cost } : {}),
+        },
+      });
+    } catch (error) {
+      // 只记错误摘要，不打印请求体/凭据/token。
+      console.warn("[prism-agent] usage summary failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      sendError(response, 500, "internal_error", "failed to read usage summary");
+    }
     return;
   }
 

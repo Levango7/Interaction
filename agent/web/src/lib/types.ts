@@ -70,15 +70,17 @@ export interface UsageSnapshot {
 }
 
 /**
- * 本次会话累计用量（内存态，刷新即清零）。
- * 数据源：usage.updated 事件（token）+ tool.completed / run.completed 事件
- * （调用次数 / run 数）。成本不在本接口 —— 单价与金额由 #38 的定价链负责。
+ * 跨会话累计的真实模型用量（GET /api/usage/summary，唯一完整统计载体）。
+ * 只来自模型回报的 usage；totalTokens = input + output，UI 标 ≈。
+ * 未配或半配单价时 cost 字段整体不存在，不显示金额行、也不提示缺配置。
  */
-export interface UsageStats {
+export interface UsageSummary {
+  hasUsage: boolean;
   inputTokens: number;
   outputTokens: number;
-  toolCalls: number;
-  runs: number;
+  totalTokens: number;
+  modelCalls: number;
+  cost?: UsageCost;
 }
 
 export interface Session {

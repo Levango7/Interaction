@@ -438,6 +438,19 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tasks_project
     ON tasks(project_id, created_at)`,
+  /* 跨会话累计的模型调用真实 usage。纯追加事件日志：不建 version/deleted_at。
+     message_id UNIQUE 作幂等键（防 recovery 重放 / 重复 emit），INSERT OR IGNORE。 */
+  `CREATE TABLE IF NOT EXISTS usage_records (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id    TEXT    NOT NULL UNIQUE,
+    session_id    TEXT    NOT NULL,
+    run_id        TEXT,
+    model         TEXT    NOT NULL,
+    input_tokens  INTEGER NOT NULL CHECK (input_tokens  >= 0),
+    output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),
+    total_tokens  INTEGER NOT NULL CHECK (total_tokens  >= 0),
+    created_at    INTEGER NOT NULL
+  )`,
 ];
 
 export class AgentStore {
@@ -1457,6 +1470,75 @@ export class AgentStore {
       approvals: this.listApprovals(sessionId),
       lastSeq: this.lastEventSeq(sessionId),
       activeRunId: null,
+    };
+  }
+
+  /**
+   * 记录单次模型调用回报的真实 usage。
+   * message_id 是幂等键：recovery 重放 / 重复 emit 同一条 assistant 消息时，
+   * INSERT OR IGNORE 保证只计一次。写失败吞掉，绝不影响模型调用主链路。
+   */
+  recordUsage(input: {
+    messageId: string;
+    sessionId: string;
+    runId: string;
+    model: string;
+    inputTokens?: number;
+    outputTokens?: number;
+  }): void {
+    try {
+      const inputTokens = input.inputTokens ?? 0;
+      const outputTokens = input.outputTokens ?? 0;
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO usage_records
+           (message_id, session_id, run_id, model, input_tokens, output_tokens, total_tokens, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          input.messageId,
+          input.sessionId,
+          input.runId,
+          input.model,
+          inputTokens,
+          outputTokens,
+          inputTokens + outputTokens,
+          Date.now(),
+        );
+    } catch (error) {
+      // 用量落库失败不影响模型调用本身；宁可缺一条统计，也不中断主链路。
+      // messageId 是内部随机 UUID，不含用户隐私或凭据。
+      console.warn("[prism-agent] recordUsage failed", {
+        messageId: input.messageId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * 跨会话聚合：成功回报 usage 的模型调用次数 + token 总和。
+   * 空表返回全 0（路由再用 modelCalls 决定 hasUsage）。
+   */
+  getUsageAggregate(): {
+    modelCalls: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+  } {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS model_calls,
+                COALESCE(SUM(input_tokens), 0)  AS input_tokens,
+                COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                COALESCE(SUM(total_tokens), 0)  AS total_tokens
+         FROM usage_records`,
+      )
+      .get() as SqlRow;
+    return {
+      modelCalls: asNumber(row.model_calls),
+      inputTokens: asNumber(row.input_tokens),
+      outputTokens: asNumber(row.output_tokens),
+      totalTokens: asNumber(row.total_tokens),
     };
   }
 }

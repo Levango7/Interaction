@@ -794,6 +794,16 @@ export class AgentKernel {
           };
           this.lastUsage.set(run.sessionId, merged);
           this.emit(run.sessionId, run.id, "usage.updated", { usage: merged });
+          // 跨会话持久聚合：只写模型回报的真实 usage（不用 contextSnapshot 估算值）。
+          // messageId 用 assistantId 作幂等键；写失败由 store 吞掉，不影响本次调用。
+          this.store.recordUsage({
+            messageId: assistantId,
+            sessionId: run.sessionId,
+            runId: run.id,
+            model: activeModel.name,
+            inputTokens: response.usage.inputTokens,
+            outputTokens: response.usage.outputTokens,
+          });
         }
 
         if (toolCalls.length === 0) {

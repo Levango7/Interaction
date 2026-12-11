@@ -38,8 +38,6 @@ import type {
   SessionDetail,
   Task,
   UsageSnapshot,
-  UsageStats,
-  Workspace,
 } from "./types.js";
 
 type Connection = "connecting" | "live" | "offline";
@@ -88,12 +86,6 @@ export function useAgent() {
   const [streamEpoch, setStreamEpoch] = useState(0);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [usageStats, setUsageStats] = useState<UsageStats>({
-    inputTokens: 0,
-    outputTokens: 0,
-    toolCalls: 0,
-    runs: 0,
-  });
 
   const selectSession = useCallback(async (id: string) => {
     activeIdRef.current = id;
@@ -103,7 +95,6 @@ export function useAgent() {
     setRunId(null);
     setError(null);
     setActivity(null);
-    setUsageStats({ inputTokens: 0, outputTokens: 0, toolCalls: 0, runs: 0 });
     try {
       const data = await getSession(id);
       if (activeIdRef.current !== id) return;
@@ -465,24 +456,11 @@ export function useAgent() {
     }
     if (event.type === "tool.completed") {
       setActivity("工具 " + String(payload.name ?? "") + " 已完成");
-      setUsageStats((current) => ({
-        ...current,
-        toolCalls: current.toolCalls + 1,
-      }));
       return;
     }
-    if (event.type === "usage.updated") {
-      const usage = payload.usage as
-        | { inputTokens?: number; outputTokens?: number }
-        | undefined;
-      if (!usage) return;
-      setUsageStats((current) => ({
-        ...current,
-        inputTokens: current.inputTokens + (usage.inputTokens ?? 0),
-        outputTokens: current.outputTokens + (usage.outputTokens ?? 0),
-      }));
-      return;
-    }
+    /* usage.updated 事件本身由内核继续 emit（Composer 的上下文面板依赖它），
+       但这里不再累计第二套 token 口径：完整统计只走 /api/usage/summary。 */
+    if (event.type === "usage.updated") return;
     if (event.type === "run.started") {
       const id = typeof payload.runId === "string" ? payload.runId : null;
       if (id) setRunId(id);
@@ -497,9 +475,6 @@ export function useAgent() {
       setRunId(null);
       setActivity(null);
       setStreaming({});
-      if (event.type === "run.completed") {
-        setUsageStats((current) => ({ ...current, runs: current.runs + 1 }));
-      }
       if (event.type === "run.failed") {
         setError(String(payload.message ?? "Agent run failed"));
       }
@@ -812,7 +787,6 @@ export function useAgent() {
     error,
     booting,
     loadContextUsage,
-    usageStats,
     sessionsOpen,
     inspectorOpen,
     setSessionsOpen,
