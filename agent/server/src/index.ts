@@ -13,6 +13,7 @@ import { buildSystemPrompt } from "./prompts.js";
 import { AgentStore } from "./store.js";
 import { ToolRegistry } from "./tool-registry.js";
 import { createShellTool } from "./shell-tool.js";
+import { createWebTools } from "./web-tools.js";
 import { GitRepository, isGitProvider } from "./git-providers.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
@@ -36,6 +37,10 @@ const bus = new EventBus();
 const tools = new ToolRegistry();
 /* 云端代码托管连接：token 只存进程内存，重启失效（桌面端另行 safeStorage 回填）。 */
 const gitRepos = new GitRepository();
+/* 联网工具（web_search / web_fetch）：通用能力，默认注册；SSRF 防护内置。 */
+for (const tool of createWebTools(config.web)) {
+  tools.register(tool);
+}
 if (config.shellExecutor) {
   tools.register(createShellTool(config.shellExecutor));
   console.log("[prism-agent] shell executor enabled: " + config.shellExecutor.url);
