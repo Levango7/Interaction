@@ -85,6 +85,21 @@ export interface Task {
   updatedAt: number;
 }
 
+/**
+ * 定时计划：到点为绑定会话起一个 run（ROADMAP §3 #8）。
+ * cron 为 5 字段 UTC 表达式；enabled 控制是否参与到期扫描。
+ */
+export interface Schedule {
+  id: string;
+  sessionId: string;
+  cron: string;
+  enabled: boolean;
+  goal: string;
+  lastFiredAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface ToolCall {
   id: string;
   name: string;

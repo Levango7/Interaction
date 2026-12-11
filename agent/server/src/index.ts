@@ -125,6 +125,7 @@ const kernel = new AgentKernel({
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
   maxRunDurationMs: config.maxRunDurationMs,
+  schedule: config.schedule,
   ...(verifierModel ? { verifier: { model: verifierModel } } : {}),
   ...(config.autoResume ? { autoResume: config.autoResume } : {}),
   ...(config.model.pricing ? { pricing: config.model.pricing } : {}),
@@ -1045,6 +1046,94 @@ async function route(
     }
     sendOk(response, { cancelled: true });
     return;
+  }
+
+  if (pathname === "/api/schedules" && method === "GET") {
+    const sessionId = url.searchParams.get("sessionId") ?? undefined;
+    sendOk(response, {
+      schedules: kernel.listSchedules(sessionId),
+    });
+    return;
+  }
+
+  if (pathname === "/api/schedules" && method === "POST") {
+    const body = objectBody(await readBody(request, config.bodyLimitBytes));
+    if (typeof body.sessionId !== "string" || !body.sessionId) {
+      sendError(response, 400, "bad_request", "sessionId must be a non-empty string");
+      return;
+    }
+    if (typeof body.cron !== "string" || !body.cron.trim()) {
+      sendError(response, 400, "bad_request", "cron must be a non-empty string");
+      return;
+    }
+    if (typeof body.goal !== "string" || !body.goal.trim()) {
+      sendError(response, 400, "bad_request", "goal must be a non-empty string");
+      return;
+    }
+    if (body.enabled !== undefined && typeof body.enabled !== "boolean") {
+      sendError(response, 400, "bad_request", "enabled must be a boolean");
+      return;
+    }
+    try {
+      const schedule = kernel.createSchedule({
+        sessionId: body.sessionId,
+        cron: body.cron,
+        goal: body.goal,
+        ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
+      });
+      sendOk(response, { schedule }, 201);
+    } catch (error) {
+      if (error instanceof KernelError) {
+        sendError(response, error.status, error.code, error.message);
+        return;
+      }
+      sendError(response, 500, "internal_error", "failed to create schedule");
+    }
+    return;
+  }
+
+  const scheduleMatch = pathname.match(/^\/api\/schedules\/([^/]+)$/);
+  if (scheduleMatch) {
+    const scheduleId = scheduleMatch[1];
+    if (!scheduleId) {
+      sendError(response, 400, "bad_request", "missing schedule id");
+      return;
+    }
+    if (method === "PATCH") {
+      const body = objectBody(await readBody(request, config.bodyLimitBytes));
+      const patch: {
+        cron?: string;
+        enabled?: boolean;
+        goal?: string;
+      } = {};
+      if (typeof body.cron === "string" && body.cron.trim()) patch.cron = body.cron;
+      if (body.enabled === true || body.enabled === false) patch.enabled = body.enabled;
+      if (typeof body.goal === "string" && body.goal.trim()) patch.goal = body.goal;
+      if (Object.keys(patch).length === 0) {
+        sendError(response, 400, "bad_request", "cron, enabled or goal is required");
+        return;
+      }
+      try {
+        const schedule = kernel.updateSchedule(scheduleId, patch);
+        if (!schedule) {
+          sendError(response, 404, "not_found", "schedule not found");
+          return;
+        }
+        sendOk(response, { schedule });
+      } catch (error) {
+        if (error instanceof KernelError) {
+          sendError(response, error.status, error.code, error.message);
+          return;
+        }
+        sendError(response, 500, "internal_error", "failed to update schedule");
+      }
+      return;
+    }
+    if (method === "DELETE") {
+      kernel.deleteSchedule(scheduleId);
+      sendOk(response, { deleted: true });
+      return;
+    }
   }
 
   sendError(response, 404, "not_found", "not found");
