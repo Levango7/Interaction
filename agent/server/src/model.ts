@@ -16,6 +16,8 @@ export interface OpenAIModelConfig {
   maxRetries?: number;
   /** 指数退避序列（毫秒）；缺省 2s/5s/10s。 */
   retryDelaysMs?: number[];
+  /** 两次模型请求之间的最小间隔（毫秒）；缺省 0。免费/限流端点用。 */
+  minIntervalMs?: number;
 }
 
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
@@ -143,10 +145,21 @@ export class OpenAIModel implements ModelClient {
   readonly name: string;
   readonly isDemo = false;
   private readonly config: OpenAIModelConfig;
+  private nextRequestAt = 0;
 
   constructor(config: OpenAIModelConfig) {
     this.config = config;
     this.name = config.model;
+  }
+
+  /** 限流端点：串行化请求起点，保证两次请求之间至少 minIntervalMs。 */
+  private async waitForSlot(signal: AbortSignal): Promise<void> {
+    const interval = Math.max(0, this.config.minIntervalMs ?? 0);
+    if (interval === 0) return;
+    const now = Date.now();
+    const waitMs = Math.max(0, this.nextRequestAt - now);
+    this.nextRequestAt = Math.max(now, this.nextRequestAt) + interval;
+    if (waitMs > 0) await delay(waitMs, signal);
   }
 
   async complete(request: ModelRequest): Promise<ModelResponse> {
@@ -182,6 +195,7 @@ export class OpenAIModel implements ModelClient {
     const delays = this.config.retryDelaysMs ?? [2_000, 5_000, 10_000];
     try {
       for (let attempt = 0; ; attempt += 1) {
+        await this.waitForSlot(timed.signal);
         let response: Response;
         try {
           response = await fetch(endpoint, {

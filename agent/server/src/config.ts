@@ -127,6 +127,8 @@ export interface AppConfig {
     name: string;
     temperature: number;
     timeoutMs: number;
+    /** 两次模型请求的最小间隔；免费/限流端点用，缺省 0。 */
+    minIntervalMs: number;
     /** 用户/宿主配置的单价；两档都配齐才有，否则 undefined（不内置价表）。 */
     pricing?: ModelPricing;
   };
@@ -212,6 +214,7 @@ export function loadConfig(): AppConfig {
       name: envString("AGENT_MODEL_NAME") ?? "gpt-4.1-mini",
       temperature: envNumber("AGENT_MODEL_TEMPERATURE", 0.2),
       timeoutMs: envNumber("AGENT_MODEL_TIMEOUT_MS", 120_000),
+      minIntervalMs: envNumber("AGENT_MODEL_MIN_INTERVAL_MS", 0),
       ...(pricing ? { pricing } : {}),
     },
     maxSteps: envNumber("AGENT_MAX_STEPS", 12),

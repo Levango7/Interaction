@@ -166,6 +166,7 @@
 | 环境变量 `AGENT_VERIFIER_MODEL` | 启用**独立验证器**并指定模型名（另一模型、最小证据集、无工具）；缺省关闭，只跑确定性核验 | 缺省即旧行为 |
 | 环境变量 `AGENT_MAX_RUN_MS` | 单次 run 墙钟预算（毫秒，缺省 30 分钟）；超时以 `409 time_budget` 收口 | 缺省即旧行为 |
 | 环境变量 `AGENT_RUN_CODE` | `1` 启用 `run_code`：QuickJS WASM 只读沙盒里用 JS 编排 read/list/grep，带子调用/时间/内存/输出上限 | 缺省关闭（12 题基准显示小任务无 token 收益；大输出/聚合场景再开） |
+| 环境变量 `AGENT_MODEL_MIN_INTERVAL_MS` | 两次模型请求之间的最小间隔（毫秒，缺省 0）；免费/限流端点用 | 缺省即旧行为 |
 | 环境变量 `AGENT_AUTO_RESUME` | `1` 启用控制面自动续跑：run 因**瞬态错误**失败、且没有已落盘的写变更时，按 checkpoint 自动续跑 | 缺省关闭；用户主动发消息会取消待执行的续跑 |
 | 环境变量 `AGENT_AUTO_RESUME_MAX` / `AGENT_AUTO_RESUME_DELAY_MS` | 每个失败链最多续跑次数（缺省 1）/ 延迟毫秒（缺省 2000） | 用尽后保持 `failed` |
 | `run.started` 载荷 `autoResumed: true` | 该 run 由控制面自动续跑启动（不是用户消息触发） | 旧客户端可忽略未知字段 |

@@ -87,6 +87,7 @@ if (config.model.provider === "openai" && config.model.apiKey) {
       model: config.model.name,
       temperature: config.model.temperature,
       timeoutMs: config.model.timeoutMs,
+      minIntervalMs: config.model.minIntervalMs,
     }),
   );
 }
