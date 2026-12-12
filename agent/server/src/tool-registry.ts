@@ -4,6 +4,7 @@ import { noteTools } from "./note-tool.js";
 import { subagentTools } from "./subagent-tool.js";
 import { completeStepTool, planTool } from "./plan-tool.js";
 import { toolResultReadTool } from "./result-tool.js";
+import { workingStateTool } from "./working-state-tool.js";
 import { workspaceTools } from "./workspace-tools.js";
 import { gitTools } from "./git-tool.js";
 import { externalToolDefinitions } from "./external-tools.js";
@@ -26,6 +27,7 @@ export class ToolRegistry {
       planTool,
       completeStepTool,
       toolResultReadTool,
+      workingStateTool,
       ...memoryTools,
       ...noteTools,
       ...subagentTools,

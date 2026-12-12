@@ -135,6 +135,37 @@ export interface Plan {
 }
 
 /**
+ * 长程工作状态（Bunny working-state ledger 的 Prism 版）：
+ * 跨 run 持久保存目标、决策、动过的文件、命令、死路和下一步。
+ * 它不是计划（plan 是步骤状态机），而是「这一刻已知的工作事实」。
+ */
+export interface WorkingFile {
+  path: string;
+  tool: string;
+  updatedAt: number;
+}
+
+export interface WorkingState {
+  sessionId: string;
+  goal: string;
+  decisions: string[];
+  files: WorkingFile[];
+  commands: string[];
+  deadEnds: string[];
+  nextSteps: string[];
+  updatedAt: number;
+}
+
+export interface WorkingStatePatch {
+  goal?: string;
+  addDecisions?: string[];
+  addFiles?: string[];
+  addCommands?: string[];
+  addDeadEnds?: string[];
+  setNextSteps?: string[];
+}
+
+/**
  * 工作记忆：一条用户事实/偏好/决定。
  * scope 三级：`session:<id>` / `project:<id>` / `global`。
  * 召回时按 session → project → global 的优先级合并。
@@ -370,6 +401,9 @@ export interface ToolContext {
    * 复用同一套路径/敏感文件策略与审计。
    */
   callTool?(name: string, args: Record<string, unknown>): Promise<ToolResult>;
+  /** 长程工作状态：state_update 写入、内核每轮注入 <working_state>。 */
+  getWorkingState?(): WorkingState;
+  updateWorkingState?(patch: WorkingStatePatch): WorkingState;
 }
 
 export interface ToolResult {

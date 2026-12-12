@@ -738,6 +738,7 @@ export class AgentKernel {
     const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
     if (checkpoint) run.resumeContext = this.buildResumeContext(checkpoint);
     this.runs.set(runId, run);
+    this.store.updateWorkingState(sessionId, { goal: run.goal });
     this.setStatus(sessionId, "running");
     this.emit(sessionId, runId, "run.started", { runId });
     this.scheduler.submit({
@@ -1450,6 +1451,9 @@ export class AgentKernel {
           }
           return this.tools.dispatch(name, args, toolContext);
         },
+        getWorkingState: () => this.store.getWorkingState(run.sessionId),
+        updateWorkingState: (patch) =>
+          this.store.updateWorkingState(run.sessionId, patch),
       };
       let result = await this.tools.dispatch(call.name, parsedArgs, toolContext);
       let retries = 0;
@@ -1873,6 +1877,8 @@ export class AgentKernel {
     if (run?.resumeContext) {
       systemPrompt += "\n\n" + run.resumeContext;
     }
+    const workingStateBlock = this.buildWorkingStateBlock(sessionId);
+    if (workingStateBlock) systemPrompt += "\n\n" + workingStateBlock;
     const history = this.store.listMessages(sessionId, contextLimit);
     const firstRelevant = history.findIndex(
       (message) => message.role === "user" || message.role === "assistant",
@@ -2055,6 +2061,57 @@ export class AgentKernel {
     }
   }
 
+  private buildWorkingStateBlock(sessionId: string): string {
+    const state = this.store.getWorkingState(sessionId);
+    const hasContent = Boolean(
+      state.goal ||
+        state.decisions.length +
+          state.files.length +
+          state.commands.length +
+          state.deadEnds.length +
+          state.nextSteps.length >
+          0,
+    );
+    if (!hasContent) return "";
+    const lines = [
+      "<working_state>",
+      "Host-maintained session state. Update it with state_update; it is not a workspace change.",
+    ];
+    if (state.goal) lines.push("goal: " + escapeTagText(state.goal));
+    if (state.decisions.length > 0) {
+      lines.push("decisions:");
+      for (const item of state.decisions.slice(-6)) {
+        lines.push("- " + escapeTagText(item));
+      }
+    }
+    if (state.files.length > 0) {
+      lines.push("files:");
+      for (const file of state.files.slice(-8)) {
+        lines.push("- " + escapeTagText(file.path) + " (" + escapeTagText(file.tool) + ")");
+      }
+    }
+    if (state.commands.length > 0) {
+      lines.push("commands:");
+      for (const item of state.commands.slice(-5)) {
+        lines.push("- " + escapeTagText(item));
+      }
+    }
+    if (state.deadEnds.length > 0) {
+      lines.push("dead_ends:");
+      for (const item of state.deadEnds.slice(-4)) {
+        lines.push("- " + escapeTagText(item));
+      }
+    }
+    if (state.nextSteps.length > 0) {
+      lines.push("next_steps:");
+      for (const item of state.nextSteps.slice(-5)) {
+        lines.push("- " + escapeTagText(item));
+      }
+    }
+    lines.push("</working_state>");
+    return lines.join("\n");
+  }
+
   private buildResumeContext(checkpoint: RunCheckpoint): string {
     const done = checkpoint.planSteps.filter(
       (step) => step.status === "done",
@@ -2235,6 +2292,7 @@ export class AgentKernel {
         path: target,
         content: String(args.content),
       });
+      this.store.appendWorkingFile(run.sessionId, target, tool);
       return;
     }
     if (tool === "workspace_edit") {
@@ -2246,6 +2304,7 @@ export class AgentKernel {
         oldText: String(args.oldText),
         newText: String(args.newText),
       });
+      this.store.appendWorkingFile(run.sessionId, target, tool);
       return;
     }
     if (tool === "workspace_move") {
@@ -2255,12 +2314,14 @@ export class AgentKernel {
         (item) => item.path !== from && item.path !== to,
       );
       run.mutations.push({ tool, path: to, from });
+      this.store.appendWorkingFile(run.sessionId, to, tool);
       return;
     }
     if (tool === "workspace_delete") {
       const target = String(args.path);
       run.mutations = run.mutations.filter((item) => item.path !== target);
       run.mutations.push({ tool, path: target });
+      this.store.appendWorkingFile(run.sessionId, target, tool);
     }
   }
 
@@ -2885,6 +2946,7 @@ export class AgentKernel {
       mutations: [],
     };
     this.runs.set(runId, run);
+    this.store.updateWorkingState(sessionId, { goal: run.goal });
     this.setStatus(sessionId, "running");
     this.emit(sessionId, runId, "run.started", { runId, autoResumed: true });
     this.scheduler.submit({

@@ -1,4 +1,4 @@
-export const PROMPT_VERSION = "2026-12-11.1";
+export const PROMPT_VERSION = "2026-12-12.1";
 
 export function buildSystemPrompt(input: {
   workspaceRoot: string;
@@ -19,6 +19,7 @@ export function buildSystemPrompt(input: {
     "tool_result_read",
     "plan_set",
     "complete_step",
+    "state_update",
     ...(input.shellEnabled ? ["shell_run"] : []),
   ];
 
@@ -42,6 +43,7 @@ export function buildSystemPrompt(input: {
         ]
       : []),
     "3. For an existing file prefer workspace_edit (exact oldText/newText) over workspace_write (full rewrite). Read the file first.",
+    "3b. After a meaningful decision, a failed approach, or when the next step changes, call state_update with short decisions / dead_ends / next_steps. It records session state, not workspace changes, and needs no approval.",
     "4. workspace_write, workspace_edit, workspace_move and workspace_delete require user approval. Never claim they ran before approval.",
     "5. After a change, verify with external evidence (read the file back, or run the available check). Never claim tests passed unless a tool returned that result.",
     "6. Finish only when the plan is complete, or explicitly state what is unfinished and why. Report what changed, what was verified, and what remains.",

@@ -254,6 +254,7 @@
         "plan_set",
         "complete_step",
         "tool_result_read",
+        "state_update",
         "remember",
         "recall",
         "forget",
