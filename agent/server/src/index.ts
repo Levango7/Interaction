@@ -1054,6 +1054,27 @@ async function route(
     return;
   }
 
+  // 工具调用成功率聚合（自进化第一环）。读库异常一律 500，不降级成假空。
+  if (pathname === "/api/tool-stats" && method === "GET") {
+    const sessionId = url.searchParams.get("sessionId") ?? undefined;
+    const toolName = url.searchParams.get("toolName") ?? undefined;
+    try {
+      sendOk(response, {
+        stats: kernel.toolStats(sessionId, toolName),
+      });
+    } catch (error) {
+      sendError(
+        response,
+        500,
+        "internal_error",
+        `failed to read tool stats: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    return;
+  }
+
   if (pathname === "/api/schedules" && method === "GET") {
     const sessionId = url.searchParams.get("sessionId") ?? undefined;
     sendOk(response, {
