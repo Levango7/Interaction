@@ -1,8 +1,14 @@
-import { render, screen, within } from "@testing-library/react";import userEvent from "@testing-library/user-event";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/components/SettingsView.js";
+import { getUsageSummary } from "../src/lib/api.js";
+import type { DesktopApi } from "../src/lib/desktop.js";
 import type { Health } from "../src/lib/types.js";
+
+vi.mock("../src/lib/api.js", () => ({ getUsageSummary: vi.fn() }));
+const mockGetUsageSummary = vi.mocked(getUsageSummary);
 
 const health: Health = {
   name: "prism-agent",
@@ -13,6 +19,27 @@ const health: Health = {
   workspace: "F:/Nexus/Interaction/agent/workspace",
   uptimeMs: 1234,
 };
+
+const onlineHealth: Health = {
+  ...health,
+  model: { name: "gpt-4.1-mini", demo: false },
+  defaultModel: "gpt-4.1-mini",
+  models: [{ name: "gpt-4.1-mini", demo: false }],
+  provider: { id: "openai", label: "OpenAI" },
+};
+
+beforeEach(() => {
+  mockGetUsageSummary.mockReset();
+  mockGetUsageSummary.mockResolvedValue({
+    summary: {
+      hasUsage: true,
+      inputTokens: 1200,
+      outputTokens: 300,
+      totalTokens: 1500,
+      modelCalls: 3,
+    },
+  });
+});
 
 type SettingsProps = ComponentProps<typeof SettingsView>;
 
@@ -54,7 +81,54 @@ function findItem(name: string): HTMLElement {
   return item;
 }
 
+/** 桌面宿主桥是可选全局；每个用例自行安装，结束后移除，避免影响浏览器态用例。 */
+function installDesktop(
+  overrides: {
+    config?: Record<string, unknown>;
+    setResult?: Record<string, unknown>;
+    testResult?: Record<string, unknown>;
+  } = {},
+) {
+  const api = {
+    isDesktop: true,
+    bootstrap: vi.fn(async () => ({ needsModelSetup: false })),
+    getModelConfig: vi.fn(async () => ({
+      base: "",
+      model: "",
+      temperature: 0,
+      hasKey: false,
+      priceInput: null,
+      priceOutput: null,
+      currency: "¥",
+      ...overrides.config,
+    })),
+    setModelConfig: vi.fn(async () => ({
+      ok: true,
+      hasKey: true,
+      ...overrides.setResult,
+    })),
+    testModelConnection: vi.fn(async () => ({
+      ok: true,
+      code: "ok",
+      message: "连接成功，模型可用。",
+      ...overrides.testResult,
+    })),
+    saveGitToken: vi.fn(),
+    clearGitToken: vi.fn(),
+    openExternal: vi.fn(),
+    openModelSetup: vi.fn(),
+    getAutoLaunch: vi.fn(),
+    setAutoLaunch: vi.fn(),
+  };
+  Object.defineProperty(window, "prismDesktop", {
+    configurable: true,
+    value: api as unknown as DesktopApi,
+  });
+  return api;
+}
+
 afterEach(() => {
+  Reflect.deleteProperty(window, "prismDesktop");
   localStorage.clear();
   const root = document.documentElement;
   delete root.dataset.theme;
@@ -89,7 +163,9 @@ describe("设置独立页面", () => {
     expect(items()).toHaveLength(10);
 
     await openGroup("版本");
-    expect(items()).toHaveLength(1);
+    /* 页面形态变了：版本行改成真面板，不再是单行 item（功能未退化）。 */
+    expect(items()).toHaveLength(0);
+    expect(screen.getByTestId("version-panel")).toBeInTheDocument();
   });
 
   it("搜索跨分组过滤，并显示结果计数", async () => {
@@ -118,31 +194,47 @@ describe("设置独立页面", () => {
     expect(browser.tagName).toBe("DIV");
     const list = document.querySelector(".settings-items") as HTMLElement;
     expect(within(list).queryByRole("button", { name: /浏览器/ })).toBeNull();
+    /* 灰显 item 行保留，旁边补一张不可点的诚实说明卡。 */
+    const note = document.querySelector(
+      '[data-testid="placeholder-note"][data-category="browser"]',
+    ) as HTMLElement;
+    expect(note).not.toBeNull();
+    expect(note.querySelector("p")?.textContent).toBe(
+      "当前版本尚未接入内置网页浏览与页面操作，属于后续规划。",
+    );
+    expect(note.getAttribute("role")).toBeNull();
+    expect(note).not.toHaveAttribute("onclick");
+    expect(note.textContent).not.toMatch(/可用|即将|敬请期待|\d{4}|\d{1,2}[-/]\d{1,2}/);
 
     await openGroup("记忆");
     const memory = findItem("记忆");
-    expect(memory.className).toContain("is-unavailable");
+    /* 记忆三件套已迁入内核（PR-007），不再标「未接入」。 */
+    expect(memory.className).not.toContain("is-unavailable");
+    expect(memory.textContent).toContain("可用");
   });
 
-  it("用量统计显示本次会话真读数，不做成未接入死行", async () => {
-    renderSettings({
-      usageStats: { inputTokens: 1200, outputTokens: 340, toolCalls: 5, runs: 2 },
-    });
+  it("用量统计是设置分类：进入后在主区承载用量页，不再跳主导航", async () => {
+    const props = renderSettings({ health: onlineHealth });
     await openGroup("使用统计");
-    const usage = findItem("用量统计");
-    expect(usage.className).not.toContain("is-unavailable");
-    expect(usage.textContent).toContain("in 1.2k");
-    expect(usage.textContent).toContain("out 340");
-    expect(usage.textContent).toContain("工具 5 次");
-    expect(usage.tagName).toBe("DIV");
+    expect(await screen.findByTestId("usage-page")).toBeInTheDocument();
+    expect(await screen.findByTestId("usage-total")).toHaveTextContent("1,500");
+    expect(
+      screen.getByRole("heading", { name: "用量统计", level: 1 }),
+    ).toBeInTheDocument();
+    expect(document.querySelector(".settings-main-head")).toBeNull();
+    expect(() => findItem("用量统计")).toThrow();
+    expect(props.onOpenView).not.toHaveBeenCalled();
   });
 
   it("没有动作的设置项明确标为只读，不再像可点的按钮", async () => {
     renderSettings();
     await openGroup("版本");
-    const version = findItem("版本更新");
-    expect(version.className).toContain("is-readonly");
-    expect(version.textContent).toContain("只读");
+    /* 版本页已改成只读事实面板：无 button / role=button / 「只读」字样。 */
+    const panel = screen.getByTestId("version-panel");
+    expect(panel.textContent).toMatch(/应用版本\s*v0\.1\.0/);
+    expect(panel.querySelectorAll("button")).toHaveLength(0);
+    expect(panel.querySelector('[role="button"]')).toBeNull();
+    expect(panel.textContent).not.toContain("只读");
 
     await openGroup("模型设置");
     /* 浏览器态的大模型只读（没有桌面宿主可打开模型配置） */
@@ -321,19 +413,22 @@ describe("设置独立页面", () => {
     expect(mcp.tagName).toBe("BUTTON");
     expect(mcp.className).toContain("is-action");
     expect(mcp.className).not.toContain("is-unavailable");
+    expect(mcp.querySelector("em")?.textContent).toBe("前往扩展页");
   });
 
   it("版本取自内核健康检查", async () => {
     renderSettings();
     await openGroup("版本");
-    expect(findItem("版本更新").textContent).toContain("v0.1.0");
+    expect(screen.getByTestId("version-app").textContent).toBe("v0.1.0");
     expect(document.body.textContent).toContain("版本 0.1.0");
   });
 
   it("内核未连接时版本显示为未连接", async () => {
     renderSettings({ health: null });
     await openGroup("版本");
-    expect(findItem("版本更新").textContent).toContain("未连接");
+    expect(screen.getByTestId("version-offline")).toHaveTextContent(
+      "未连接内核，无法读取环境信息",
+    );
     expect(document.body.textContent).toContain("版本 —");
   });
 
@@ -359,5 +454,317 @@ describe("设置独立页面", () => {
     const props = renderSettings();
     await userEvent.click(findItem("用户"));
     expect(props.onOpenUser).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("模型设置就地字段组", () => {
+  it("桌面态用 control 展开连接/凭据/单价三段，Key 不回显", async () => {
+    installDesktop({
+      config: {
+        base: "https://api.example.com/v1",
+        model: "gpt-4.1-mini",
+        hasKey: true,
+        priceInput: 1,
+        priceOutput: 2,
+        currency: "¥",
+      },
+    });
+    renderSettings({ initialCategoryId: "model" });
+    await waitFor(() =>
+      expect(screen.getByText("已配置 API Key")).toBeInTheDocument(),
+    );
+
+    expect(findItem("大模型").className).toContain("is-control");
+    expect(findItem("大模型").tagName).toBe("DIV");
+    expect(
+      Array.from(document.querySelectorAll(".settings-group h2")).map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["连接信息", "凭据", "单价（可选）"]);
+    expect((screen.getByLabelText("Base URL") as HTMLInputElement).value).toBe(
+      "https://api.example.com/v1",
+    );
+    const key = screen.getByLabelText("API Key") as HTMLInputElement;
+    expect(key.type).toBe("password");
+    expect(key.value).toBe("");
+    expect(key.placeholder).toBe("留空表示不更换");
+    expect(screen.queryByText("未配置 API Key")).toBeNull();
+  });
+
+  it("半配单价就地报错且不提交；补齐后保存并生效，Key 不清空回显", async () => {
+    const api = installDesktop();
+    renderSettings({ initialCategoryId: "model" });
+    await waitFor(() =>
+      expect(screen.getByText("未配置 API Key")).toBeInTheDocument(),
+    );
+    expect((screen.getByLabelText("Base URL") as HTMLInputElement).placeholder).toBe(
+      "https://api.openai.com/v1",
+    );
+    expect((screen.getByLabelText("模型") as HTMLInputElement).placeholder).toBe(
+      "gpt-4.1-mini",
+    );
+
+    await userEvent.type(screen.getByLabelText("Base URL"), "https://api.example.com/v1");
+    await userEvent.type(screen.getByLabelText("模型"), "gpt-4.1-mini");
+    await userEvent.type(screen.getByLabelText("API Key"), "sk-test");
+    await userEvent.type(screen.getByLabelText("输入价"), "1");
+    expect(
+      screen.getByText("输入价和输出价要一起填，才会显示估算花费"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "保存并生效" }));
+    expect(api.setModelConfig).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText("输出价"), "2");
+    await userEvent.click(screen.getByRole("button", { name: "保存并生效" }));
+    await waitFor(() =>
+      expect(api.setModelConfig).toHaveBeenCalledWith({
+        base: "https://api.example.com/v1",
+        model: "gpt-4.1-mini",
+        key: "sk-test",
+        priceInput: "1",
+        priceOutput: "2",
+        currency: "¥",
+      }),
+    );
+    expect(
+      await screen.findByText("已保存并生效；内核在后台重启。"),
+    ).toBeInTheDocument();
+    expect((screen.getByLabelText("API Key") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("输入价") as HTMLInputElement).value).toBe("1");
+  });
+
+  it("测试连接与清除密钥都就地反馈，清除只传 key:null", async () => {
+    const api = installDesktop();
+    renderSettings({ initialCategoryId: "model" });
+    await waitFor(() =>
+      expect(screen.getByText("未配置 API Key")).toBeInTheDocument(),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "测试连接" }));
+    expect(
+      await screen.findByText("连接成功，模型可用。"),
+    ).toBeInTheDocument();
+    expect(api.testModelConnection).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "清除密钥，用演示内核" }),
+    );
+    await waitFor(() =>
+      expect(api.setModelConfig).toHaveBeenCalledWith({ key: null }),
+    );
+    expect(
+      await screen.findByText(/已清除密钥，正在使用演示内核/),
+    ).toBeInTheDocument();
+  });
+
+  it("加密不可用时整条 danger 提示 + 重试，保存按钮禁用", async () => {
+    installDesktop({
+      setResult: {
+        ok: false,
+        code: "encryption_unavailable",
+        message: "safeStorage not available",
+      },
+    });
+    renderSettings({ initialCategoryId: "model" });
+    await waitFor(() =>
+      expect(screen.getByText("未配置 API Key")).toBeInTheDocument(),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "保存并生效" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "本机密钥库不可用，Key 无法安全保存。请检查系统钥匙串权限后重试。",
+    );
+    expect(screen.getByRole("button", { name: "保存并生效" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "重试" })).toBeInTheDocument();
+  });
+
+  it("未配 Key 时分类以圆点 + 待配置弱强调", async () => {
+    installDesktop();
+    renderSettings({ initialCategoryId: "model", modelSetupHint: true });
+    expect(screen.getByRole("heading", { name: "模型设置" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "设置分类" });
+    const button = Array.from(nav.querySelectorAll("button")).find(
+      (item) => item.querySelector("span")?.textContent === "模型设置",
+    );
+    expect(button?.className).toContain("model-setup-pending");
+    expect(button?.querySelector(".model-setup-dot")).not.toBeNull();
+    expect(screen.getByText("待配置")).toBeInTheDocument();
+  });
+
+  it("关闭引导后圆点与待配置文案撤销", () => {
+    renderSettings({ initialCategoryId: "model", modelSetupHint: false });
+    expect(document.querySelector(".model-setup-dot")).toBeNull();
+    expect(screen.queryByText("待配置")).toBeNull();
+  });
+});
+
+describe("用量页归位设置页", () => {
+  it("使用统计分类承载同一 UsageView：真实 token 与账单脚注同屏，侧栏无用量入口", async () => {
+    mockGetUsageSummary.mockResolvedValueOnce({
+      summary: {
+        hasUsage: true,
+        inputTokens: 38000,
+        outputTokens: 2000,
+        totalTokens: 40000,
+        modelCalls: 7,
+        cost: {
+          currency: "¥",
+          input: 0.0304,
+          output: 0.0304,
+          total: 0.0608,
+          priceInputPerMillion: 2,
+          priceOutputPerMillion: 8,
+          estimated: true,
+        },
+      },
+    });
+    const props = renderSettings({ health: onlineHealth });
+    await openGroup("使用统计");
+    expect(await screen.findByTestId("usage-total")).toHaveTextContent("40,000");
+    expect(screen.getByTestId("usage-cost-row")).toHaveTextContent("≈ ¥0.0608");
+    expect(screen.getByTestId("usage-cost-note")).toHaveTextContent(
+      "估算，以供应商账单为准",
+    );
+    expect(screen.getByTestId("usage-cache-section")).toBeInTheDocument();
+    expect(props.onOpenView).not.toHaveBeenCalled();
+    expect(() => findItem("用量统计")).toThrow();
+  });
+
+  it("离线仍显示用量页自身错误态，不再回到设置页重复一套统计口径", async () => {
+    mockGetUsageSummary.mockRejectedValueOnce(new Error("kernel down"));
+    renderSettings({ health });
+    await openGroup("使用统计");
+    expect(await screen.findByTestId("usage-error")).toHaveTextContent(
+      "无法连接内核，暂不显示用量",
+    );
+    expect(screen.getByTestId("usage-demo-banner")).toBeInTheDocument();
+    expect(screen.getByTestId("usage-cache-section")).toBeInTheDocument();
+    expect(screen.queryByTestId("usage-total")).toBeNull();
+  });
+
+  it("搜索态命中用量项后点击，留在设置页内打开使用统计分类", async () => {
+    const props = renderSettings();
+    await userEvent.type(screen.getByLabelText("搜索设置"), "用量");
+    const item = findItem("用量统计");
+    expect(item.textContent).toContain("在本页查看");
+    expect(item.textContent).not.toContain("未接入");
+    await userEvent.click(item);
+    expect(await screen.findByTestId("usage-page")).toBeInTheDocument();
+    expect(props.onOpenView).not.toHaveBeenCalled();
+  });
+});
+
+describe("版本真面板", () => {
+  it("用 health 真值填满字段，不虚构界面版本、无假交互", async () => {
+    const rich: Health = {
+      ...onlineHealth,
+      version: "2.3.4",
+      name: "prism-kernel",
+      workspaceRoot: "F:/work/root",
+      uptimeMs: 9_000_000,
+    };
+    renderSettings({ health: rich });
+    await openGroup("版本");
+    const panel = screen.getByTestId("version-panel");
+    expect(screen.getByTestId("version-app")).toHaveTextContent("v2.3.4");
+    expect(screen.getByTestId("version-kernel")).toHaveTextContent("prism-kernel");
+    expect(screen.getByTestId("version-model")).toHaveTextContent("gpt-4.1-mini");
+    expect(screen.getByTestId("version-model").textContent).not.toContain("演示内核");
+    expect(screen.getByTestId("version-models")).toHaveTextContent("gpt-4.1-mini");
+    expect(screen.getByTestId("version-provider")).toHaveTextContent("OpenAI");
+    expect(screen.getByTestId("version-workspace")).toHaveTextContent("F:/work/root");
+    expect(screen.getByTestId("version-uptime")).toHaveTextContent("2 小时 30 分钟");
+    expect(panel.textContent).not.toContain("界面版本");
+    expect(panel.querySelectorAll("button")).toHaveLength(0);
+    expect(panel.querySelector('[role="button"]')).toBeNull();
+  });
+
+  it("demo 模型追加演示内核标记，provider 缺失显示未配置", async () => {
+    renderSettings({ health });
+    await openGroup("版本");
+    expect(screen.getByTestId("version-model")).toHaveTextContent("prism-demo（演示内核）");
+    expect(screen.getByTestId("version-models")).toHaveTextContent("prism-demo（演示内核）");
+    expect(screen.getByTestId("version-provider")).toHaveTextContent("未配置");
+  });
+
+  it("模型列表为空时显示暂无模型", async () => {
+    renderSettings({
+      health: { ...onlineHealth, models: [], provider: undefined },
+    });
+    await openGroup("版本");
+    expect(screen.getByTestId("version-models")).toHaveTextContent("暂无模型");
+    expect(screen.getByTestId("version-provider")).toHaveTextContent("未配置");
+  });
+
+  it.each([
+    [30_000, "不足 1 分钟"],
+    [5 * 60_000, "5 分钟"],
+    [2 * 3_600_000 + 30 * 60_000, "2 小时 30 分钟"],
+    [26 * 3_600_000, "1 天 2 小时"],
+  ])("运行时长 %i ms 显示为 %s", async (ms, label) => {
+    renderSettings({ health: { ...onlineHealth, uptimeMs: ms } });
+    await openGroup("版本");
+    expect(screen.getByTestId("version-uptime")).toHaveTextContent(label);
+  });
+});
+
+describe("诚实占位说明卡", () => {
+  it.each([
+    ["浏览器控制", "browser", "内置网页浏览与页面操作"],
+    ["电脑控制", "device", "本机设备与系统级操作"],
+    ["记忆", "memory", "跨会话长期记忆"],
+    ["子智能体", "subagent", "多代理编排与并行执行"],
+    ["钩子", "hooks", "生命周期事件与拦截器"],
+    ["向量搜索", "vector", "语义检索与索引"],
+    ["数据同步", "sync", "跨设备同步会话与设置"],
+    ["归档", "archive", "历史会话与交付物归档"],
+    ["Worktrees", "worktrees", "隔离工作树与并行修改"],
+  ])("%s 分类有说明卡且文案来自 desc", async (title, categoryId, desc) => {
+    renderSettings();
+    await openGroup(title);
+    const note = screen.getByTestId("placeholder-note");
+    expect(note.getAttribute("data-category")).toBe(categoryId);
+    expect(note.querySelector("p")).toHaveTextContent(
+      `当前版本尚未接入${desc}，属于后续规划。`,
+    );
+    expect(note.querySelector(".settings-placeholder-note-icon svg")).not.toBeNull();
+    expect(note.tagName).toBe("DIV");
+    expect(note.querySelectorAll("button")).toHaveLength(0);
+    expect(note.getAttribute("role")).toBeNull();
+    expect(note.textContent).not.toMatch(/可用|即将|敬请期待|\d{4}年/);
+    /* 灰显行数量跟随该项真实 status：memory/subagent/vector 的内核能力已落地
+       （PR-007/011/012），status 升为「可用」不再灰显；其余仍「未接入」。
+       从 DOM 实况推导期望，避免对方再改 status 时本断言假红。 */
+    const row = Array.from(document.querySelectorAll(".settings-item")).find((el) =>
+      el.textContent?.includes(desc),
+    );
+    expect(row).toBeDefined();
+    const statusText = row?.querySelector("em")?.textContent ?? "";
+    const expectedUnavailable = /未接入|未配置/.test(statusText) ? 1 : 0;
+    expect(document.querySelectorAll(".settings-item.is-unavailable")).toHaveLength(
+      expectedUnavailable,
+    );
+  });
+});
+
+describe("跳转文案统一", () => {
+  it.each([
+    ["插件", "插件"],
+    ["技能", "技能"],
+    ["MCP 服务器", "MCP"],
+  ])("%s 显示前往扩展页，仍可点且守卫不误灰显", async (navTitle, itemName) => {
+    const props = renderSettings();
+    await openGroup(navTitle);
+    const item = findItem(itemName);
+    expect(item.querySelector("em")?.textContent).toBe("前往扩展页");
+    expect(item.className).toContain("is-action");
+    expect(item.className).not.toContain("is-unavailable");
+    expect(item.tagName).toBe("BUTTON");
+    expect(item.querySelector("svg")).not.toBeNull();
+    await userEvent.click(item);
+    expect(props.onOpenView).toHaveBeenCalledWith("extensions");
+    const groupText = item.closest(".settings-group")?.textContent ?? "";
+    expect(groupText).not.toContain("未接入");
+    expect(groupText).not.toContain("未配置");
   });
 });

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import path from "node:path";
 import type { AgentStore } from "./store.js";
 import type { EventBus } from "./events.js";
@@ -7,10 +8,16 @@ import type { ToolRegistry } from "./tool-registry.js";
 import type { ModelPricing } from "./pricing.js";
 import { estimateCost } from "./pricing.js";
 import { RunScheduler } from "./scheduler.js";
+import { ScheduleRunner, type ScheduleScanResult } from "./schedule.js";
+import { cronValidationError } from "./cron.js";
+import { McpClient } from "./mcp-client.js";
+import { mcpToolDefinitions } from "./mcp-tool.js";
+import type { McpServerConfig } from "./mcp-client.js";
 import type {
   AgentEvent,
   Approval,
   ChatMessage,
+  ContentPart,
   EventType,
   ModelClient,
   ModelMessage,
@@ -18,6 +25,7 @@ import type {
   PlanStep,
   RunCheckpoint,
   RunStatus,
+  Schedule,
   Session,
   SessionStatus,
   ToolContext,
@@ -74,6 +82,8 @@ interface RunState {
   contextLimit: number;
   permissionMode: PermissionMode;
   workspaceRoot: string;
+  /** 绑定 worktree 后主仓库 .git 目录；未绑定为 undefined。 */
+  gitDir?: string;
   mode: AgentMode;
   /** 本次 run 的原始目标；压缩掉早期消息后仍要能看到。 */
   goal: string;
@@ -113,6 +123,8 @@ export interface RunOptions {
   contextLimit?: number;
   permissionMode?: PermissionMode;
   mode?: AgentMode;
+  /** 用户消息的多模态部件（文本/图像）。传了即以部件为准。 */
+  parts?: ContentPart[];
 }
 
 const MAX_ASSISTANT_CHARS = 200_000;
@@ -121,6 +133,15 @@ const MIN_CONTEXT_MESSAGES = 8;
 const MAX_CONTEXT_MESSAGES = 160;
 /** 每轮最多注入的技能条数（防 token 膨胀）。 */
 const SKILL_INJECT_MAX = 6;
+/**
+ * 单张图像在上下文中的估算 token（主流视觉模型按分辨率计费，
+ * 这里取保守固定值；真实占用以模型返回 usage 为准）。
+ */
+const IMAGE_TOKENS = 256;
+/** 单条消息允许的最大图像部件数（防 token 爆炸）。 */
+const MAX_IMAGE_PARTS = 8;
+/** data URL 最大字节（超过即拒，避免内存膨胀）。 */
+const MAX_IMAGE_DATA_URL_BYTES = 5 * 1024 * 1024;
 /** 单条技能「做法」截断长度。 */
 const SKILL_PROMPT_MAX = 400;
 /** 子代理默认步数预算。 */
@@ -191,6 +212,120 @@ export function estimateTokens(text: string): number {
   }
   const other = text.length - cjk;
   return cjk + Math.ceil(other / 4);
+}
+
+/** 消息内容的 token 估算：字符串按文本，部件数组按 text/image 分别计。 */
+function contentTokens(content: ModelMessage["content"]): number {
+  if (typeof content === "string") return estimateTokens(content);
+  if (Array.isArray(content)) {
+    return content.reduce(
+      (sum, part) =>
+        sum + (part.type === "image_url" ? IMAGE_TOKENS : estimateTokens(part.text)),
+      0,
+    );
+  }
+  return 0;
+}
+
+/** 部件数组里纯文本拼接（供消息正文与标题用）。 */
+function flattenPartsText(parts: ContentPart[]): string {
+  return parts
+    .filter((part): part is Extract<ContentPart, { type: "text" }> => part.type === "text")
+    .map((part) => part.text)
+    .join(" ")
+    .trim();
+}
+
+const IMAGE_MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+};
+
+/** 图像 url 解析为 data URL：data/http(s) 原样，相对路径读盘转 base64。 */
+function resolveImageUrl(url: string, workspaceRoot: string): string {
+  if (url.startsWith("data:")) return url;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  const resolved = path.resolve(workspaceRoot, url);
+  const rel = path.relative(workspaceRoot, resolved);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new KernelError(
+      "image path escapes workspace",
+      400,
+      "image_path_outside_workspace",
+    );
+  }
+  const mime = IMAGE_MIME[path.extname(resolved).toLowerCase()];
+  if (!mime) {
+    throw new KernelError("unsupported image type", 400, "unsupported_image_type");
+  }
+  const buf = fsSync.readFileSync(resolved);
+  if (buf.byteLength > MAX_IMAGE_DATA_URL_BYTES) {
+    throw new KernelError("image too large", 413, "image_too_large");
+  }
+  return "data:" + mime + ";base64," + buf.toString("base64");
+}
+
+/**
+ * 校验并规范化用户消息的 parts：形状、图像数量、路径不越界。
+ * 越界/超限抛 KernelError（400/413），由调用方在摄入期即拒绝。
+ */
+export function normalizeParts(
+  parts: unknown,
+  workspaceRoot: string,
+): ContentPart[] {
+  if (!Array.isArray(parts) || parts.length === 0) {
+    throw new KernelError("parts must be a non-empty array", 400, "bad_parts");
+  }
+  if (parts.length > 64) {
+    throw new KernelError("too many parts", 413, "too_many_parts");
+  }
+  const normalized: ContentPart[] = [];
+  let images = 0;
+  for (const raw of parts) {
+    if (!raw || typeof raw !== "object") {
+      throw new KernelError("invalid part", 400, "bad_parts");
+    }
+    const part = raw as ContentPart;
+    if (part.type === "text") {
+      if (typeof part.text !== "string") {
+        throw new KernelError("text part needs a string", 400, "bad_parts");
+      }
+      normalized.push({ type: "text", text: part.text });
+      continue;
+    }
+    if (part.type === "image_url") {
+      const url = part.image_url?.url;
+      if (typeof url !== "string" || !url) {
+        throw new KernelError("image part needs a url", 400, "bad_parts");
+      }
+      if (!url.startsWith("data:") && !url.startsWith("http://") && !url.startsWith("https://")) {
+        /* 相对路径：摄入期即校验不越界，构建期再读盘。 */
+        const resolved = path.resolve(workspaceRoot, url);
+        const rel = path.relative(workspaceRoot, resolved);
+        if (rel.startsWith("..") || path.isAbsolute(rel)) {
+          throw new KernelError(
+            "image path escapes workspace",
+            400,
+            "image_path_outside_workspace",
+          );
+        }
+      }
+      images += 1;
+      if (images > MAX_IMAGE_PARTS) {
+        throw new KernelError("too many images", 413, "too_many_images");
+      }
+      normalized.push({ type: "image_url", image_url: { url } });
+      continue;
+    }
+    throw new KernelError("unsupported part type", 400, "bad_parts");
+  }
+  if (normalized.length === 0) {
+    throw new KernelError("parts must be a non-empty array", 400, "bad_parts");
+  }
+  return normalized;
 }
 
 function canonical(value: unknown): unknown {
@@ -352,6 +487,13 @@ export interface AgentKernelOptions {  store: AgentStore;
    */
   maxConcurrent?: number;
   /**
+   * 定时执行扫描（ROADMAP §3 #8）。缺省关闭；启用后内核周期性
+   * 为到期计划起 run。
+   */
+  schedule?: { enabled?: boolean; intervalMs?: number };
+  /** 配置的 MCP 服务器（AGENT_MCP_SERVERS）。 */
+  mcpServers?: McpServerConfig[];
+  /**
    * 审计 sink，由宿主注入（index.ts 的 audit()）。缺省走 no-op：仅供不关心审计的
    * 单测/嵌入场景；生产入口始终注入，模式切换与拒绝写调用都会留痕。
    */
@@ -383,6 +525,8 @@ export class AgentKernel {
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
   private readonly scheduler: RunScheduler;
+  private readonly scheduleRunner: ScheduleRunner | null;
+  private readonly mcpClients: McpClient[] = [];
 
   constructor(options: AgentKernelOptions) {
     this.store = options.store;
@@ -430,6 +574,17 @@ export class AgentKernel {
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
     this.scheduler = new RunScheduler(options.maxConcurrent ?? 4);
+    this.scheduleRunner = new ScheduleRunner({
+      store: this.store,
+      kernel: this,
+      ...(options.schedule?.intervalMs !== undefined
+        ? { intervalMs: options.schedule.intervalMs }
+        : {}),
+    });
+    if (options.schedule?.enabled) this.scheduleRunner.start();
+    for (const server of options.mcpServers ?? []) {
+      this.mcpClients.push(new McpClient(server));
+    }
   }
 
   modelsInfo(): Array<{ name: string; demo: boolean }> {
@@ -469,10 +624,14 @@ export class AgentKernel {
     content: string,
     options: RunOptions = {},
   ): Promise<{ runId: string }> {
-    const text = content.trim();
-    if (!text) throw new KernelError("message is empty", 400, "empty_message");
-    if (text.length > 20_000) {
-      throw new KernelError("message is too long", 413, "message_too_long");
+    const rawParts = options.parts;
+    const hasParts = Array.isArray(rawParts) && rawParts.length > 0;
+    const text = hasParts ? "" : content.trim();
+    if (!hasParts) {
+      if (!text) throw new KernelError("message is empty", 400, "empty_message");
+      if (text.length > 20_000) {
+        throw new KernelError("message is too long", 413, "message_too_long");
+      }
     }
     const modelName = options.model ?? this.defaultModelName;
     if (!this.models.has(modelName)) {
@@ -497,6 +656,10 @@ export class AgentKernel {
     );
     const session = this.store.getSession(sessionId);
     if (!session) throw new KernelError("session not found", 404, "not_found");
+    const parts = hasParts
+      ? normalizeParts(rawParts, session.workspace)
+      : undefined;
+    const messageText = parts ? flattenPartsText(parts) : text;
     /* 本次显式传值优先；没传就取会话保存的模式。传值只在本次 run 生效，
        不回写会话——API 层与内核都遵守这一条。 */
     const permissionMode = options.permissionMode ?? session.permissionMode;
@@ -524,7 +687,7 @@ export class AgentKernel {
     this.autoResumeAttempts.delete(sessionId);
 
     if (session.title === "新会话") {
-      const title = text.replace(/\s+/g, " ").slice(0, 32);
+      const title = messageText.replace(/\s+/g, " ").slice(0, 32);
       const updated = this.store.updateSession(sessionId, { title });
       if (updated) this.emit(sessionId, undefined, "session.updated", { session: updated });
     }
@@ -538,7 +701,8 @@ export class AgentKernel {
     const message = this.store.addMessage({
       sessionId,
       role: "user",
-      content: text,
+      content: messageText,
+      ...(parts ? { parts } : {}),
     });
     this.emit(sessionId, undefined, "message.created", { message });
 
@@ -553,6 +717,7 @@ export class AgentKernel {
       contextLimit,
       permissionMode,
       workspaceRoot: session.workspace,
+      gitDir: session.gitDir,
       mode,
       goal: text.slice(0, 500),
       startedAt: Date.now(),
@@ -640,6 +805,7 @@ export class AgentKernel {
         contextLimit: this.maxContextMessages,
         permissionMode: session?.permissionMode ?? "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
+        gitDir: session?.gitDir,
         mode: "work",
         goal: (lastUser?.content ?? "").slice(0, 500),
         startedAt: Date.now(),
@@ -692,7 +858,67 @@ export class AgentKernel {
     return null;
   }
 
+  /** 列出定时计划；可按会话过滤。 */
+  listSchedules(sessionId?: string): Schedule[] {
+    return this.store.listSchedules(sessionId);
+  }
+
+  /** 新建定时计划：先校验 cron 表达式，非法即拒（创建即报错）。 */
+  createSchedule(input: {
+    sessionId: string;
+    cron: string;
+    goal: string;
+    enabled?: boolean;
+  }): Schedule {
+    const cronError = cronValidationError(input.cron);
+    if (cronError) {
+      throw new KernelError(cronError, 400, "bad_cron");
+    }
+    const goal = input.goal.trim();
+    if (!goal) {
+      throw new KernelError("goal is empty", 400, "empty_goal");
+    }
+    if (!this.store.getSession(input.sessionId)) {
+      throw new KernelError("session not found", 404, "not_found");
+    }
+    return this.store.createSchedule({
+      sessionId: input.sessionId,
+      cron: input.cron,
+      enabled: input.enabled ?? true,
+      goal,
+    });
+  }
+
+  /** 更新计划（cron / enabled / goal）。 */
+  updateSchedule(
+    id: string,
+    patch: Partial<Pick<Schedule, "cron" | "enabled" | "goal">>,
+  ): Schedule | undefined {
+    if (patch.cron !== undefined) {
+      const cronError = cronValidationError(patch.cron);
+      if (cronError) {
+        throw new KernelError(cronError, 400, "bad_cron");
+      }
+    }
+    if (patch.goal !== undefined && !patch.goal.trim()) {
+      throw new KernelError("goal is empty", 400, "empty_goal");
+    }
+    return this.store.updateSchedule(id, patch);
+  }
+
+  deleteSchedule(id: string): void {
+    this.store.deleteSchedule(id);
+  }
+
+  /** 手动触发一次到期扫描（测试与「立即检查」入口）。 */
+  scanDueSchedules(): Promise<ScheduleScanResult[]> {
+    return this.scheduleRunner
+      ? this.scheduleRunner.scan()
+      : Promise.resolve([]);
+  }
+
   shutdown(): void {
+    this.scheduleRunner?.stop();
     for (const timer of this.autoResumeTimers.values()) {
       clearTimeout(timer);
     }
@@ -837,6 +1063,16 @@ export class AgentKernel {
           };
           this.lastUsage.set(run.sessionId, merged);
           this.emit(run.sessionId, run.id, "usage.updated", { usage: merged });
+          // 跨会话持久聚合：只写模型回报的真实 usage（不用 contextSnapshot 估算值）。
+          // messageId 用 assistantId 作幂等键；写失败由 store 吞掉，不影响本次调用。
+          this.store.recordUsage({
+            messageId: assistantId,
+            sessionId: run.sessionId,
+            runId: run.id,
+            model: activeModel.name,
+            inputTokens: response.usage.inputTokens,
+            outputTokens: response.usage.outputTokens,
+          });
         }
 
         if (assistantContent.trim() || toolCalls.length > 0) {
@@ -1138,6 +1374,20 @@ export class AgentKernel {
       const toolContext: ToolContext = {
         sessionId: run.sessionId,
         workspaceRoot: run.workspaceRoot,
+        gitDir: run.gitDir,
+        bindWorktree: (worktreeRoot: string, gitDir: string) => {
+          run.workspaceRoot = worktreeRoot;
+          run.gitDir = gitDir;
+          const updated = this.store.updateSession(run.sessionId, {
+            workspace: worktreeRoot,
+            gitDir,
+          });
+          if (updated) {
+            this.emit(run.sessionId, run.id, "session.updated", {
+              session: updated,
+            });
+          }
+        },
         signal: run.controller.signal,
         updatePlan: (steps: PlanStep[]) => {
           const plan = this.store.savePlan(run.sessionId, steps);
@@ -1459,6 +1709,7 @@ export class AgentKernel {
     const toolContext: ToolContext = {
       sessionId: parent.sessionId,
       workspaceRoot: parent.workspaceRoot,
+      gitDir: parent.gitDir,
       signal: childController.signal,
       updatePlan: () => undefined,
       getPlan: () => [],
@@ -1573,6 +1824,36 @@ export class AgentKernel {
     return { name, report };
   }
 
+  /**
+   * 连接配置的 MCP 服务器，发现工具并注册进内核
+   * （source: "mcp"）。失败不阻断启动（单个服务器
+   * 不可达只跳过，其余继续）。
+   */
+  async connectMcpServers(): Promise<{
+    connected: number;
+    tools: number;
+  }> {
+    let connected = 0;
+    let tools = 0;
+    for (const client of this.mcpClients) {
+      try {
+        const specs = await client.listTools();
+        for (const definition of mcpToolDefinitions(
+          client,
+          specs,
+          "mcp",
+        )) {
+          this.tools.register(definition);
+        }
+        connected += 1;
+        tools += specs.length;
+      } catch {
+        /* 单个 MCP 服务器不可达不阻断启动 */
+      }
+    }
+    return { connected, tools };
+  }
+
   private buildModelMessages(
     sessionId: string,
     contextLimit: number,
@@ -1676,7 +1957,9 @@ export class AgentKernel {
     }
     for (const unit of kept) {
       for (const message of unit) {
-        messages.push(this.toModelMessage(message));
+        messages.push(
+          this.toModelMessage(message, run?.workspaceRoot ?? this.workspaceRoot),
+        );
       }
     }
     if (run) this.attachStatusBar(messages, run);
@@ -1868,7 +2151,14 @@ export class AgentKernel {
     const status = this.buildStatusBar(run);
     if (!status) return;
     const last = messages[messages.length - 1];
-    if (!last || last.role !== "tool" || !last.content) return;
+    if (
+      !last ||
+      last.role !== "tool" ||
+      typeof last.content !== "string" ||
+      !last.content
+    ) {
+      return;
+    }
     const parsed = tryParseJson(last.content);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       /* 保留原来的缩进风格：工具结果多为 2 空格 pretty JSON，
@@ -2033,11 +2323,19 @@ export class AgentKernel {
       };
     }
     const root = path.resolve(run.workspaceRoot);
+    const gitRoot = run.gitDir ? path.resolve(run.gitDir) : null;
     for (const mutation of run.mutations) {
       // 外部副作用/发起了但结果未知的调用无法读盘核验；它们只是续跑屏障。
       if (mutation.opaque || mutation.attempted) continue;
-      const abs = path.resolve(root, mutation.path);
-      if (abs !== root && !abs.startsWith(root + path.sep)) {
+      const normalized = mutation.path.replace(/\\/g, "/");
+      const inGit = normalized === ".git" || normalized.startsWith(".git/");
+      const base = inGit && gitRoot ? gitRoot : root;
+      const rel =
+        inGit && gitRoot
+          ? normalized.slice(".git/".length)
+          : mutation.path;
+      const abs = path.resolve(base, rel);
+      if (abs !== base && !abs.startsWith(base + path.sep)) {
         return {
           passed: false,
           reason: "mutation escaped workspace: " + mutation.path,
@@ -2079,7 +2377,15 @@ export class AgentKernel {
         } else if (mutation.tool === "workspace_move") {
           await fs.stat(abs);
           if (mutation.from) {
-            const source = path.resolve(root, mutation.from);
+            const fromNormalized = mutation.from.replace(/\\/g, "/");
+            const fromInGit =
+              fromNormalized === ".git" || fromNormalized.startsWith(".git/");
+            const fromBase = fromInGit && gitRoot ? gitRoot : root;
+            const fromRel =
+              fromInGit && gitRoot
+                ? fromNormalized.slice(".git/".length)
+                : mutation.from;
+            const source = path.resolve(fromBase, fromRel);
             const sourceExists = await fs
               .stat(source)
               .then(() => true)
@@ -2293,6 +2599,10 @@ export class AgentKernel {
 
   private estimateMessageTokens(message: ChatMessage): number {
     let total = MESSAGE_OVERHEAD_TOKENS + estimateTokens(message.content ?? "");
+    for (const part of message.parts ?? []) {
+      if (part.type === "image_url") total += IMAGE_TOKENS;
+      else total += estimateTokens(part.text);
+    }
     for (const call of message.toolCalls ?? []) {
       total += estimateTokens(call.name) + estimateTokens(call.arguments);
     }
@@ -2312,7 +2622,7 @@ export class AgentKernel {
     for (const message of messages) {
       const cost =
         MESSAGE_OVERHEAD_TOKENS +
-        estimateTokens(message.content ?? "") +
+        contentTokens(message.content) +
         (message.tool_calls ?? []).reduce(
           (inner, call) =>
             inner + estimateTokens(call.function.name) + estimateTokens(call.function.arguments),
@@ -2359,7 +2669,10 @@ export class AgentKernel {
     };
   }
 
-  private toModelMessage(message: ChatMessage): ModelMessage {
+  private toModelMessage(
+    message: ChatMessage,
+    workspaceRoot: string,
+  ): ModelMessage {
     if (message.role === "assistant") {
       return {
         role: "assistant",
@@ -2382,7 +2695,31 @@ export class AgentKernel {
         ...(message.toolCallId ? { tool_call_id: message.toolCallId } : {}),
       };
     }
+    if (message.role === "user" && message.parts?.length) {
+      const parts = this.userPartsContent(message, workspaceRoot);
+      if (parts) return { role: "user", content: parts };
+    }
     return { role: message.role, content: message.content };
+  }
+
+  /**
+   * 用户消息的多模态部件 → 模型消息内容。
+   * data/http(s) 图像原样透传；工作区相对路径读盘转 data URL
+   *（路径越界在摄入期已被 normalizeParts 拒绝，这里再防御一次）。
+   */
+  private userPartsContent(
+    message: ChatMessage,
+    workspaceRoot: string,
+  ): ContentPart[] | null {
+    const parts = message.parts;
+    if (!parts || parts.length === 0) return null;
+    return parts.map((part) => {
+      if (part.type === "text") return { type: "text", text: part.text };
+      return {
+        type: "image_url",
+        image_url: { url: resolveImageUrl(part.image_url.url, workspaceRoot) },
+      };
+    });
   }
 
   /**

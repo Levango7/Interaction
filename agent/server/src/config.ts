@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { McpServerConfig } from "./mcp-client.js";
 import { readPricing, type ModelPricing } from "./pricing.js";
 
 const serverRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -153,6 +154,22 @@ export interface AppConfig {
   shellExecutor?: { url: string; token: string };
   bodyLimitBytes: number;
   version: string;
+  /** 配置的 MCP 服务器列表（AGENT_MCP_SERVERS）。 */
+  mcpServers?: McpServerConfig[];
+  /** 定时执行（内核侧到期扫描）。 */
+  schedule: {
+    enabled: boolean;
+    intervalMs: number;
+  };
+  /** 联网工具（web_search / web_fetch）配置。 */
+  web: {
+    searchEnabled: boolean;
+    searchEndpoint?: string;
+    allowHosts: string[];
+    fetchMaxBytes: number;
+    fetchTimeoutMs: number;
+    maxRedirects: number;
+  };
 }
 
 export function loadConfig(): AppConfig {
@@ -251,5 +268,59 @@ export function loadConfig(): AppConfig {
       : {}),
     bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
     version: resolveVersion(),
+    schedule: {
+      enabled:
+        envString("AGENT_SCHEDULE_ENABLED") === undefined
+          ? true
+          : envFlag("AGENT_SCHEDULE_ENABLED"),
+      intervalMs: envNumber("AGENT_SCHEDULE_INTERVAL_MS", 30_000),
+    },
+    ...(envString("AGENT_MCP_SERVERS")
+      ? {
+          mcpServers: parseMcpServers(
+            envString("AGENT_MCP_SERVERS") as string,
+          ),
+        }
+      : {}),
+    web: {
+      searchEnabled:
+        envString("AGENT_WEB_SEARCH_ENABLED") === undefined
+          ? true
+          : /^(1|true|yes|on)$/i.test(
+              envString("AGENT_WEB_SEARCH_ENABLED") as string,
+            ),
+      ...(envString("AGENT_WEB_SEARCH_ENDPOINT")
+        ? {
+            searchEndpoint: envString(
+              "AGENT_WEB_SEARCH_ENDPOINT",
+            ) as string,
+          }
+        : {}),
+      allowHosts: envList("AGENT_WEB_ALLOW_HOSTS", []).map((item) =>
+        item.toLowerCase(),
+      ),
+      fetchMaxBytes: envNumber("AGENT_WEB_FETCH_MAX_BYTES", 1_000_000),
+      fetchTimeoutMs: envNumber("AGENT_WEB_FETCH_TIMEOUT_MS", 10_000),
+      maxRedirects: envNumber("AGENT_WEB_MAX_REDIRECTS", 3),
+    },
   };
+}
+
+/** AGENT_MCP_SERVERS 是 JSON 数组；解析失败返回空数组。 */
+function parseMcpServers(raw: string): McpServerConfig[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is McpServerConfig => {
+        if (typeof item !== "object" || item === null) {
+          return false;
+        }
+        const transport = (item as McpServerConfig).transport;
+        return transport === "stdio" || transport === "http";
+      },
+    );
+  } catch {
+    return [];
+  }
 }

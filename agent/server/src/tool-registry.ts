@@ -5,6 +5,7 @@ import { subagentTools } from "./subagent-tool.js";
 import { completeStepTool, planTool } from "./plan-tool.js";
 import { toolResultReadTool } from "./result-tool.js";
 import { workspaceTools } from "./workspace-tools.js";
+import { gitTools } from "./git-tool.js";
 import { externalToolDefinitions } from "./external-tools.js";
 import type {
   ExternalToolSpec,
@@ -21,6 +22,7 @@ export class ToolRegistry {
   constructor(
     definitions: ToolDefinition[] = [
       ...workspaceTools,
+      ...gitTools,
       planTool,
       completeStepTool,
       toolResultReadTool,

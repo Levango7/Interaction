@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import type {
   Health,
   ProjectWithWorkspaces,
-  UsageStats,
   Workspace,
 } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
-import { desktopApi } from "../lib/desktop.js";
+import { desktopApi, type DesktopModelConfig } from "../lib/desktop.js";
 import { compactPath } from "../lib/format.js";
 import {
   ACCENTS,
@@ -42,6 +41,7 @@ import {
   type AgentModeId,
 } from "../lib/mode.js";
 import { Icon, type IconName } from "./Icon.js";
+import { UsageView } from "./UsageView.js";
 
 interface SettingsViewProps {
   health: Health | null;
@@ -62,8 +62,10 @@ interface SettingsViewProps {
   onOpenCommand: () => void;
   onOpenUser: () => void;
   onBack: () => void;
-  /** 本次会话累计用量（内存态）；设置页「用量统计」显示真读数。 */
-  usageStats?: UsageStats;
+  /** 引导条「去模型设置」带入的初始分类；不传则打开常规。 */
+  initialCategoryId?: string;
+  /** bootstrap.needsModelSetup 且引导条未关闭：高亮「模型设置」分类。 */
+  modelSetupHint?: boolean;
 }
 
 interface SettingsItem {
@@ -90,7 +92,8 @@ interface SettingsItem {
     | "agent-mode"
     | "workspace-select"
     | "workspace-create"
-    | "project-create";
+    | "project-create"
+    | "model-config";
 }
 
 interface SettingsDataGroup {
@@ -105,6 +108,138 @@ interface SettingsCategory {
   section: "基础设置" | "Agent 能力" | "数据与统计" | "其他";
   title: string;
   itemIds: string[];
+}
+
+function formatUptime(ms: number): string {
+  if (ms < 60_000) return "不足 1 分钟";
+  if (ms < 3_600_000) return Math.floor(ms / 60_000) + " 分钟";
+  if (ms < 86_400_000) {
+    const hours = Math.floor(ms / 3_600_000);
+    const minutes = Math.floor((ms % 3_600_000) / 60_000);
+    return hours + " 小时 " + minutes + " 分钟";
+  }
+  const days = Math.floor(ms / 86_400_000);
+  const hours = Math.floor((ms % 86_400_000) / 3_600_000);
+  return days + " 天 " + hours + " 小时";
+}
+
+/** 9 项无能力分类共用一句诚实说明；唯一文案来源是 item.desc。 */
+function placeholderReason(desc: string): string {
+  return "当前版本尚未接入" + desc.replace(/[。.]$/, "") + "，属于后续规划。";
+}
+
+const PLACEHOLDER_CATEGORY_IDS = [
+  "browser",
+  "device",
+  "memory",
+  "subagent",
+  "hooks",
+  "vector",
+  "sync",
+  "archive",
+  "worktrees",
+] as const;
+
+function SettingsPlaceholderNote({
+  icon,
+  title,
+  reason,
+  categoryId,
+}: {
+  icon: IconName;
+  title: string;
+  reason: string;
+  categoryId: string;
+}): JSX.Element {
+  return (
+    <div
+      className="settings-placeholder-note"
+      data-testid="placeholder-note"
+      data-category={categoryId}
+      aria-disabled="true"
+    >
+      <span className="settings-placeholder-note-icon">
+        <Icon name={icon} size={16} />
+      </span>
+      <div>
+        <strong>{title}</strong>
+        <p>{reason}</p>
+      </div>
+    </div>
+  );
+}
+
+function VersionPanel({ health }: { health: Health | null }): JSX.Element {
+  return (
+    <div className="version-panel" data-testid="version-panel">
+      <div className="usage-head">
+        <h2>环境信息</h2>
+      </div>
+      {!health ? (
+        <p className="version-offline" data-testid="version-offline">
+          未连接内核，无法读取环境信息
+        </p>
+      ) : (
+        <dl className="version-list">
+          <div className="version-row">
+            <dt>应用版本</dt>
+            <dd data-testid="version-app">v{health.version}</dd>
+          </div>
+          <div className="version-row">
+            <dt>内核名称</dt>
+            <dd data-testid="version-kernel">{health.name}</dd>
+          </div>
+          <div className="version-row">
+            <dt>当前模型</dt>
+            <dd data-testid="version-model">
+              {health.model.name}
+              {health.model.demo ? "（演示内核）" : ""}
+            </dd>
+          </div>
+          <div className="version-row">
+            <dt>默认模型</dt>
+            <dd>{health.defaultModel}</dd>
+          </div>
+          <div className="version-row">
+            <dt>模型列表</dt>
+            <dd data-testid="version-models">
+              {health.models.length ? (
+                <ul className="version-models">
+                  {health.models.map((model, index) => (
+                    <li key={index}>
+                      {model.name}
+                      {model.demo ? "（演示内核）" : ""}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                "暂无模型"
+              )}
+            </dd>
+          </div>
+          <div className="version-row">
+            <dt>提供商</dt>
+            <dd data-testid="version-provider">
+              {health.provider?.label ?? "未配置"}
+            </dd>
+          </div>
+          <div className="version-row">
+            <dt>工作区路径</dt>
+            <dd data-testid="version-workspace">
+              {compactPath(
+                health.workspaceRoot ?? health.workspace ?? "未连接内核",
+                44,
+              )}
+            </dd>
+          </div>
+          <div className="version-row">
+            <dt>运行时长</dt>
+            <dd data-testid="version-uptime">{formatUptime(health.uptimeMs)}</dd>
+          </div>
+        </dl>
+      )}
+    </div>
+  );
 }
 
 function Segmented<T extends string>({
@@ -134,10 +269,6 @@ function Segmented<T extends string>({
   );
 }
 
-function formatTokens(tokens: number): string {
-  return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
-}
-
 export function SettingsView({
   health,
   currentProject = null,
@@ -149,15 +280,28 @@ export function SettingsView({
   onOpenCommand,
   onOpenUser,
   onBack,
-  usageStats,
+  initialCategoryId,
+  modelSetupHint = false,
 }: SettingsViewProps) {
-  const [activeCategoryId, setActiveCategoryId] = useState("general");
+  const [activeCategoryId, setActiveCategoryId] = useState(
+    initialCategoryId ?? "general",
+  );
   const [query, setQuery] = useState("");
-  const [desktopModel, setDesktopModel] = useState<{
-    base: string;
-    model: string;
-    hasKey: boolean;
-  } | null>(null);
+  const [desktopModel, setDesktopModel] = useState<DesktopModelConfig | null>(null);
+  /* 模型设置表单：Key 输入永远是单次写入值，回填时不回显真实 Key。 */
+  const [modelBase, setModelBase] = useState("");
+  const [modelName, setModelName] = useState("");
+  const [modelKey, setModelKey] = useState("");
+  const [modelPriceInput, setModelPriceInput] = useState("");
+  const [modelPriceOutput, setModelPriceOutput] = useState("");
+  const [modelCurrency, setModelCurrency] = useState("¥");
+  const [busyAction, setBusyAction] = useState<"save" | "test" | "clear" | null>(
+    null,
+  );
+  const [encryptionUnavailable, setEncryptionUnavailable] = useState(false);
+  const modelRetryRef = useRef<Parameters<
+    NonNullable<ReturnType<typeof desktopApi>>["setModelConfig"]
+  >[0] | null>(null);
   const desktop = desktopApi();
   const [theme, setTheme] = useState<ThemePrefs>(() => loadTheme());
   const [agentMode, setAgentMode] = useState<AgentModeId>(() => loadMode());
@@ -245,20 +389,168 @@ export function SettingsView({
     if (!desktop) return;
     let cancelled = false;
     void desktop.getModelConfig().then((config) => {
-      if (!cancelled) setDesktopModel(config);
+      if (cancelled) return;
+      setDesktopModel(config);
+      setModelBase(config.base ?? "");
+      setModelName(config.model ?? "");
+      setModelPriceInput(config.priceInput == null ? "" : String(config.priceInput));
+      setModelPriceOutput(
+        config.priceOutput == null ? "" : String(config.priceOutput),
+      );
+      setModelCurrency(config.currency || "¥");
+      setModelKey("");
     });
     return () => {
       cancelled = true;
     };
   }, [desktop]);
 
-  /* 用量统计：显示本次会话累计真读数（内存态，刷新清零）。
-     成本不在此显示 —— 单价与金额由定价链（#38）负责。 */
-  const usageStatus = usageStats
-    ? "in " + formatTokens(usageStats.inputTokens) +
-      " · out " + formatTokens(usageStats.outputTokens) +
-      " · 工具 " + usageStats.toolCalls + " 次"
-    : "未接入";
+  const setBusy = (action: "save" | "test" | "clear" | null) => {
+    setBusyAction(action);
+    setFormBusy(action !== null);
+  };
+
+  const priceIncomplete =
+    Boolean(modelPriceInput.trim()) !== Boolean(modelPriceOutput.trim());
+  const priceNote = "输入价和输出价要一起填，才会显示估算花费";
+
+  const onPriceChange = (side: "input" | "output", value: string) => {
+    const nextInput = side === "input" ? value : modelPriceInput;
+    const nextOutput = side === "output" ? value : modelPriceOutput;
+    if (side === "input") setModelPriceInput(value);
+    else setModelPriceOutput(value);
+    const incomplete = Boolean(nextInput.trim()) !== Boolean(nextOutput.trim());
+    if (incomplete) setFormNote({ kind: "error", text: priceNote });
+    else if (formNote?.text === priceNote) setFormNote(null);
+  };
+
+  const saveModel = async (cfg: Parameters<
+    NonNullable<ReturnType<typeof desktopApi>>["setModelConfig"]
+  >[0]) => {
+    if (!desktop) return;
+    modelRetryRef.current = cfg;
+    setEncryptionUnavailable(false);
+    setFormNote(null);
+    setBusy("save");
+    try {
+      const result = await desktop.setModelConfig(cfg);
+      if (!result.ok) {
+        if (result.code === "encryption_unavailable") {
+          setEncryptionUnavailable(true);
+        }
+        setFormNote({
+          kind: "error",
+          text: result.message || "保存失败，请重试",
+        });
+        return;
+      }
+      setDesktopModel((current) => ({
+        base: cfg.base ?? current?.base ?? "",
+        model: cfg.model ?? current?.model ?? "",
+        temperature: current?.temperature ?? 0,
+        hasKey: result.hasKey ?? true,
+        priceInput: cfg.priceInput ?? null,
+        priceOutput: cfg.priceOutput ?? null,
+        currency: cfg.currency ?? "¥",
+      }));
+      setModelKey("");
+      setFormNote({
+        kind: "ok",
+        text: "已保存并生效；内核在后台重启。",
+      });
+    } catch (error) {
+      setFormNote({
+        kind: "error",
+        text: error instanceof Error ? error.message : "保存失败，请重试",
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const submitModel = () => {
+    if (!desktop || formBusy || encryptionUnavailable) return;
+    if (priceIncomplete) {
+      setFormNote({ kind: "error", text: priceNote });
+      return;
+    }
+    const key = modelKey.trim();
+    void saveModel({
+      base: modelBase.trim(),
+      model: modelName.trim(),
+      ...(key ? { key } : {}),
+      priceInput: modelPriceInput.trim(),
+      priceOutput: modelPriceOutput.trim(),
+      currency: modelCurrency.trim() || "¥",
+    });
+  };
+
+  const testModel = async () => {
+    if (!desktop || formBusy) return;
+    setFormNote(null);
+    setBusy("test");
+    try {
+      const result = await desktop.testModelConnection({
+        base: modelBase.trim(),
+        model: modelName.trim(),
+        key: modelKey.trim() || undefined,
+      });
+      setFormNote({
+        kind: result.ok ? "ok" : "error",
+        text: result.message || (result.ok ? "连接成功" : "连接失败"),
+      });
+    } catch (error) {
+      setFormNote({
+        kind: "error",
+        text: error instanceof Error ? error.message : "连接失败",
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const clearModelKey = () => {
+    if (!desktop || formBusy || encryptionUnavailable) return;
+    setBusy("clear");
+    setFormNote(null);
+    void desktop
+      .setModelConfig({ key: null })
+      .then((result) => {
+        if (!result.ok) {
+          if (result.code === "encryption_unavailable") {
+            setEncryptionUnavailable(true);
+          }
+          setFormNote({
+            kind: "error",
+            text: result.message || "清除失败，请重试",
+          });
+          return;
+        }
+        setDesktopModel((current) => ({
+          ...(current ?? {
+            base: "",
+            model: "",
+            temperature: 0,
+            priceInput: null,
+            priceOutput: null,
+            currency: "¥",
+          }),
+          hasKey: false,
+        }));
+        setModelKey("");
+        setFormNote({
+          kind: "ok",
+          text: "已清除密钥，正在使用演示内核；内核在后台重启。",
+        });
+      })
+      .catch((error: unknown) => {
+        setFormNote({
+          kind: "error",
+          text: error instanceof Error ? error.message : "清除失败，请重试",
+        });
+      })
+      .finally(() => setBusy(null));
+  };
 
   const groups: SettingsDataGroup[] = [
     {
@@ -406,9 +698,9 @@ export function SettingsView({
       title: "Agent",
       hint: "模型、工具、记忆与扩展",
       items: [
-        { id: "subagent", name: "Subagent", desc: "多代理编排与并行执行", icon: "layers", status: "未接入" },
+        { id: "subagent", name: "Subagent", desc: "多代理编排与并行执行", icon: "layers", status: "可用" },
         { id: "worktree", name: "Worktree", desc: "隔离工作树与并行修改", icon: "file", status: "未接入" },
-        { id: "memory", name: "记忆", desc: "跨会话长期记忆", icon: "search", status: "未接入" },
+        { id: "memory", name: "记忆", desc: "跨会话长期记忆", icon: "search", status: "可用" },
         {
           id: "tools",
           name: "工具",
@@ -422,7 +714,7 @@ export function SettingsView({
           name: "插件",
           desc: "插件注册与加载",
           icon: "sparkles",
-          status: "未接入",
+          status: "前往扩展页",
           action: () => onOpenView("extensions"),
         },
         {
@@ -430,7 +722,7 @@ export function SettingsView({
           name: "技能",
           desc: "技能包与提示词扩展",
           icon: "zap",
-          status: "未接入",
+          status: "前往扩展页",
           action: () => onOpenView("extensions"),
         },
         {
@@ -438,11 +730,11 @@ export function SettingsView({
           name: "MCP",
           desc: "Model Context Protocol 连接器",
           icon: "grid",
-          status: "未配置",
+          status: "前往扩展页",
           action: () => onOpenView("extensions"),
         },
         { id: "hooks", name: "钩子", desc: "生命周期事件与拦截器", icon: "alert", status: "未接入" },
-        { id: "vector", name: "向量搜索", desc: "语义检索与索引", icon: "search", status: "未接入" },
+        { id: "vector", name: "向量搜索", desc: "语义检索与索引", icon: "search", status: "可用" },
         {
           id: "model",
           name: "大模型",
@@ -450,9 +742,12 @@ export function SettingsView({
             ? "桌面端可配置模型与密钥"
             : "浏览器态只读；由内核启动配置决定",
           icon: "zap",
-          status: desktopModel?.model || health?.model.name || "未配置",
+          status:
+            modelSetupHint && desktop
+              ? "待配置"
+              : desktopModel?.model || health?.model.name || "未配置",
           ready: Boolean(desktop),
-          action: desktop ? () => void desktop.openModelSetup() : undefined,
+          control: desktop ? "model-config" : undefined,
         },
       ],
     },
@@ -513,7 +808,17 @@ export function SettingsView({
       hint: "同步、用量、存储与版本",
       items: [
         { id: "sync", name: "云端同步", desc: "跨设备同步会话与设置", icon: "globe", status: "未接入" },
-        { id: "usage", name: "用量统计", desc: "本次会话 Token 与工具调用次数", icon: "gauge", status: usageStatus },
+        {
+          id: "usage",
+          name: "用量统计",
+          desc: "按内核真实回报累计 token；金额显示为估算",
+          icon: "gauge",
+          status: "在本页查看",
+          action: () => {
+            setActiveCategoryId("usage");
+            setQuery("");
+          },
+        },
         { id: "archive", name: "归档存储", desc: "历史会话与交付物归档", icon: "copy", status: "未接入" },
         {
           id: "local",
@@ -614,6 +919,8 @@ export function SettingsView({
   );
   const activeCategory = (catalog.find((item) => item.id === activeCategoryId) ??
     catalog[0])!;
+  /* 用量不是主导航视图：仅在设置页「使用统计」分类内承载同一个 UsageView。 */
+  const showUsagePanel = !query.trim() && activeCategoryId === "usage";
 
   const renderControl = (control: NonNullable<SettingsItem["control"]>) => {
     if (control === "mode") {
@@ -853,6 +1160,200 @@ export function SettingsView({
         </form>
       );
     }
+    if (control === "model-config") {
+      const configured = Boolean(desktopModel?.hasKey);
+      const note =
+        formNote && !encryptionUnavailable ? (
+          <span
+            className={
+              "settings-form-note " +
+              (formNote.kind === "ok" ? "is-ok" : "is-error")
+            }
+          >
+            {formNote.text}
+          </span>
+        ) : null;
+      const progressText = formBusy
+        ? busyAction === "test"
+          ? "正在连接…"
+          : busyAction === "clear"
+            ? "正在清除密钥…"
+            : "正在保存…"
+        : null;
+      const noteSlot = (show: boolean, showProgress = false) => (
+        <div className="model-setup-note-slot">
+          {showProgress && progressText ? (
+            <span className="model-setup-progress">{progressText}</span>
+          ) : show ? (
+            note
+          ) : null}
+        </div>
+      );
+      return (
+        <div className="model-setup">
+          <div className="model-setup-status">
+            <span
+              className={
+                "model-setup-badge" + (configured ? " is-ready" : "")
+              }
+            >
+              {configured ? "已配置 API Key" : "未配置 API Key"}
+            </span>
+            <span className="model-setup-hint">
+              填完 Key 才会调用你的模型；留空则继续用演示内核。
+            </span>
+          </div>
+
+          <section className="settings-group">
+            <header className="settings-group-head">
+              <div>
+                <h2>连接信息</h2>
+              </div>
+            </header>
+            <div className="model-setup-fields">
+              <div className="model-setup-field">
+                <span>Base URL</span>
+                <input
+                  aria-label="Base URL"
+                  placeholder="https://api.openai.com/v1"
+                  value={modelBase}
+                  onChange={(event) => setModelBase(event.target.value)}
+                />
+                <span className="model-setup-hint">
+                  OpenAI 兼容端点，填到 /v1 为止
+                </span>
+              </div>
+              <div className="model-setup-field">
+                <span>模型</span>
+                <input
+                  aria-label="模型"
+                  placeholder="gpt-4.1-mini"
+                  value={modelName}
+                  onChange={(event) => setModelName(event.target.value)}
+                />
+                <span className="model-setup-hint">
+                  填模型 id；留空由端点决定默认模型
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <section className="settings-group">
+            <header className="settings-group-head">
+              <div>
+                <h2>凭据</h2>
+              </div>
+            </header>
+            <div className="model-setup-fields">
+              <div className="model-setup-field">
+                <span>API Key</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  aria-label="API Key"
+                  placeholder={configured ? "留空表示不更换" : "sk-…"}
+                  value={modelKey}
+                  onChange={(event) => setModelKey(event.target.value)}
+                />
+                <span className="model-setup-hint">
+                  只写进本机密钥库，不进日志、不参与云同步
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <section className="settings-group">
+            <header className="settings-group-head">
+              <div>
+                <h2 className={priceIncomplete ? "model-setup-price-error" : ""}>
+                  单价（可选）
+                </h2>
+              </div>
+            </header>
+            <div className="model-setup-prices">
+              <input
+                aria-label="输入价"
+                type="number"
+                min="0"
+                step="any"
+                inputMode="decimal"
+                placeholder="输入价"
+                value={modelPriceInput}
+                onChange={(event) => onPriceChange("input", event.target.value)}
+              />
+              <input
+                aria-label="输出价"
+                type="number"
+                min="0"
+                step="any"
+                inputMode="decimal"
+                placeholder="输出价"
+                value={modelPriceOutput}
+                onChange={(event) => onPriceChange("output", event.target.value)}
+              />
+              <input
+                aria-label="金额币种符号"
+                maxLength={8}
+                placeholder="¥"
+                value={modelCurrency}
+                onChange={(event) => setModelCurrency(event.target.value)}
+              />
+            </div>
+            <span className="model-setup-hint">
+              每百万 token，两档都填才显示估算金额
+            </span>
+            {noteSlot(formNote?.text === priceNote)}
+          </section>
+
+          {encryptionUnavailable && (
+            <div className="model-setup-crypto-error error-banner" role="alert">
+              <Icon name="alert" size={15} />
+              <span>
+                本机密钥库不可用，Key 无法安全保存。请检查系统钥匙串权限后重试。
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (modelRetryRef.current) void saveModel(modelRetryRef.current);
+                  else setEncryptionUnavailable(false);
+                }}
+              >
+                重试
+              </button>
+            </div>
+          )}
+
+          <div className="model-setup-actions">
+            <button
+              type="button"
+              className="button primary"
+              disabled={formBusy || encryptionUnavailable}
+              onClick={submitModel}
+            >
+              {formBusy && busyAction === "save" ? "保存中…" : "保存并生效"}
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={formBusy}
+              onClick={() => void testModel()}
+            >
+              {formBusy && busyAction === "test" ? "测试中…" : "测试连接"}
+            </button>
+            <button
+              type="button"
+              className="button subtle"
+              disabled={formBusy}
+              onClick={clearModelKey}
+            >
+              清除密钥，用演示内核
+            </button>
+          </div>
+          {noteSlot(formNote?.text !== priceNote, true)}
+        </div>
+      );
+    }
     return null;
   };
 
@@ -902,24 +1403,33 @@ export function SettingsView({
             return (
               <div className="settings-nav-section" key={section}>
                 <span className="settings-nav-title">{section}</span>
-                {list.map((category) => (
-                  <button
-                    key={category.id}
-                    type="button"
-                    aria-current={
-                      !query && activeCategoryId === category.id ? "page" : undefined
-                    }
-                    onClick={() => {
-                      setActiveCategoryId(category.id);
-                      setQuery("");
-                    }}
-                  >
-                    <span>{category.title}</span>
-                    {category.itemIds.length > 1 && (
-                      <em>{category.itemIds.length}</em>
-                    )}
-                  </button>
-                ))}
+                {list.map((category) => {
+                  const pending = modelSetupHint && category.id === "model";
+                  return (
+                    <button
+                      key={category.id}
+                      type="button"
+                      className={pending ? "model-setup-pending" : ""}
+                      aria-current={
+                        !query && activeCategoryId === category.id ? "page" : undefined
+                      }
+                      onClick={() => {
+                        setActiveCategoryId(category.id);
+                        setQuery("");
+                      }}
+                    >
+                      <span>
+                        {pending && (
+                          <i className="model-setup-dot" aria-hidden="true" />
+                        )}
+                        {category.title}
+                      </span>
+                      {category.itemIds.length > 1 && (
+                        <em>{category.itemIds.length}</em>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             );
           })}
@@ -930,21 +1440,40 @@ export function SettingsView({
       </aside>
 
       <main className="settings-main">
-        <header className="settings-main-head">
-          <div>
-            <h1>{query.trim() ? "搜索结果" : activeTitle}</h1>
-            {query.trim() && (
-              <p>
-                {matched.reduce((sum, entry) => sum + entry.items.length, 0)} 项匹配
-              </p>
-            )}
-          </div>
-        </header>
+        {!showUsagePanel && (
+          <header className="settings-main-head">
+            <div>
+              <h1>{query.trim() ? "搜索结果" : activeTitle}</h1>
+              {query.trim() && (
+                <p>
+                  {matched.reduce((sum, entry) => sum + entry.items.length, 0)} 项匹配
+                </p>
+              )}
+            </div>
+          </header>
+        )}
 
         <div className="settings-groups">
-          {matched.map(({ category, items: categoryItems }) => (
-          <section className="settings-group" key={category.id}>
-            {query.trim() && (
+          {showUsagePanel ? (
+            <UsageView demo={Boolean(health?.model.demo)} />
+          ) : (
+            matched.map(({ category, items: categoryItems }) => {
+          /* 非搜索态：usage 整块换成 UsageView；version 整块换成真面板。
+             9 个无能力分类保留灰显行 + 说明卡；搜索态一律走普通 item 行。 */
+          const isSearching = Boolean(query.trim());
+          const isVersion = !isSearching && category.id === "version";
+          const placeholderItem =
+            !isSearching && PLACEHOLDER_CATEGORY_IDS.includes(category.id as (typeof PLACEHOLDER_CATEGORY_IDS)[number])
+              ? categoryItems[0]
+              : undefined;
+          return (
+          <section
+            className={
+              "settings-group" + (isVersion ? " settings-group-panel" : "")
+            }
+            key={category.id}
+          >
+            {isSearching && (
               <header className="settings-group-head">
                 <div>
                   <h2>{category.title}</h2>
@@ -952,17 +1481,21 @@ export function SettingsView({
                 <span className="settings-group-count">{categoryItems.length}</span>
               </header>
             )}
+            {isVersion ? (
+              <VersionPanel health={health} />
+            ) : (
             <div className="settings-items">
               {categoryItems.map((item) => {
                 /* 三种行：action = 真入口；control = 行内主题控件；其余 = 只读展示。
-                   is-unavailable 只作用于只读且未接入/未配置的项 —— 有去向但未配置
-                   的项（远程控制 / MCP）保持可点外观，避免「看着不能点其实能点」。 */
+                   is-unavailable 只作用于只读且未接入/未配置的项 —— 有 action 的项
+                   （远程控制 / 插件 / 技能 / MCP）保持可点外观，不被误灰显。 */
                 const unavailable = item.status === "未接入" || item.status === "未配置";
                 const readonlyStatus = !item.action && !item.control && !unavailable;
                 const className =
                   "settings-item" +
                   (item.action ? " is-action" : "") +
                   (item.control ? " is-control" : "") +
+                  (item.control === "model-config" ? " model-setup-row" : "") +
                   (readonlyStatus ? " is-readonly" : "") +
                   (unavailable && !item.action && !item.control ? " is-unavailable" : "");
                 const content = (
@@ -974,8 +1507,16 @@ export function SettingsView({
                       <strong>{item.name}</strong>
                       <span>{item.desc}</span>
                     </span>
-                    {item.control ? null : (
-                      <em className={item.ready ? "is-ready" : ""}>
+                    {item.control && item.control !== "model-config" ? null : (
+                      <em
+                        className={
+                          item.id === "model" && modelSetupHint
+                            ? "model-setup-status-text"
+                            : item.ready
+                              ? "is-ready"
+                              : ""
+                        }
+                      >
                         {item.status ?? ""}
                         {readonlyStatus ? " · 只读" : ""}
                       </em>
@@ -1020,10 +1561,21 @@ export function SettingsView({
                   </div>
                 );
               })}
+              {placeholderItem && (
+                <SettingsPlaceholderNote
+                  icon={placeholderItem.icon}
+                  title={placeholderItem.name}
+                  reason={placeholderReason(placeholderItem.desc)}
+                  categoryId={category.id}
+                />
+              )}
             </div>
+            )}
           </section>
-        ))}
-      </div>
+          );
+            })
+          )}
+        </div>
 
       {matched.length === 0 && (
         <p className="settings-empty">没有匹配的设置。</p>

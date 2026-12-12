@@ -7,6 +7,7 @@ import type {
   AgentEvent,
   Approval,
   ChatMessage,
+  ContentPart,
   EventType,
   MessageRole,
   Memory,
@@ -18,6 +19,7 @@ import type {
   PlanStep,
   Project,
   RunCheckpoint,
+  Schedule,
   Session,
   SessionDetail,
   SessionStatus,
@@ -54,6 +56,7 @@ function mapSession(row: SqlRow): Session {
     projectId: asString(row.project_id),
     workspaceId: asString(row.workspace_id),
     workspace: asString(row.workspace),
+    gitDir: row.git_dir ? asString(row.git_dir) : undefined,
     scope: asString(row.scope, "local") === "cloud" ? "cloud" : "local",
     // 持久化读取是边界：库里出现未知值（旧版本/手工改动）时安全回落到 ask。
     permissionMode: isPermissionMode(row.permission_mode) ? row.permission_mode : "ask",
@@ -97,8 +100,22 @@ function mapTask(row: SqlRow): Task {
   };
 }
 
+function mapSchedule(row: SqlRow): Schedule {
+  return {
+    id: asString(row.id),
+    sessionId: asString(row.session_id),
+    cron: asString(row.cron),
+    enabled: asNumber(row.enabled) === 1,
+    goal: asString(row.goal),
+    lastFiredAt: row.last_fired_at ? asNumber(row.last_fired_at) : null,
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
 function mapMessage(row: SqlRow): ChatMessage {
   const toolCalls = parseJson<ToolCall[] | undefined>(row.tool_calls, undefined);
+  const parts = parseJson<ContentPart[] | undefined>(row.parts, undefined);
   const message: ChatMessage = {
     id: asString(row.id),
     sessionId: asString(row.session_id),
@@ -107,6 +124,7 @@ function mapMessage(row: SqlRow): ChatMessage {
     content: asString(row.content),
     createdAt: asNumber(row.created_at),
   };
+  if (parts && parts.length) message.parts = parts;
   if (toolCalls && toolCalls.length) message.toolCalls = toolCalls;
   const toolCallId = asString(row.tool_call_id);
   if (toolCallId) message.toolCallId = toolCallId;
@@ -313,6 +331,7 @@ const SCHEMA_STATEMENTS = [
     project_id TEXT,
     workspace_id TEXT,
     workspace TEXT NOT NULL,
+    git_dir TEXT,
     scope TEXT NOT NULL DEFAULT 'local',
     permission_mode TEXT NOT NULL DEFAULT 'ask',
     created_at INTEGER NOT NULL,
@@ -327,6 +346,7 @@ const SCHEMA_STATEMENTS = [
     tool_calls TEXT,
     tool_call_id TEXT,
     tool_name TEXT,
+    parts TEXT,
     created_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_messages_session_seq
@@ -438,6 +458,31 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tasks_project
     ON tasks(project_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS schedules (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    cron TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    goal TEXT NOT NULL,
+    last_fired_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_schedules_session
+    ON schedules(session_id, created_at)`,
+  /* 跨会话累计的模型调用真实 usage。纯追加事件日志：不建 version/deleted_at。
+     message_id UNIQUE 作幂等键（防 recovery 重放 / 重复 emit），INSERT OR IGNORE。 */
+  `CREATE TABLE IF NOT EXISTS usage_records (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id    TEXT    NOT NULL UNIQUE,
+    session_id    TEXT    NOT NULL,
+    run_id        TEXT,
+    model         TEXT    NOT NULL,
+    input_tokens  INTEGER NOT NULL CHECK (input_tokens  >= 0),
+    output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),
+    total_tokens  INTEGER NOT NULL CHECK (total_tokens  >= 0),
+    created_at    INTEGER NOT NULL
+  )`,
 ];
 
 export class AgentStore {
@@ -462,9 +507,11 @@ export class AgentStore {
       "ALTER TABLE sessions ADD COLUMN project_id TEXT",
       "ALTER TABLE sessions ADD COLUMN workspace_id TEXT",
       "ALTER TABLE sessions ADD COLUMN scope TEXT DEFAULT 'local'",
+      "ALTER TABLE sessions ADD COLUMN git_dir TEXT",
       /* 老库平滑升级：非空 + 默认值，旧代码/旧行读到 'ask' 行为不变；
          新库已由 CREATE TABLE 建列，这里重复执行会抛 duplicate column，被下方吞掉。 */
       "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
+      "ALTER TABLE messages ADD COLUMN parts TEXT",
     ]) {
       try {
         this.db.prepare(statement).run();
@@ -540,6 +587,7 @@ export class AgentStore {
     projectId?: string;
     workspaceId?: string;
     scope?: "local" | "cloud";
+    gitDir?: string;
   }): Session {
     const now = Date.now();
     const session: Session = {
@@ -551,6 +599,7 @@ export class AgentStore {
       workspaceId: input.workspaceId ?? this.defaultWorkspaceId,
       workspace: input.workspace,
       scope: input.scope === "cloud" ? "cloud" : "local",
+      gitDir: input.gitDir,
       permissionMode: "ask",
       createdAt: now,
       updatedAt: now,
@@ -559,8 +608,8 @@ export class AgentStore {
       .prepare(
         `INSERT INTO sessions
          (id, title, status, model, project_id, workspace_id, workspace, scope,
-          permission_mode, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          git_dir, permission_mode, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         session.id,
@@ -571,6 +620,7 @@ export class AgentStore {
         session.workspaceId,
         session.workspace,
         session.scope,
+        session.gitDir ?? null,
         session.permissionMode,
         session.createdAt,
         session.updatedAt,
@@ -595,7 +645,16 @@ export class AgentStore {
   updateSession(
     id: string,
     patch: Partial<
-      Pick<Session, "title" | "status" | "model" | "permissionMode" | "updatedAt">
+      Pick<
+        Session,
+        | "title"
+        | "status"
+        | "model"
+        | "permissionMode"
+        | "workspace"
+        | "gitDir"
+        | "updatedAt"
+      >
     >,
   ): Session | undefined {
     const current = this.getSession(id);
@@ -608,13 +667,15 @@ export class AgentStore {
     this.db
       .prepare(
         `UPDATE sessions SET title = ?, status = ?, model = ?, permission_mode = ?,
-         updated_at = ? WHERE id = ?`,
+         workspace = ?, git_dir = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         next.title,
         next.status,
         next.model,
         next.permissionMode,
+        next.workspace,
+        next.gitDir ?? null,
         next.updatedAt,
         id,
       );
@@ -702,6 +763,7 @@ export class AgentStore {
     toolCalls?: ToolCall[];
     toolCallId?: string;
     toolName?: string;
+    parts?: ContentPart[];
   }): ChatMessage {
     const seqRow = this.db
       .prepare(
@@ -719,12 +781,13 @@ export class AgentStore {
     if (input.toolCalls?.length) message.toolCalls = input.toolCalls;
     if (input.toolCallId) message.toolCallId = input.toolCallId;
     if (input.toolName) message.toolName = input.toolName;
+    if (input.parts?.length) message.parts = input.parts;
 
     this.db
       .prepare(
         `INSERT INTO messages
-         (id, session_id, seq, role, content, tool_calls, tool_call_id, tool_name, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, session_id, seq, role, content, tool_calls, tool_call_id, tool_name, parts, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         message.id,
@@ -735,6 +798,7 @@ export class AgentStore {
         message.toolCalls ? JSON.stringify(message.toolCalls) : null,
         message.toolCallId ?? null,
         message.toolName ?? null,
+        message.parts ? JSON.stringify(message.parts) : null,
         message.createdAt,
       );
     this.db
@@ -1336,6 +1400,98 @@ export class AgentStore {
     this.db.prepare(`DELETE FROM tasks WHERE id = ?`).run(id);
   }
 
+  listSchedules(sessionId?: string): Schedule[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM schedules
+         WHERE (? IS NULL OR session_id = ?)
+         ORDER BY created_at DESC`,
+      )
+      .all(sessionId ?? null, sessionId ?? null) as SqlRow[];
+    return rows.map(mapSchedule);
+  }
+
+  createSchedule(input: {
+    sessionId: string;
+    cron: string;
+    enabled?: boolean;
+    goal: string;
+  }): Schedule {
+    const now = Date.now();
+    const schedule: Schedule = {
+      id: randomUUID(),
+      sessionId: input.sessionId,
+      cron: input.cron,
+      enabled: input.enabled ?? true,
+      goal: input.goal,
+      lastFiredAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO schedules
+         (id, session_id, cron, enabled, goal, last_fired_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        schedule.id,
+        schedule.sessionId,
+        schedule.cron,
+        schedule.enabled ? 1 : 0,
+        schedule.goal,
+        schedule.lastFiredAt,
+        schedule.createdAt,
+        schedule.updatedAt,
+      );
+    return schedule;
+  }
+
+  getSchedule(id: string): Schedule | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM schedules WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapSchedule(row) : undefined;
+  }
+
+  updateSchedule(
+    id: string,
+    patch: Partial<Pick<Schedule, "cron" | "enabled" | "goal">>,
+  ): Schedule | undefined {
+    const current = this.getSchedule(id);
+    if (!current) return undefined;
+    const next: Schedule = {
+      ...current,
+      ...patch,
+      updatedAt: Date.now(),
+    };
+    this.db
+      .prepare(
+        `UPDATE schedules SET cron = ?, enabled = ?, goal = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(next.cron, next.enabled ? 1 : 0, next.goal, next.updatedAt, id);
+    return next;
+  }
+
+  deleteSchedule(id: string): void {
+    this.db.prepare(`DELETE FROM schedules WHERE id = ?`).run(id);
+  }
+
+  /** 到期扫描候选：所有 enabled 计划（精确到期判断在 ScheduleRunner）。 */
+  enabledSchedules(): Schedule[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM schedules WHERE enabled = 1 ORDER BY created_at ASC`)
+      .all() as SqlRow[];
+    return rows.map(mapSchedule);
+  }
+
+  markScheduleFired(id: string, firedAt: number): void {
+    this.db
+      .prepare(`UPDATE schedules SET last_fired_at = ?, updated_at = ? WHERE id = ?`)
+      .run(firedAt, firedAt, id);
+  }
+
   createApproval(input: {
     sessionId: string;
     runId: string;
@@ -1457,6 +1613,75 @@ export class AgentStore {
       approvals: this.listApprovals(sessionId),
       lastSeq: this.lastEventSeq(sessionId),
       activeRunId: null,
+    };
+  }
+
+  /**
+   * 记录单次模型调用回报的真实 usage。
+   * message_id 是幂等键：recovery 重放 / 重复 emit 同一条 assistant 消息时，
+   * INSERT OR IGNORE 保证只计一次。写失败吞掉，绝不影响模型调用主链路。
+   */
+  recordUsage(input: {
+    messageId: string;
+    sessionId: string;
+    runId: string;
+    model: string;
+    inputTokens?: number;
+    outputTokens?: number;
+  }): void {
+    try {
+      const inputTokens = input.inputTokens ?? 0;
+      const outputTokens = input.outputTokens ?? 0;
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO usage_records
+           (message_id, session_id, run_id, model, input_tokens, output_tokens, total_tokens, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          input.messageId,
+          input.sessionId,
+          input.runId,
+          input.model,
+          inputTokens,
+          outputTokens,
+          inputTokens + outputTokens,
+          Date.now(),
+        );
+    } catch (error) {
+      // 用量落库失败不影响模型调用本身；宁可缺一条统计，也不中断主链路。
+      // messageId 是内部随机 UUID，不含用户隐私或凭据。
+      console.warn("[prism-agent] recordUsage failed", {
+        messageId: input.messageId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * 跨会话聚合：成功回报 usage 的模型调用次数 + token 总和。
+   * 空表返回全 0（路由再用 modelCalls 决定 hasUsage）。
+   */
+  getUsageAggregate(): {
+    modelCalls: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+  } {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS model_calls,
+                COALESCE(SUM(input_tokens), 0)  AS input_tokens,
+                COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                COALESCE(SUM(total_tokens), 0)  AS total_tokens
+         FROM usage_records`,
+      )
+      .get() as SqlRow;
+    return {
+      modelCalls: asNumber(row.model_calls),
+      inputTokens: asNumber(row.input_tokens),
+      outputTokens: asNumber(row.output_tokens),
+      totalTokens: asNumber(row.total_tokens),
     };
   }
 }

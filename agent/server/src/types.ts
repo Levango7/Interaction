@@ -1,5 +1,14 @@
 export type MessageRole = "system" | "user" | "assistant" | "tool";
 
+/**
+ * 消息内容部件（OpenAI vision 格式）。
+ * `image_url.url` 接受两种来源：data URL（`data:image/...;base64,...`）
+ * 或工作区相对路径（内核在请求构建期读盘并转 data URL）。
+ */
+export type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 export type SessionStatus =
   | "idle"
   | "running"
@@ -40,6 +49,8 @@ export interface Session {
   projectId: string;
   workspaceId: string;
   workspace: string;
+  /** 绑定 worktree 后主仓库的 .git 目录（`git rev-parse --git-common-dir`）。 */
+  gitDir?: string;
   scope: "local" | "cloud";
   permissionMode: PermissionMode;
   createdAt: number;
@@ -74,6 +85,21 @@ export interface Task {
   updatedAt: number;
 }
 
+/**
+ * 定时计划：到点为绑定会话起一个 run（ROADMAP §3 #8）。
+ * cron 为 5 字段 UTC 表达式；enabled 控制是否参与到期扫描。
+ */
+export interface Schedule {
+  id: string;
+  sessionId: string;
+  cron: string;
+  enabled: boolean;
+  goal: string;
+  lastFiredAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface ToolCall {
   id: string;
   name: string;
@@ -86,6 +112,8 @@ export interface ChatMessage {
   seq: number;
   role: MessageRole;
   content: string;
+  /** 用户消息的图像/文本 部件；缺省 = 纯文本（content 即全文）。 */
+  parts?: ContentPart[];
   createdAt: number;
   toolCalls?: ToolCall[];
   toolCallId?: string;
@@ -222,7 +250,8 @@ export interface ModelTool {
 
 export interface ModelMessage {
   role: MessageRole;
-  content: string | null;
+  /** 纯文本为字符串；含图用户消息为 ContentPart 数组。 */
+  content: string | null | ContentPart[];
   tool_call_id?: string;
   tool_calls?: Array<{
     id: string;
@@ -301,6 +330,10 @@ export interface ToolResultSlice {
 export interface ToolContext {
   sessionId: string;
   workspaceRoot: string;
+  /** 绑定 worktree 后主仓库的 .git 目录；未绑定为 undefined。 */
+  gitDir?: string;
+  /** git_worktree_add 创建并绑定 worktree 后回调内核切换本次 run 的根。 */
+  bindWorktree?(worktreeRoot: string, gitDir: string): void;
   signal: AbortSignal;
   updatePlan(steps: PlanStep[]): void;
   /** 读取当前会话的计划；complete_step 需要按 id 更新单步。 */

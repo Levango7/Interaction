@@ -12,6 +12,7 @@ import type {
   SessionDetail,
   Task,
   UsageSnapshot,
+  UsageSummary,
   Workspace,
   WorkspaceFile,
 } from "./types.js";
@@ -232,6 +233,16 @@ export function getContextUsage(
       "/context?limit=" +
       String(Math.max(1, Math.floor(limit))),
   );
+}
+
+/**
+ * 跨会话累计的真实模型用量。与 getContextUsage（按会话的上下文字符估算）口径不同，
+ * 不要复用后者；signal 由调用方持有以便切页/卸载时取消。
+ */
+export function getUsageSummary(
+  signal?: AbortSignal,
+): Promise<{ summary: UsageSummary }> {
+  return request("/api/usage/summary", { signal });
 }
 
 export function deleteSession(id: string): Promise<{ deleted: true }> {

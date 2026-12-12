@@ -1,10 +1,23 @@
 import type {
+  ContentPart,
   ModelClient,
   ModelMessage,
   ModelRequest,
   ModelResponse,
   ToolCall,
 } from "./types.js";
+
+/** 把消息内容展平成纯文本：parts 数组取 text 部件拼接，字符串原样。 */
+function flattenContent(content: ModelMessage["content"]): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter((part): part is Extract<ContentPart, { type: "text" }> => part.type === "text")
+      .map((part) => part.text)
+      .join(" ");
+  }
+  return "";
+}
 
 export interface OpenAIModelConfig {
   baseUrl: string;
@@ -381,7 +394,20 @@ export class FakeModel implements ModelClient {
         toolCalls: [],
       };
     }
-    const text = last.role === "user" ? last.content ?? "" : "";
+    const text =
+      last.role === "user" ? flattenContent(last.content) : "";
+    /* 含图消息：演示模型不解释图像，如实说明（不伪造视觉理解）。 */
+    const hasImage =
+      last.role === "user" &&
+      Array.isArray(last.content) &&
+      last.content.some((part) => part.type === "image_url");
+    if (hasImage) {
+      return {
+        content:
+          "演示模型不解释图像内容。配置 AGENT_MODEL_API_KEY 后即可接入支持视觉的真实模型。",
+        toolCalls: [],
+      };
+    }
     /* 演示内核：只有内核真的注册了 shell_run（配置了本机执行器）时才响应 `$`。
        没配执行器时保持普通聊天，不会伪造“执行成功”。 */
     if (

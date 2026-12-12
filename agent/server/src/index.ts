@@ -8,18 +8,20 @@ import { loadConfig } from "./config.js";
 import { EventBus } from "./events.js";
 import { AgentKernel, KernelError } from "./kernel.js";
 import { FakeModel, OpenAIModel } from "./model.js";
+import { estimateCost } from "./pricing.js";
 import { buildSystemPrompt } from "./prompts.js";
 import { AgentStore } from "./store.js";
 import { ToolRegistry } from "./tool-registry.js";
 import { createShellTool } from "./shell-tool.js";
 import { runCodeTool } from "./run-code-tool.js";
+import { createWebTools } from "./web-tools.js";
 import { GitRepository, isGitProvider } from "./git-providers.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
 import { isPermissionMode } from "./permission-policy.js";
 import { AUDIT_SESSION_ID } from "./types.js";
-import type { ModelClient, PermissionMode } from "./types.js";
+import type { ContentPart, ModelClient, PermissionMode } from "./types.js";
 
 const config = loadConfig();
 const store = new AgentStore(config.dbPath, config.workspaceRoot);
@@ -39,6 +41,10 @@ if (config.runCodeEnabled) {
 }
 /* 云端代码托管连接：token 只存进程内存，重启失效（桌面端另行 safeStorage 回填）。 */
 const gitRepos = new GitRepository();
+/* 联网工具（web_search / web_fetch）：通用能力，默认注册；SSRF 防护内置。 */
+for (const tool of createWebTools(config.web)) {
+  tools.register(tool);
+}
 if (config.shellExecutor) {
   tools.register(createShellTool(config.shellExecutor));
   console.log("[prism-agent] shell executor enabled: " + config.shellExecutor.url);
@@ -121,9 +127,11 @@ const kernel = new AgentKernel({
   maxSteps: config.maxSteps,
   maxContextMessages: config.maxContextMessages,
   maxConcurrent: config.maxConcurrent,
+  ...(config.mcpServers ? { mcpServers: config.mcpServers } : {}),
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
   maxRunDurationMs: config.maxRunDurationMs,
+  schedule: config.schedule,
   ...(verifierModel ? { verifier: { model: verifierModel } } : {}),
   ...(config.autoResume ? { autoResume: config.autoResume } : {}),
   ...(config.model.pricing ? { pricing: config.model.pricing } : {}),
@@ -433,6 +441,41 @@ async function route(
 
   if (!authorized(request)) {
     sendError(response, 401, "unauthorized", "missing or invalid bearer token");
+    return;
+  }
+
+  // 跨会话用量聚合。读库异常一律 500，不降级成假 0（DL-O27）。
+  if (pathname === "/api/usage/summary" && method === "GET") {
+    try {
+      const aggregate = store.getUsageAggregate();
+      const hasUsage = aggregate.modelCalls > 0;
+      // 金额现场重算、不落库；未配/半配单价或空表时整个 cost 字段不出现。
+      const cost = hasUsage
+        ? estimateCost(
+            {
+              inputTokens: aggregate.inputTokens,
+              outputTokens: aggregate.outputTokens,
+            },
+            config.model.pricing,
+          )
+        : undefined;
+      sendOk(response, {
+        summary: {
+          hasUsage,
+          inputTokens: aggregate.inputTokens,
+          outputTokens: aggregate.outputTokens,
+          totalTokens: aggregate.totalTokens,
+          modelCalls: aggregate.modelCalls,
+          ...(cost ? { cost } : {}),
+        },
+      });
+    } catch (error) {
+      // 只记错误摘要，不打印请求体/凭据/token。
+      console.warn("[prism-agent] usage summary failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      sendError(response, 500, "internal_error", "failed to read usage summary");
+    }
     return;
   }
 
@@ -846,7 +889,8 @@ async function route(
       return;
     }
     const body = objectBody(await readBody(request, config.bodyLimitBytes));
-    if (typeof body.content !== "string") {
+    const hasParts = Array.isArray(body.parts) && body.parts.length > 0;
+    if (!hasParts && typeof body.content !== "string") {
       sendError(response, 400, "bad_request", "content must be a string");
       return;
     }
@@ -864,21 +908,26 @@ async function route(
       }
       requestedMode = body.permissionMode;
     }
-    const result = await kernel.startRun(sessionId, body.content, {
-      ...(typeof body.model === "string" ? { model: body.model } : {}),
-      ...(body.reasoningEffort === "low" ||
-      body.reasoningEffort === "medium" ||
-      body.reasoningEffort === "high"
-        ? { reasoningEffort: body.reasoningEffort }
-        : {}),
-      ...(typeof body.contextLimit === "number"
-        ? { contextLimit: body.contextLimit }
-        : {}),
-      ...(requestedMode ? { permissionMode: requestedMode } : {}),
-      ...(body.mode === "code" || body.mode === "work" || body.mode === "design"
-        ? { mode: body.mode }
-        : {}),
-    });
+    const result = await kernel.startRun(
+      sessionId,
+      typeof body.content === "string" ? body.content : "",
+      {
+        ...(hasParts ? { parts: body.parts as ContentPart[] } : {}),
+        ...(typeof body.model === "string" ? { model: body.model } : {}),
+        ...(body.reasoningEffort === "low" ||
+        body.reasoningEffort === "medium" ||
+        body.reasoningEffort === "high"
+          ? { reasoningEffort: body.reasoningEffort }
+          : {}),
+        ...(typeof body.contextLimit === "number"
+          ? { contextLimit: body.contextLimit }
+          : {}),
+        ...(requestedMode ? { permissionMode: requestedMode } : {}),
+        ...(body.mode === "code" || body.mode === "work" || body.mode === "design"
+          ? { mode: body.mode }
+          : {}),
+      },
+    );
     if (requestedMode) {
       audit("permission_mode.run_override", {
         sessionId,
@@ -1005,6 +1054,94 @@ async function route(
     return;
   }
 
+  if (pathname === "/api/schedules" && method === "GET") {
+    const sessionId = url.searchParams.get("sessionId") ?? undefined;
+    sendOk(response, {
+      schedules: kernel.listSchedules(sessionId),
+    });
+    return;
+  }
+
+  if (pathname === "/api/schedules" && method === "POST") {
+    const body = objectBody(await readBody(request, config.bodyLimitBytes));
+    if (typeof body.sessionId !== "string" || !body.sessionId) {
+      sendError(response, 400, "bad_request", "sessionId must be a non-empty string");
+      return;
+    }
+    if (typeof body.cron !== "string" || !body.cron.trim()) {
+      sendError(response, 400, "bad_request", "cron must be a non-empty string");
+      return;
+    }
+    if (typeof body.goal !== "string" || !body.goal.trim()) {
+      sendError(response, 400, "bad_request", "goal must be a non-empty string");
+      return;
+    }
+    if (body.enabled !== undefined && typeof body.enabled !== "boolean") {
+      sendError(response, 400, "bad_request", "enabled must be a boolean");
+      return;
+    }
+    try {
+      const schedule = kernel.createSchedule({
+        sessionId: body.sessionId,
+        cron: body.cron,
+        goal: body.goal,
+        ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
+      });
+      sendOk(response, { schedule }, 201);
+    } catch (error) {
+      if (error instanceof KernelError) {
+        sendError(response, error.status, error.code, error.message);
+        return;
+      }
+      sendError(response, 500, "internal_error", "failed to create schedule");
+    }
+    return;
+  }
+
+  const scheduleMatch = pathname.match(/^\/api\/schedules\/([^/]+)$/);
+  if (scheduleMatch) {
+    const scheduleId = scheduleMatch[1];
+    if (!scheduleId) {
+      sendError(response, 400, "bad_request", "missing schedule id");
+      return;
+    }
+    if (method === "PATCH") {
+      const body = objectBody(await readBody(request, config.bodyLimitBytes));
+      const patch: {
+        cron?: string;
+        enabled?: boolean;
+        goal?: string;
+      } = {};
+      if (typeof body.cron === "string" && body.cron.trim()) patch.cron = body.cron;
+      if (body.enabled === true || body.enabled === false) patch.enabled = body.enabled;
+      if (typeof body.goal === "string" && body.goal.trim()) patch.goal = body.goal;
+      if (Object.keys(patch).length === 0) {
+        sendError(response, 400, "bad_request", "cron, enabled or goal is required");
+        return;
+      }
+      try {
+        const schedule = kernel.updateSchedule(scheduleId, patch);
+        if (!schedule) {
+          sendError(response, 404, "not_found", "schedule not found");
+          return;
+        }
+        sendOk(response, { schedule });
+      } catch (error) {
+        if (error instanceof KernelError) {
+          sendError(response, error.status, error.code, error.message);
+          return;
+        }
+        sendError(response, 500, "internal_error", "failed to update schedule");
+      }
+      return;
+    }
+    if (method === "DELETE") {
+      kernel.deleteSchedule(scheduleId);
+      sendOk(response, { deleted: true });
+      return;
+    }
+  }
+
   sendError(response, 404, "not_found", "not found");
 }
 
@@ -1034,6 +1171,16 @@ server.listen(config.port, config.host, async () => {
   console.log("[prism-agent] db: " + config.dbPath);
   if (!fs.existsSync(webDist)) {
     console.log("[prism-agent] web/dist not found; run the Vite dev server on :5173");
+  }
+  // MCP 服务器：连接并注册工具（失败不阻断启动）。
+  if (config.mcpServers && config.mcpServers.length > 0) {
+    const mcp = await kernel.connectMcpServers();
+    console.log(
+      "[prism-agent] mcp connected=" +
+        mcp.connected +
+        " tools=" +
+        mcp.tools,
+    );
   }
   // 外部工具：先拉一次（失败不阻断启动），之后每 10 秒刷新一次目录 ——
   // 宿主页面可能晚于内核加载完成（工坊页面要等自己的脚本跑起来才有场景工具）。

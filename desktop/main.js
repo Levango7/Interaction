@@ -339,6 +339,16 @@ function assertTrustedSender(event) {
   throw new Error("untrusted sender: " + url);
 }
 
+/**
+ * 启动握手数据：渲染进程据此决定是否显示「去模型设置里填 Key」的引导条。
+ * @returns {{ apiBase: string|null, token: string|null, hasKey: boolean,
+ *   needsModelSetup: boolean, base: string, model: string, temperature: number,
+ *   priceInput: number|null, priceOutput: number|null, currency: string,
+ *   workspace: string, version: string, platform: string, isDesktop: true,
+ *   lastError: string|null }}
+ *   needsModelSetup 为 true = 当前未配 Key；首启不再自动弹独立接入窗口，
+ *   改为由前端在设置页高亮「模型设置」并显示引导条，让用户就地填 Key。
+ */
 ipcMain.handle("prism:bootstrap", async (event) => {
   assertTrustedSender(event);
   const model = loadModelConfig();
@@ -346,6 +356,7 @@ ipcMain.handle("prism:bootstrap", async (event) => {
     apiBase: kernelInfo ? kernelInfo.base : null,
     token: kernelInfo ? kernelInfo.token : null,
     hasKey: model.hasKey,
+    needsModelSetup: !model.hasKey,
     base: model.base,
     model: model.model,
     temperature: model.temperature,
@@ -560,12 +571,9 @@ app.whenReady().then(async () => {
   try {
     await startKernel();
     if (win) win.loadURL(kernelInfo.base + "/");
-    // 首次启动且还没配 Key ⇒ 直接把「模型接入」窗口摆出来。
-    // 这是 toC 最关键的一步：**装完 → 填 Key → 就能用**，中间不许有「然后呢」。
-    const model = loadModelConfig();
-    if (!model.hasKey) {
-      openModelSetupWindow();
-    }
+    // 首启不再自动弹「模型接入」独立窗口：无 Key 也先进主界面（demo 内核照常可用）。
+    // 是否需要引导填 Key 由 prism:bootstrap 的 needsModelSetup 告知前端，
+    // 前端在设置页高亮「模型设置」并显示引导条，用户按需就地填写。
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
     console.error("[prism-desktop] kernel start failed:", lastError);
