@@ -165,6 +165,8 @@
 | 事件 `verification.completed` | 完成审计：`source` 为 `deterministic` 或 `model`，带 `passed` / `reason`；模型验证器还带 `independent`（是否与生成模型不同）；不可用时 `checked:false`（咨询性跳过，不阻塞收尾） | 新增事件；客户端按「未知事件忽略」处理 |
 | 环境变量 `AGENT_VERIFIER_MODEL` | 启用**独立验证器**并指定模型名（另一模型、最小证据集、无工具）；缺省关闭，只跑确定性核验 | 缺省即旧行为 |
 | 环境变量 `AGENT_MAX_RUN_MS` | 单次 run 墙钟预算（毫秒，缺省 30 分钟）；超时以 `409 time_budget` 收口 | 缺省即旧行为 |
+| 环境变量 `AGENT_RUN_CODE` | `1` 启用 `run_code`：QuickJS WASM 只读沙盒里用 JS 编排 read/list/grep，带子调用/时间/内存/输出上限 | 缺省关闭（12 题基准显示小任务无 token 收益；大输出/聚合场景再开） |
+| 环境变量 `AGENT_MODEL_MIN_INTERVAL_MS` | 两次模型请求之间的最小间隔（毫秒，缺省 0）；免费/限流端点用 | 缺省即旧行为 |
 | 环境变量 `AGENT_AUTO_RESUME` | `1` 启用控制面自动续跑：run 因**瞬态错误**失败、且没有已落盘的写变更时，按 checkpoint 自动续跑 | 缺省关闭；用户主动发消息会取消待执行的续跑 |
 | 环境变量 `AGENT_AUTO_RESUME_MAX` / `AGENT_AUTO_RESUME_DELAY_MS` | 每个失败链最多续跑次数（缺省 1）/ 延迟毫秒（缺省 2000） | 用尽后保持 `failed` |
 | `run.started` 载荷 `autoResumed: true` | 该 run 由控制面自动续跑启动（不是用户消息触发） | 旧客户端可忽略未知字段 |
@@ -184,6 +186,8 @@
 | `POST /api/projects` / `POST /api/projects/:id/workspaces` | 根路径越出 `AGENT_WORKSPACE` 时：**非 loopback 绑定下返回 403 `workspace_root_not_allowed`**；loopback 下放行但响应多一个 `external: true` 且落审计 |
 | 上下文装配 | 由「按条数截断」改为「条数上限 **且** token 预算」，按**块**裁剪（assistant 带 tool_calls 与其 tool 回执同进同出）；`GET /api/sessions/:id/context` 可查实际装配结果 |
 | 工具结果 | 超长时**只裁送给模型的那一份**，裁的是 JSON 里最长的字符串字段，裁完仍是合法 JSON 并带 `__truncated` 标注；**库里存的原文不变** |
+| 模型请求重试 | HTTP 408/429/5xx 与网络瞬断自动退避重试（缺省 2s/5s/10s，尊重 `Retry-After`，最多 3 次）；400/401/403 不重试 |
+| 空回答 | 模型返回空 `content` 且无 tool_calls 时先注入 `<empty_reply>` 纠正（最多 2 次）；仍空以 `502 empty_model_response` 收口，**不再当成完成** |
 
 ---
 

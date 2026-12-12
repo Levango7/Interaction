@@ -80,6 +80,7 @@ describe("run checkpoint / resume", () => {
 
     let sawResume = false;
     let sawGoal = false;
+    let resumeRole = "";
     const resumeModel: ModelClient = {
       name: "resume-test",
       isDemo: true,
@@ -87,6 +88,10 @@ describe("run checkpoint / resume", () => {
         const text = request.messages
           .map((message) => String(message.content ?? ""))
           .join("\n");
+        const holder = request.messages.find((message) =>
+          String(message.content ?? "").includes("<resume_context>"),
+        );
+        resumeRole = holder?.role ?? "";
         sawResume = text.includes("<resume_context>");
         sawGoal = text.includes("finish the quarterly report");
         return { content: "done", toolCalls: [] };
@@ -97,6 +102,11 @@ describe("run checkpoint / resume", () => {
 
     assert.equal(sawResume, true, "下一次 run 必须看到 resume_context");
     assert.equal(sawGoal, true, "resume_context 必须带原目标");
+    assert.equal(
+      resumeRole,
+      "system",
+      "resume_context 是宿主交接，必须以 system 注入而不是伪装成用户消息",
+    );
     assert.equal(
       store.getLatestRunCheckpoint(id),
       null,

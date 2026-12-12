@@ -8,7 +8,7 @@ import { AgentKernel } from "../src/kernel.js";
 import { buildSystemPrompt } from "../src/prompts.js";
 import { AgentStore } from "../src/store.js";
 import { ToolRegistry } from "../src/tool-registry.js";
-import type { ModelClient, ModelResponse } from "../src/types.js";
+import type { ModelClient, ModelResponse, ToolDefinition } from "../src/types.js";
 
 async function waitFor<T>(
   fn: () => T | undefined,
@@ -45,11 +45,12 @@ describe("控制面自动续跑", () => {
   function kernelFor(
     model: ModelClient,
     autoResume: { maxAttempts: number; delayMs: number },
+    tools: ToolRegistry = new ToolRegistry(),
   ): AgentKernel {
     return new AgentKernel({
       store,
       bus: new EventBus(),
-      tools: new ToolRegistry(),
+      tools,
       model,
       workspaceRoot: path.join(root, "workspace"),
       systemPrompt: buildSystemPrompt({
@@ -226,6 +227,57 @@ describe("控制面自动续跑", () => {
     assert.equal(
       startedPayloads(id).filter((payload) => payload.autoResumed).length,
       0,
+    );
+  });
+
+  it("工具返回错误但副作用可能已发生时也不自动续跑", async () => {
+    const id = session();
+    let calls = 0;
+    const model: ModelClient = {
+      name: "side-effect-then-fail",
+      isDemo: true,
+      async complete(): Promise<ModelResponse> {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            content: "",
+            toolCalls: [
+              { id: "fx1", name: "fake_write", arguments: "{}" },
+            ],
+          };
+        }
+        throw new Error("ECONNRESET after tool error");
+      },
+    };
+    const fakeWrite: ToolDefinition = {
+      name: "fake_write",
+      description: "simulates a side effect that then reports failure",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+      requiresApproval: false,
+      readOnly: false,
+      parse(input) {
+        return input as Record<string, unknown>;
+      },
+      async invoke() {
+        throw new Error("write failed after its side effect");
+      },
+    };
+
+    await kernelFor(
+      model,
+      { maxAttempts: 1, delayMs: 10 },
+      new ToolRegistry([fakeWrite]),
+    ).startRun(id, "perform the side effect");
+    await waitFor(() =>
+      store.getSession(id)?.status === "failed" ? true : undefined,
+    );
+    await sleep(60);
+
+    assert.equal(calls, 2);
+    assert.equal(
+      startedPayloads(id).filter((payload) => payload.autoResumed).length,
+      0,
+      "发起了非只读调用就不能假设没有副作用",
     );
   });
 });

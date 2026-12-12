@@ -13,6 +13,7 @@ import { buildSystemPrompt } from "./prompts.js";
 import { AgentStore } from "./store.js";
 import { ToolRegistry } from "./tool-registry.js";
 import { createShellTool } from "./shell-tool.js";
+import { runCodeTool } from "./run-code-tool.js";
 import { createWebTools } from "./web-tools.js";
 import { GitRepository, isGitProvider } from "./git-providers.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
@@ -35,6 +36,9 @@ if (recovered.running || recovered.waiting) {
 }
 const bus = new EventBus();
 const tools = new ToolRegistry();
+if (config.runCodeEnabled) {
+  tools.register(runCodeTool);
+}
 /* 云端代码托管连接：token 只存进程内存，重启失效（桌面端另行 safeStorage 回填）。 */
 const gitRepos = new GitRepository();
 /* 联网工具（web_search / web_fetch）：通用能力，默认注册；SSRF 防护内置。 */
@@ -89,6 +93,7 @@ if (config.model.provider === "openai" && config.model.apiKey) {
       model: config.model.name,
       temperature: config.model.temperature,
       timeoutMs: config.model.timeoutMs,
+      minIntervalMs: config.model.minIntervalMs,
     }),
   );
 }
@@ -117,6 +122,7 @@ const kernel = new AgentKernel({
     workspaceRoot: config.workspaceRoot,
     modelName: defaultModel.name,
     shellEnabled: Boolean(config.shellExecutor),
+    runCodeEnabled: config.runCodeEnabled,
   }),
   maxSteps: config.maxSteps,
   maxContextMessages: config.maxContextMessages,

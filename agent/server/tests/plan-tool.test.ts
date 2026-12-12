@@ -118,6 +118,24 @@ describe("plan_set / complete_step", () => {
     assert.equal(holder.steps[1]?.note, "ok");
   });
 
+  it("plan_set 不能跳过依赖直接标 done", async () => {
+    const registry = new ToolRegistry();
+    const holder = { steps: [] as PlanStep[] };
+    const result = await registry.dispatch(
+      "plan_set",
+      {
+        steps: [
+          { id: "a", title: "读配置", status: "pending" },
+          { id: "b", title: "改配置", status: "done", dependsOn: ["a"] },
+        ],
+      },
+      context(holder),
+    );
+    assert.equal(result.isError, true);
+    assert.match(result.content, /unfinished dependencies/);
+    assert.equal(holder.steps.length, 0, "被拒绝的计划不应落库");
+  });
+
   it("未知 step id 会失败而不是静默新建", async () => {
     const registry = new ToolRegistry();
     const holder = { steps: [] as PlanStep[] };

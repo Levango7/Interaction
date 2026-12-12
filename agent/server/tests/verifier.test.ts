@@ -165,6 +165,18 @@ describe("独立验证器", () => {
     assert.equal(modelGrades.length, 1);
     assert.equal(modelGrades[0]?.checked, false);
     assert.match(String(modelGrades[0]?.reason), /verifier unavailable/);
+
+    const completed = store
+      .listEvents(id)
+      .find((event) => event.type === "run.completed");
+    const verification = completed?.payload.verification as
+      | { status?: string; source?: string }
+      | undefined;
+    assert.equal(
+      verification?.status,
+      "unverified",
+      "验证器不可用时 run.completed 必须标注 unverified，而不是静默通过",
+    );
   });
 
   it("验证器只拿最小证据集，不拿完整对话", async () => {

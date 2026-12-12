@@ -365,6 +365,11 @@ export interface ToolContext {
     maxSteps?: number;
     readOnly: boolean;
   }): Promise<{ name: string; report: string }>;
+  /**
+   * run_code 沙盒内的程序化工具调用：只允许只读内置工具，
+   * 复用同一套路径/敏感文件策略与审计。
+   */
+  callTool?(name: string, args: Record<string, unknown>): Promise<ToolResult>;
 }
 
 export interface ToolResult {

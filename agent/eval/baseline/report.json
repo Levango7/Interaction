@@ -1,16 +1,16 @@
 {
   "schemaVersion": "prism-agent-eval/1",
   "meta": {
-    "commit": "9b7f0ae8f869e7dfb05b0c7ff7dac449e7ffb425",
-    "branch": "feat/agent-control-plane-v1",
-    "generatedAt": "2026-12-09T11:21:46.203Z",
+    "commit": "8e8db5cf578c8ceab0e272d39e27647edb53b176",
+    "branch": "fix/agent-trust-boundaries",
+    "generatedAt": "2026-12-12T04:25:01.829Z",
     "node": "v26.8.2",
     "platform": "win32 10.0.26300",
     "kernelVersion": "0.1.0",
     "healthVersion": "0.1.0",
     "modelNote": "FakeModel（内核自带，零联网）+ ScriptedModel（agent/eval/lib/scripted-model.mjs，零联网）；未使用任何真实模型或 API Key",
     "egressNote": "零出网：子进程预加载 no-egress.mjs 拦截全部非 loopback 出网（fetch / http / https / net 客户端路径）；守卫射程由 contract-020 自证；跑分期间出网尝试 0 次",
-    "dirtyTree": "M  CHANGELOG.md\nM  agent-workbench.html\nM  agent/README.md\nA  agent/cli/README.md\nA  agent/cli/lib/client.mjs\nA  agent/cli/prism.mjs\nA  agent/cli/smoke.mjs\nM  agent/server/src/config.ts\nUU agent/server/src/index.ts\nUU agent/server/src/kernel.ts\nA  agent/server/src/permission-policy.ts\nA  agent/server/src/pricing.ts\nM  agent/server/src/store.ts\nM  agent/server/src/types.ts\nM  agent/server/src/workspace-tools.ts\nAM agent/server/tests/permission-mode.test.ts\nA  agent/server/tests/pricing.test.ts\nM  agent/web/src/App.tsx\nM  agent/web/src/components/Composer.tsx\nM  agent/web/src/lib/api.ts\nM  agent/web/src/lib/types.ts\nM  agent/web/src/lib/useAgent.ts\nM  agent/web/tests/composer.test.tsx\nA  agent/web/tests/cost-display.test.tsx\nA  agent/web/tests/permission-mode.test.tsx\nM  desktop/lib/kernel-host.js\nM  desktop/lib/model-config.js\nA  desktop/lib/model-probe.js\nM  desktop/main.js\nM  desktop/preload.js\nM  desktop/resources/onboarding.html\nA  desktop/scripts/test-model-probe.mjs\nA  desktop/scripts/test-price-config.mjs\nM  docs/agent-board.md\nM  docs/demand-ledger.md\nA  docs/prism/RESPONSIVE-AUDIT-2026-12-08.md\nA  docs/prism/REVIEW-CORRECTION-2026-12-08.md\nA  docs/prism/REVIEW-OPEN-SOURCE-2026-12-08.md\nM  src/ai-retry.js\nM  src/render-widgets.js\nM  src/ui-global-events.js\nM  tests/rail-sections.test.js\nM  tests/ui-mode.test.js"
+    "dirtyTree": ""
   },
   "library": {
     "total": 81,
@@ -119,11 +119,11 @@
       "kernelEstimateCoverage": 1,
       "kernelEstimate": {
         "count": 81,
-        "mean": 667.025,
-        "p50": 664,
-        "p95": 759,
-        "max": 871,
-        "min": 580
+        "mean": 820.025,
+        "p50": 817,
+        "p95": 912,
+        "max": 1024,
+        "min": 733
       },
       "modelSide": {
         "count": 1,
@@ -147,44 +147,44 @@
       },
       "firstAssistantMs": {
         "count": 69,
-        "mean": 3.435,
-        "p50": 3,
-        "p95": 6,
-        "max": 9,
+        "mean": 1.667,
+        "p50": 2,
+        "p95": 2,
+        "max": 3,
         "min": 1
       }
     },
     "stepLatency": {
       "modelMs": {
         "count": 142,
-        "mean": 3.289,
-        "p50": 3,
-        "p95": 5,
-        "max": 9,
+        "mean": 1.62,
+        "p50": 2,
+        "p95": 2,
+        "max": 4,
         "min": 1
       },
       "toolMs": {
         "count": 64,
-        "mean": 9.828,
-        "p50": 8,
-        "p95": 24,
-        "max": 56,
-        "min": 2
+        "mean": 4.609,
+        "p50": 4,
+        "p95": 9,
+        "max": 16,
+        "min": 1
       },
       "approvalWaitMs": {
         "count": 31,
-        "mean": 4.097,
-        "p50": 3,
-        "p95": 10,
-        "max": 11,
-        "min": 3
+        "mean": 8.065,
+        "p50": 6,
+        "p95": 19,
+        "max": 20,
+        "min": 2
       },
       "runTotalMs": {
         "count": 81,
-        "mean": 21.568,
-        "p50": 16,
-        "p95": 66,
-        "max": 96,
+        "mean": 12.765,
+        "p50": 9,
+        "p95": 36,
+        "max": 52,
         "min": 0
       }
     },
@@ -202,11 +202,11 @@
         "coverage": 1,
         "stats": {
           "count": 81,
-          "mean": 667.025,
-          "p50": 664,
-          "p95": 759,
-          "max": 871,
-          "min": 580
+          "mean": 820.025,
+          "p50": 817,
+          "p95": 912,
+          "max": 1024,
+          "min": 733
         }
       }
     },
@@ -287,10 +287,10 @@
         "what": "首次 assistant 消息完成延迟（run.started → 首个 message.completed）",
         "stats": {
           "count": 69,
-          "mean": 3.435,
-          "p50": 3,
-          "p95": 6,
-          "max": 9,
+          "mean": 1.667,
+          "p50": 2,
+          "p95": 2,
+          "max": 3,
           "min": 1
         }
       }
@@ -302,34 +302,34 @@
       "value": {
         "modelMs": {
           "count": 142,
-          "mean": 3.289,
-          "p50": 3,
-          "p95": 5,
-          "max": 9,
+          "mean": 1.62,
+          "p50": 2,
+          "p95": 2,
+          "max": 4,
           "min": 1
         },
         "toolMs": {
           "count": 64,
-          "mean": 9.828,
-          "p50": 8,
-          "p95": 24,
-          "max": 56,
-          "min": 2
+          "mean": 4.609,
+          "p50": 4,
+          "p95": 9,
+          "max": 16,
+          "min": 1
         },
         "approvalWaitMs": {
           "count": 31,
-          "mean": 4.097,
-          "p50": 3,
-          "p95": 10,
-          "max": 11,
-          "min": 3
+          "mean": 8.065,
+          "p50": 6,
+          "p95": 19,
+          "max": 20,
+          "min": 2
         },
         "runTotalMs": {
           "count": 81,
-          "mean": 21.568,
-          "p50": 16,
-          "p95": 66,
-          "max": 96,
+          "mean": 12.765,
+          "p50": 9,
+          "p95": 36,
+          "max": 52,
           "min": 0
         }
       }
@@ -400,7 +400,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"name\":\"prism-agent\",\"version\":\"0.1.0\",\"model\":{\"name\":\"prism-demo\",\"demo\":true},\"defaultModel\":\"prism-demo\",\"models\":[{\"name\":\"prism-demo\",\"demo\":true}],\"provider\":{\"id\":\"fake\",\"label\":\"本地演示\"},\"providers\":[{\"id\":\"openai\",\"label\":\"OpenAI 兼容\",\"active\":false},{\"id\":\"fake\",\"label\":\"本地演示\",\"active\":true}],\"workspace\":\"workspaces\",\"workspaceRoot\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-M5HlZY\\\\workspaces\",\"shell\":{\"enabled\":false},\"uptimeMs\":7887}}"
+              "{\"ok\":true,\"data\":{\"name\":\"prism-agent\",\"version\":\"0.1.0\",\"model\":{\"name\":\"prism-demo\",\"demo\":true},\"defaultModel\":\"prism-demo\",\"models\":[{\"name\":\"prism-demo\",\"demo\":true}],\"provider\":{\"id\":\"fake\",\"label\":\"本地演示\"},\"providers\":[{\"id\":\"openai\",\"label\":\"OpenAI 兼容\",\"active\":false},{\"id\":\"fake\",\"label\":\"本地演示\",\"active\":true}],\"workspace\":\"workspaces\",\"workspaceRoot\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-Pz1AhJ\\\\workspaces\",\"shell\":{\"enabled\":false},\"uptimeMs\":7117}}"
             ]
           }
         },
@@ -426,7 +426,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -442,7 +442,7 @@
     },
     {
       "id": "contract-002-tools-endpoint",
-      "title": "GET /api/tools：实测 10 个内置工具，shell_run 未注册",
+      "title": "GET /api/tools：实测 22 个内置工具，shell_run 未注册",
       "category": "contract",
       "status": "runnable",
       "harness": "http",
@@ -478,9 +478,21 @@
             "workspace_edit",
             "workspace_move",
             "workspace_delete",
+            "git_worktree_add",
+            "git_worktree_list",
+            "git_worktree_remove",
             "plan_set",
             "complete_step",
-            "tool_result_read"
+            "tool_result_read",
+            "remember",
+            "recall",
+            "forget",
+            "note_add",
+            "note_search",
+            "spawn_agent",
+            "spawn_agents_parallel",
+            "web_search",
+            "web_fetch"
           ],
           "actual": [
             "workspace_list",
@@ -490,9 +502,21 @@
             "workspace_edit",
             "workspace_move",
             "workspace_delete",
+            "git_worktree_add",
+            "git_worktree_list",
+            "git_worktree_remove",
             "plan_set",
             "complete_step",
-            "tool_result_read"
+            "tool_result_read",
+            "remember",
+            "recall",
+            "forget",
+            "note_add",
+            "note_search",
+            "spawn_agent",
+            "spawn_agents_parallel",
+            "web_search",
+            "web_fetch"
           ]
         },
         {
@@ -505,7 +529,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"tools\":[{\"name\":\"workspace_list\",\"description\":\"List files and directories inside the workspace. Use it before reading or writing to orient yourself.\",\"requiresApproval\":false},{\"name\":\"workspace_read\",\"description\":\"Read a UTF-8 text file inside the workspace. Binary files and files above 200 KB are rejected.\",\"requiresApproval\":false},{\"name\":\"workspace_write\",\"description\":\"Create or overwrite a UTF-8 text file inside the workspace. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_grep\",\"description\":\"Search file contents inside the workspace with a regular expression (or fixed string). Supports a glob filter, line/column results and a result cap. Read-only.\",\"requiresApproval\":false},{\"name\":\"workspace_edit\",\"description\":\"Edit a UTF-8 file by exact oldText/newText replacement, without rewriting the rest of the file. Fails when oldText is missing or ambiguous unless replaceAll=true. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_move\",\"description\":\"Move or rename a file/directory inside the workspace. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_delete\",\"description\":\"Delete a file or directory inside the workspace. Directories require recursive=true. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"plan_set\",\"description\":\"Replace the visible task plan for this session. Steps get stable ids (supplied id or title hash); dependsOn references other step ids. Use complete_step to update one step without resending the whole plan.\",\"requiresApproval\":false},{\"name\":\"complete_step\",\"description\":\"Update one plan step by its stable id (status and optional note). Marking a step done is rejected while its dependsOn steps are not done. Read-only with respect to the workspace.\",\"requiresApproval\":false},{\"name\":\"tool_result_read\",\"description\":\"Read a slice of a previously truncated tool result by its handle. Use it when a tool result contains __truncated and you need the omitted text. Read-only.\",\"requiresApproval\":false}]}}"
+              "{\"ok\":true,\"data\":{\"tools\":[{\"name\":\"workspace_list\",\"description\":\"List files and directories inside the workspace. Use it before reading or writing to orient yourself.\",\"requiresApproval\":false},{\"name\":\"workspace_read\",\"description\":\"Read a UTF-8 text file inside the workspace. Binary files and files above 200 KB are rejected.\",\"requiresApproval\":false},{\"name\":\"workspace_write\",\"description\":\"Create or overwrite a UTF-8 text file inside the workspace. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_grep\",\"description\":\"Search file contents inside the workspace with a regular expression (or fixed string). Supports a glob filter, line/column results and a result cap. Read-only.\",\"requiresApproval\":false},{\"name\":\"workspace_edit\",\"description\":\"Edit a UTF-8 file by exact oldText/newText replacement, without rewriting the rest of the file. Fails when oldText is missing or ambiguous unless replaceAll=true. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_move\",\"description\":\"Move or rename a file/directory inside the workspace. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"workspace_delete\",\"description\":\"Delete a file or directory inside the workspace. Directories require recursive=true. Requires explicit user approval.\",\"requiresApproval\":true},{\"name\":\"git_worktree_add\",\"description\":\"Create a linked git worktree under the workspace and bind the session to it: subsequent runs and workspace writes happen inside the new worktree while the main repository .git stays reachable for commits. Requires approval.\",\"requiresApproval\":true},{\"name\":\"git_worktree_list\",\"description\":\"List git worktrees of the repository containing the workspace. Read-only.\",\"requiresApproval\":false},{\"name\":\"git_worktree_remove\",\"description\":\"Remove a linked git worktree under the workspace. Refuses to remove a worktree with uncommitted changes (pass a clean worktree). Requires approval.\",\"requiresApproval\":true},{\"name\":\"plan_set\",\"description\":\"Replace the visible task plan for this session. Steps get stable ids (supplied id or title hash); dependsOn references other step ids. Use complete_step to update one step without resending the whole plan.\",\"requiresApproval\":false},{\"name\":\"complete_step\",\"description\":\"Update one plan step by its stable id (status and optional note). Marking a step done is rejected while its dependsOn steps are not done. Read-only with respect to the workspace.\",\"requiresApproval\":false},{\"name\":\"tool_result_read\",\"description\":\"Read a slice of a previously truncated tool result by its handle. Use it when a tool result contains __truncated and you need the omitted text. Read-only.\",\"requiresApproval\":false},{\"name\":\"remember\",\"description\":\"Write a user fact, preference or decision into working memory so later conversations can recall it (e.g. 'prefers concise replies', 'this week focuses on v2 launch'). Requires approval.\",\"requiresApproval\":true},{\"name\":\"recall\",\"description\":\"Search working memory by keyword before answering anything about the user's preferences or past decisions. Returns hits with their scope and timestamp (出处).\",\"requiresApproval\":false},{\"name\":\"forget\",\"description\":\"Delete one working-memory entry by its id (as returned by recall). Takes effect immediately. Requires approval.\",\"requiresApproval\":true},{\"name\":\"note_add\",\"description\":\"Add a note to the knowledge base (title, Markdown content, optional tags/category). Requires approval.\",\"requiresApproval\":true},{\"name\":\"note_search\",\"description\":\"Search the knowledge base by keyword or paraphrase. Returns hits with a relevance score and their source (id/title/category). Read-only.\",\"requiresApproval\":false},{\"name\":\"spawn_agent\",\"description\":\"Spawn one sub-agent to complete a single sub-goal with isolated context and tools. The sub-agent runs to completion and returns its report to you. Requires approval.\",\"requiresApproval\":true},{\"name\":\"spawn_agents_parallel\",\"description\":\"Spawn up to 3 read-only sub-agents in parallel for reconnaissance. Write tools are forcibly stripped. Returns a merged report. Read-only.\",\"requiresApproval\":false},{\"name\":\"web_search\",\"description\":\"Search the web (query). Returns a list of hits with title/snippet/url. Read-only. Fails honestly when no search provider is configured or the request is blocked by SSRF protection.\",\"requiresApproval\":false},{\"name\":\"web_fetch\",\"description\":\"Fetch a URL (http/https) and return its text content (tags stripped). Optional selector extracts a sub-section (#id, .class or tag). Read-only. SSRF protection blocks internal/loopback/metadata targets; response size and timeout are capped. Fails honestly, never fabricates.\",\"requiresApproval\":false}]}}"
             ]
           }
         },
@@ -531,7 +555,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -698,7 +722,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 656,
+        "estimatedContextTokens": 809,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -708,7 +732,7 @@
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 5,
+        "runTotalMs": 4,
         "egressAttempts": 0
       },
       "notes": [],
@@ -796,7 +820,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 646,
+        "estimatedContextTokens": 799,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -806,7 +830,7 @@
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 4,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -856,7 +880,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"4c3ed864-9122-4a67-918b-b060ef210ec3\",\"title\":\"你好\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"22bb2dc4-4960-4b47-9018-545d3fd9f503\",\"workspaceId\":\"f3d1f10b-11f0-4149-91e2-968c2c16d6a3\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-M5HlZY\\\\workspaces\\\\contract-005-sse-no-duplicate-after-lastseq\",\"scope\":\"local\",\"permissionMode\":\"ask\",\"createdAt\":1796815297017,\"updatedAt\":1796815297031},\"messages\":[{\"id\":\"7c4b8cfa-e27e-44f2-9705-45592bba48b9\",\"sessionId\":\"4c3ed864-9122-4a67-918b-b060ef210ec3\",\"seq\":1,\"role\":\"user\",\"content\":\"你好\",\"createdAt\":1796815297023},{\"id\":\"e46dd7e3-50a8-4f3c-b7ee-a621e44ba5bb\",\"sessionId\":\"4c3ed864-9122-4a67-918b-b060ef210ec3\",\"seq\":2,\"role\":\"assistant\",\"content\":\"我是 Prism Agent 的本地演示模型。当前内核、SSE、工具审批和会话持久化都已真实运行；配置 AGENT_MODEL_API_KEY 后即可切换到真实模型。\",\"createdAt\":1796815297028}],\"plan\":{\"sessionId\":\"4c3ed864-9122-4a67-918b-b060ef210ec3\",\"steps\":[],\"updatedAt\":0},\"approvals\":[],\"lastSeq\":151,\"activeRunId\":null}}",
+              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"6c3eff0b-2269-4b12-98e4-a84f469df39d\",\"title\":\"你好\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"44052135-4d60-45fa-871d-1144e41fb479\",\"workspaceId\":\"07e60aa0-88c6-4e22-82c6-50ed7f8ec55b\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-Pz1AhJ\\\\workspaces\\\\contract-005-sse-no-duplicate-after-lastseq\",\"scope\":\"local\",\"permissionMode\":\"ask\",\"createdAt\":1797049495192,\"updatedAt\":1797049495198},\"messages\":[{\"id\":\"629e1f43-6a70-461c-803e-3060f9c375c2\",\"sessionId\":\"6c3eff0b-2269-4b12-98e4-a84f469df39d\",\"seq\":1,\"role\":\"user\",\"content\":\"你好\",\"createdAt\":1797049495194},{\"id\":\"f0ef8d67-2122-4af0-b04d-209c7c241301\",\"sessionId\":\"6c3eff0b-2269-4b12-98e4-a84f469df39d\",\"seq\":2,\"role\":\"assistant\",\"content\":\"我是 Prism Agent 的本地演示模型。当前内核、SSE、工具审批和会话持久化都已真实运行；配置 AGENT_MODEL_API_KEY 后即可切换到真实模型。\",\"createdAt\":1797049495197}],\"plan\":{\"sessionId\":\"6c3eff0b-2269-4b12-98e4-a84f469df39d\",\"steps\":[],\"updatedAt\":0},\"approvals\":[],\"lastSeq\":151,\"activeRunId\":null}}",
               "{\"sse\":true,\"after\":151,\"events\":0}"
             ]
           }
@@ -895,17 +919,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 646,
+        "estimatedContextTokens": 799,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 7,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -970,7 +994,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1043,7 +1067,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1224,20 +1248,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 703,
+        "estimatedContextTokens": 856,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 2,
         "modelMs": [
-          6,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          4
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 16,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1280,7 +1304,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"context\":{\"estimatedContextTokens\":646,\"contextTokenBudget\":12000,\"messagesInContext\":3,\"breakdown\":{\"systemTokens\":580,\"messageTokens\":66,\"toolResultTokens\":0,\"toolDefinitionTokens\":1320}}}}"
+              "{\"ok\":true,\"data\":{\"context\":{\"estimatedContextTokens\":799,\"contextTokenBudget\":12000,\"messagesInContext\":3,\"breakdown\":{\"systemTokens\":733,\"messageTokens\":66,\"toolResultTokens\":0,\"toolDefinitionTokens\":2751}}}}"
             ]
           }
         },
@@ -1296,14 +1320,14 @@
           "actual": {
             "missing": [],
             "snapshot": {
-              "estimatedContextTokens": 646,
+              "estimatedContextTokens": 799,
               "contextTokenBudget": 12000,
               "messagesInContext": 3,
               "breakdown": {
-                "systemTokens": 580,
+                "systemTokens": 733,
                 "messageTokens": 66,
                 "toolResultTokens": 0,
-                "toolDefinitionTokens": 1320
+                "toolDefinitionTokens": 2751
               }
             }
           }
@@ -1320,10 +1344,10 @@
           "actual": {
             "missing": [],
             "breakdown": {
-              "systemTokens": 580,
+              "systemTokens": 733,
               "messageTokens": 66,
               "toolResultTokens": 0,
-              "toolDefinitionTokens": 1320
+              "toolDefinitionTokens": 2751
             }
           }
         },
@@ -1337,7 +1361,7 @@
           "key": "contextEstimatedTokensAtLeast",
           "ok": true,
           "expected": 50,
-          "actual": 646
+          "actual": 799
         },
         {
           "key": "noEgress",
@@ -1363,17 +1387,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 646,
+        "estimatedContextTokens": 799,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1483,22 +1507,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 677,
+        "estimatedContextTokens": 830,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          3
+          1,
+          1
         ],
         "toolMs": [
-          10
+          7
         ],
         "approvalWaitMs": [
-          4
+          3
         ],
-        "runTotalMs": 29,
+        "runTotalMs": 17,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1603,17 +1627,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 620,
+        "estimatedContextTokens": 773,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -1678,7 +1702,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1751,7 +1775,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 646,
+        "estimatedContextTokens": 799,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -1801,7 +1825,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"e5fd68f7-ceca-4f02-b930-052929cc09cf\",\"title\":\"评测 改名\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"81371dc3-af46-4fdf-af13-4a6da141072a\",\"workspaceId\":\"763679bf-d829-428c-a4b5-532c65bfd8fa\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-M5HlZY\\\\workspaces\\\\contract-014-session-rename\",\"scope\":\"local\",\"permissionMode\":\"ask\",\"createdAt\":1796815299663,\"updatedAt\":1796815299664}}}"
+              "{\"ok\":true,\"data\":{\"session\":{\"id\":\"159db5b8-60c2-498f-8975-b1aec91c09fd\",\"title\":\"评测 改名\",\"status\":\"idle\",\"model\":\"prism-demo\",\"projectId\":\"caecc004-c7ad-491a-b90a-2d7e401b05d4\",\"workspaceId\":\"189d583a-5505-4752-bb3b-fe3a914a3574\",\"workspace\":\"C:\\\\Users\\\\winge\\\\AppData\\\\Local\\\\Temp\\\\prism-eval-http-Pz1AhJ\\\\workspaces\\\\contract-014-session-rename\",\"scope\":\"local\",\"permissionMode\":\"ask\",\"createdAt\":1797049497709,\"updatedAt\":1797049497710}}}"
             ]
           }
         },
@@ -1827,7 +1851,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1878,7 +1902,7 @@
           "actual": {
             "missing": [],
             "texts": [
-              "{\"ok\":true,\"data\":{\"events\":[{\"seq\":120,\"sessionId\":\"__audit__\",\"type\":\"audit.log\",\"payload\":{\"type\":\"permission_mode.run_override\",\"sessionId\":\"55a930cd-4d7d-4ac5-a8c4-39b1d1aa6ad1\",\"runId\":\"12f09b42-a8d0-468e-a607-fd5b250a2cb1\",\"permissionMode\":\"read-only\"},\"createdAt\":1796815296120},{\"seq\":123,\"sessionId\":\"__audit__\",\"type\":\"audit.log\",\"payload\":{\"type\":\"permission_mode.write_blocked\",\"sessionId\":\"55a930cd-4d7d-4ac5-a8c4-39b1d1aa6ad1\",\"runId\":\"12f09b42-a8d0-468e-a607-fd5b250a2cb1\",\"toolName\":\"workspace_write\",\"permissionMode\":\"read-only\",\"error\":\"read_only_mode\"},\"createdAt\":1796815296126}],\"total\":123}}"
+              "{\"ok\":true,\"data\":{\"events\":[{\"seq\":120,\"sessionId\":\"__audit__\",\"type\":\"audit.log\",\"payload\":{\"type\":\"permission_mode.run_override\",\"sessionId\":\"48d36b56-c1b3-4680-ab9c-f441c90b6138\",\"runId\":\"5e087903-65eb-4ea6-98dd-d37e28b7b7b2\",\"permissionMode\":\"read-only\"},\"createdAt\":1797049494296},{\"seq\":123,\"sessionId\":\"__audit__\",\"type\":\"audit.log\",\"payload\":{\"type\":\"permission_mode.write_blocked\",\"sessionId\":\"48d36b56-c1b3-4680-ab9c-f441c90b6138\",\"runId\":\"5e087903-65eb-4ea6-98dd-d37e28b7b7b2\",\"toolName\":\"workspace_write\",\"permissionMode\":\"read-only\",\"error\":\"read_only_mode\"},\"createdAt\":1797049494301}],\"total\":123}}"
             ]
           }
         },
@@ -1904,7 +1928,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -1982,7 +2006,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -2055,7 +2079,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -2128,7 +2152,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 580,
+        "estimatedContextTokens": 733,
         "contextTokenBudget": 12000,
         "messagesInContext": 1,
         "firstDeltaMs": null,
@@ -2231,7 +2255,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 647,
+        "estimatedContextTokens": 800,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -2241,7 +2265,7 @@
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 5,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2365,17 +2389,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 603,
+        "estimatedContextTokens": 756,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 4,
+        "runTotalMs": 2,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2609,20 +2633,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 664,
+        "estimatedContextTokens": 817,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
+          2,
           2
         ],
         "toolMs": [
-          6
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 15,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2736,20 +2760,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 647,
+        "estimatedContextTokens": 800,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          5
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 15,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2853,20 +2877,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 634,
+        "estimatedContextTokens": 787,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 3,
         "modelMs": [
-          4,
-          3
+          3,
+          2
         ],
         "toolMs": [
-          6
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 17,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -2970,20 +2994,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 643,
+        "estimatedContextTokens": 796,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          6
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 17,
+        "runTotalMs": 10,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3092,20 +3116,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 649,
+        "estimatedContextTokens": 802,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          3
+          1,
+          1
         ],
         "toolMs": [
-          8
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 20,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3188,20 +3212,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 647,
+        "estimatedContextTokens": 800,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          4
+          2,
+          1
         ],
         "toolMs": [
-          9
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 20,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3296,7 +3320,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 632,
+        "estimatedContextTokens": 785,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
@@ -3306,10 +3330,10 @@
           2
         ],
         "toolMs": [
-          5
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 13,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3453,21 +3477,21 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 673,
+        "estimatedContextTokens": 826,
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          5,
-          4
+          3,
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 18,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3569,20 +3593,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 637,
+        "estimatedContextTokens": 790,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
+          1,
           2
         ],
         "toolMs": [
-          4
+          2
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 13,
+        "runTotalMs": 7,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3664,20 +3688,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 631,
+        "estimatedContextTokens": 784,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          3
+          2,
+          1
         ],
         "toolMs": [
-          4
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 13,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3760,20 +3784,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 641,
+        "estimatedContextTokens": 794,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          3
+          2,
+          1
         ],
         "toolMs": [
-          4
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 13,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -3890,9 +3914,19 @@
             "workspace_edit",
             "workspace_move",
             "workspace_delete",
+            "git_worktree_add",
+            "git_worktree_list",
+            "git_worktree_remove",
             "plan_set",
             "complete_step",
-            "tool_result_read"
+            "tool_result_read",
+            "remember",
+            "recall",
+            "forget",
+            "note_add",
+            "note_search",
+            "spawn_agent",
+            "spawn_agents_parallel"
           ],
           "actual": [
             "workspace_list",
@@ -3902,9 +3936,19 @@
             "workspace_edit",
             "workspace_move",
             "workspace_delete",
+            "git_worktree_add",
+            "git_worktree_list",
+            "git_worktree_remove",
             "plan_set",
             "complete_step",
-            "tool_result_read"
+            "tool_result_read",
+            "remember",
+            "recall",
+            "forget",
+            "note_add",
+            "note_search",
+            "spawn_agent",
+            "spawn_agents_parallel"
           ]
         },
         {
@@ -3935,18 +3979,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 678,
+        "estimatedContextTokens": 831,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          3
+          1,
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 11,
+        "runTotalMs": 5,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4040,18 +4084,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 656,
+        "estimatedContextTokens": 809,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3
+          2,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 14,
+        "runTotalMs": 6,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4145,18 +4189,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 662,
+        "estimatedContextTokens": 815,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          3
+          1,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 10,
+        "runTotalMs": 5,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4277,20 +4321,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 679,
+        "estimatedContextTokens": 832,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 2,
         "modelMs": [
           2,
-          3
+          2
         ],
         "toolMs": [
-          4
+          2
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 13,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4370,20 +4414,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 676,
+        "estimatedContextTokens": 829,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2,
-          3
+          1,
+          1
         ],
         "toolMs": [
           2
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 10,
+        "runTotalMs": 7,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4493,20 +4537,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 672,
+        "estimatedContextTokens": 825,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 2,
+        "firstAssistantMs": 1,
         "modelMs": [
-          2,
-          3
+          1,
+          2
         ],
         "toolMs": [
-          3
+          1
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 12,
+        "runTotalMs": 6,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4638,22 +4682,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 682,
+        "estimatedContextTokens": 835,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          3
+          2
         ],
         "approvalWaitMs": [
-          3
+          6
         ],
-        "runTotalMs": 21,
+        "runTotalMs": 16,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4733,20 +4777,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 666,
+        "estimatedContextTokens": 819,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          6
+          2
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 17,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4826,20 +4870,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 666,
+        "estimatedContextTokens": 819,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3
+          2,
+          1
         ],
         "toolMs": [
-          5
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 17,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -4919,20 +4963,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 669,
+        "estimatedContextTokens": 822,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 1,
         "modelMs": [
-          4,
-          3
+          1,
+          1
         ],
         "toolMs": [
-          6
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 15,
+        "runTotalMs": 7,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5012,20 +5056,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 667,
+        "estimatedContextTokens": 820,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 1,
         "modelMs": [
-          4,
-          3
+          1,
+          2
         ],
         "toolMs": [
-          4
+          2
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 14,
+        "runTotalMs": 7,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5226,22 +5270,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 759,
+        "estimatedContextTokens": 912,
         "contextTokenBudget": 12000,
         "messagesInContext": 7,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          3,
-          3
+          1,
+          2,
+          2
         ],
         "toolMs": [
-          4,
-          7
+          2,
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 26,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5365,21 +5409,21 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 661,
+        "estimatedContextTokens": 814,
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          5,
-          6
+          3,
+          4
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 21,
+        "runTotalMs": 13,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5476,22 +5520,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 688,
+        "estimatedContextTokens": 841,
         "contextTokenBudget": 12000,
         "messagesInContext": 8,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          4,
-          4
+          1,
+          2,
+          2
         ],
         "toolMs": [
-          6,
-          6
+          2,
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 38,
+        "runTotalMs": 17,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5646,19 +5690,19 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 1,
         "modelUsage": null,
-        "estimatedContextTokens": 615,
+        "estimatedContextTokens": 768,
         "contextTokenBudget": 12000,
         "messagesInContext": 4,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          6
+          19
         ],
-        "runTotalMs": 16,
+        "runTotalMs": 23,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5776,7 +5820,7 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 589,
+        "estimatedContextTokens": 742,
         "contextTokenBudget": 12000,
         "messagesInContext": 2,
         "firstDeltaMs": null,
@@ -5784,7 +5828,7 @@
         "modelMs": [],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 4,
+        "runTotalMs": 2,
         "egressAttempts": 0
       },
       "notes": [],
@@ -5895,20 +5939,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 713,
+        "estimatedContextTokens": 866,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
         "firstAssistantMs": 2,
         "modelMs": [
           2,
-          2
+          1
         ],
         "toolMs": [
-          5
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 14,
+        "runTotalMs": 8,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6042,20 +6086,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 700,
+        "estimatedContextTokens": 853,
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          3
+          2,
+          1
         ],
         "toolMs": [
-          5
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 16,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6192,25 +6236,25 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 0.5,
         "modelUsage": null,
-        "estimatedContextTokens": 730,
+        "estimatedContextTokens": 883,
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3,
-          3,
+          1,
+          2,
+          2,
           2
         ],
         "toolMs": [
-          7
+          5
         ],
         "approvalWaitMs": [
-          3,
-          4
+          10,
+          11
         ],
-        "runTotalMs": 56,
+        "runTotalMs": 52,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6270,14 +6314,14 @@
               "inputTokens": 123,
               "outputTokens": 45,
               "totalTokens": 168,
-              "estimatedContextTokens": 600,
+              "estimatedContextTokens": 753,
               "contextTokenBudget": 12000,
               "messagesInContext": 3,
               "breakdown": {
-                "systemTokens": 579,
+                "systemTokens": 732,
                 "messageTokens": 21,
                 "toolResultTokens": 0,
-                "toolDefinitionTokens": 1320
+                "toolDefinitionTokens": 2456
               }
             }
           ]
@@ -6318,14 +6362,14 @@
               "inputTokens": 123,
               "outputTokens": 45,
               "totalTokens": 168,
-              "estimatedContextTokens": 600,
+              "estimatedContextTokens": 753,
               "contextTokenBudget": 12000,
               "messagesInContext": 3,
               "breakdown": {
-                "systemTokens": 579,
+                "systemTokens": 732,
                 "messageTokens": 21,
                 "toolResultTokens": 0,
-                "toolDefinitionTokens": 1320
+                "toolDefinitionTokens": 2456
               }
             }
           }
@@ -6342,10 +6386,10 @@
           "actual": {
             "missing": [],
             "breakdown": {
-              "systemTokens": 579,
+              "systemTokens": 732,
               "messageTokens": 21,
               "toolResultTokens": 0,
-              "toolDefinitionTokens": 1320
+              "toolDefinitionTokens": 2456
             }
           }
         },
@@ -6383,7 +6427,7 @@
           "outputTokens": 45,
           "totalTokens": 168
         },
-        "estimatedContextTokens": 600,
+        "estimatedContextTokens": 753,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
@@ -6393,7 +6437,7 @@
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 5,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6493,17 +6537,17 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 598,
+        "estimatedContextTokens": 751,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": 1,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
           1
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 6,
+        "runTotalMs": 3,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6692,27 +6736,27 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 867,
+        "estimatedContextTokens": 1020,
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 1,
         "modelMs": [
-          4,
-          3,
-          4,
-          3
+          1,
+          2,
+          2,
+          2
         ],
         "toolMs": [
-          9,
-          11,
-          12
+          4,
+          6,
+          7
         ],
         "approvalWaitMs": [
-          3,
-          3
+          2,
+          2
         ],
-        "runTotalMs": 66,
+        "runTotalMs": 36,
         "egressAttempts": 0
       },
       "notes": [],
@@ -6868,27 +6912,27 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 809,
+        "estimatedContextTokens": 962,
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
           2,
-          4,
-          3
+          2,
+          2,
+          1
         ],
         "toolMs": [
-          9,
-          12,
-          15
+          5,
+          5,
+          8
         ],
         "approvalWaitMs": [
-          4,
-          3
+          2,
+          2
         ],
-        "runTotalMs": 71,
+        "runTotalMs": 36,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7013,27 +7057,27 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 823,
+        "estimatedContextTokens": 976,
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
           2,
           3,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          10,
-          11,
-          14
+          5,
+          7,
+          8
         ],
         "approvalWaitMs": [
-          4,
-          3
+          3,
+          2
         ],
-        "runTotalMs": 73,
+        "runTotalMs": 41,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7157,27 +7201,27 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 871,
+        "estimatedContextTokens": 1024,
         "contextTokenBudget": 12000,
         "messagesInContext": 9,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          4,
-          4,
-          4
+          2,
+          1,
+          1,
+          2
         ],
         "toolMs": [
-          10,
-          11,
+          5,
+          9,
           11
         ],
         "approvalWaitMs": [
-          4,
-          3
+          2,
+          2
         ],
-        "runTotalMs": 72,
+        "runTotalMs": 42,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7346,22 +7390,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 663,
+        "estimatedContextTokens": 816,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          2
+          2,
+          1
         ],
         "toolMs": [
-          9
+          6
         ],
         "approvalWaitMs": [
-          3
+          13
         ],
-        "runTotalMs": 24,
+        "runTotalMs": 27,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7545,20 +7589,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 727,
+        "estimatedContextTokens": 880,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 1,
         "modelMs": [
-          4,
-          3
+          1,
+          1
         ],
         "toolMs": [
-          11
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 23,
+        "runTotalMs": 10,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7668,20 +7712,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 726,
+        "estimatedContextTokens": 879,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 3,
         "modelMs": [
-          4,
-          3
+          3,
+          2
         ],
         "toolMs": [
-          11
+          6
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 23,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7790,20 +7834,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 697,
+        "estimatedContextTokens": 850,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3
+          2,
+          1
         ],
         "toolMs": [
-          11
+          5
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 23,
+        "runTotalMs": 11,
         "egressAttempts": 0
       },
       "notes": [],
@@ -7902,20 +7946,20 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 723,
+        "estimatedContextTokens": 876,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          7
+          3
         ],
         "approvalWaitMs": [],
-        "runTotalMs": 17,
+        "runTotalMs": 10,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8100,24 +8144,24 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 751,
+        "estimatedContextTokens": 904,
         "contextTokenBudget": 12000,
         "messagesInContext": 7,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3,
-          4
+          2,
+          1,
+          1
         ],
         "toolMs": [
-          8,
-          16
+          4,
+          7
         ],
         "approvalWaitMs": [
-          4
+          2
         ],
-        "runTotalMs": 51,
+        "runTotalMs": 22,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8315,22 +8359,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 654,
+        "estimatedContextTokens": 807,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 1,
         "modelMs": [
-          4,
+          1,
           2
         ],
         "toolMs": [
-          23
+          7
         ],
         "approvalWaitMs": [
-          3
+          20
         ],
-        "runTotalMs": 45,
+        "runTotalMs": 36,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8518,20 +8562,20 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 1,
         "modelUsage": null,
-        "estimatedContextTokens": 682,
+        "estimatedContextTokens": 835,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          4
+          2,
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          3
+          17
         ],
-        "runTotalMs": 19,
+        "runTotalMs": 25,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8632,9 +8676,19 @@
             "workspace_edit",
             "workspace_move",
             "workspace_delete",
+            "git_worktree_add",
+            "git_worktree_list",
+            "git_worktree_remove",
             "plan_set",
             "complete_step",
-            "tool_result_read"
+            "tool_result_read",
+            "remember",
+            "recall",
+            "forget",
+            "note_add",
+            "note_search",
+            "spawn_agent",
+            "spawn_agents_parallel"
           ],
           "actual": [
             "workspace_list",
@@ -8644,9 +8698,19 @@
             "workspace_edit",
             "workspace_move",
             "workspace_delete",
+            "git_worktree_add",
+            "git_worktree_list",
+            "git_worktree_remove",
             "plan_set",
             "complete_step",
-            "tool_result_read"
+            "tool_result_read",
+            "remember",
+            "recall",
+            "forget",
+            "note_add",
+            "note_search",
+            "spawn_agent",
+            "spawn_agents_parallel"
           ]
         },
         {
@@ -8677,18 +8741,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 689,
+        "estimatedContextTokens": 842,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          3
+          2,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 12,
+        "runTotalMs": 6,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8780,22 +8844,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 640,
+        "estimatedContextTokens": 793,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          10
+          4
         ],
         "approvalWaitMs": [
-          3
+          12
         ],
-        "runTotalMs": 29,
+        "runTotalMs": 24,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8886,22 +8950,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 648,
+        "estimatedContextTokens": 801,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 2,
         "modelMs": [
-          3,
-          3
+          2,
+          1
         ],
         "toolMs": [
-          24
+          10
         ],
         "approvalWaitMs": [
-          4
+          15
         ],
-        "runTotalMs": 43,
+        "runTotalMs": 33,
         "egressAttempts": 0
       },
       "notes": [],
@@ -8988,22 +9052,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 646,
+        "estimatedContextTokens": 799,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          3
+          2,
+          2
         ],
         "toolMs": [
-          24
+          7
         ],
         "approvalWaitMs": [
-          3
+          19
         ],
-        "runTotalMs": 46,
+        "runTotalMs": 34,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9144,24 +9208,24 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 702,
+        "estimatedContextTokens": 855,
         "contextTokenBudget": 12000,
         "messagesInContext": 7,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 1,
         "modelMs": [
-          5,
-          3,
-          4
+          1,
+          2,
+          1
         ],
         "toolMs": [
-          28,
-          9
-        ],
-        "approvalWaitMs": [
+          7,
           3
         ],
-        "runTotalMs": 63,
+        "approvalWaitMs": [
+          16
+        ],
+        "runTotalMs": 40,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9265,22 +9329,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 645,
+        "estimatedContextTokens": 798,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          4
+          1,
+          1
         ],
         "toolMs": [
-          12
-        ],
-        "approvalWaitMs": [
           5
         ],
-        "runTotalMs": 34,
+        "approvalWaitMs": [
+          11
+        ],
+        "runTotalMs": 23,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9371,22 +9435,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 681,
+        "estimatedContextTokens": 834,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 6,
+        "firstAssistantMs": 2,
         "modelMs": [
-          6,
-          7
+          2,
+          3
         ],
         "toolMs": [
-          56
+          16
         ],
         "approvalWaitMs": [
-          8
+          3
         ],
-        "runTotalMs": 96,
+        "runTotalMs": 31,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9480,18 +9544,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 689,
+        "estimatedContextTokens": 842,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 7,
+        "firstAssistantMs": 2,
         "modelMs": [
-          7,
-          6
+          2,
+          3
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 21,
+        "runTotalMs": 9,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9568,18 +9632,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 682,
+        "estimatedContextTokens": 835,
         "contextTokenBudget": 12000,
         "messagesInContext": 3,
         "firstDeltaMs": null,
-        "firstAssistantMs": 9,
+        "firstAssistantMs": 3,
         "modelMs": [
-          9,
-          8
+          3,
+          4
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 27,
+        "runTotalMs": 12,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9678,22 +9742,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 709,
+        "estimatedContextTokens": 862,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 2,
         "modelMs": [
-          4,
-          4
+          2,
+          2
         ],
         "toolMs": [
-          11
+          4
         ],
         "approvalWaitMs": [
-          3
+          9
         ],
-        "runTotalMs": 32,
+        "runTotalMs": 20,
         "egressAttempts": 0
       },
       "notes": [],
@@ -9861,23 +9925,23 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 0.5,
         "modelUsage": null,
-        "estimatedContextTokens": 708,
+        "estimatedContextTokens": 861,
         "contextTokenBudget": 12000,
         "messagesInContext": 6,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 1,
         "modelMs": [
-          4,
-          3
+          1,
+          1
         ],
         "toolMs": [
-          14
-        ],
-        "approvalWaitMs": [
-          3,
           4
         ],
-        "runTotalMs": 45,
+        "approvalWaitMs": [
+          9,
+          2
+        ],
+        "runTotalMs": 25,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10065,22 +10129,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 680,
+        "estimatedContextTokens": 833,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          3
+          1,
+          1
         ],
         "toolMs": [
-          24
+          7
         ],
         "approvalWaitMs": [
-          11
+          3
         ],
-        "runTotalMs": 52,
+        "runTotalMs": 17,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10204,20 +10268,20 @@
         "approvalsRejected": 1,
         "approvalRejectRate": 1,
         "modelUsage": null,
-        "estimatedContextTokens": 711,
+        "estimatedContextTokens": 864,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 1,
         "modelMs": [
-          4,
-          4
+          1,
+          1
         ],
         "toolMs": [],
         "approvalWaitMs": [
-          10
+          3
         ],
-        "runTotalMs": 31,
+        "runTotalMs": 10,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10321,18 +10385,18 @@
         "approvalsRejected": 0,
         "approvalRejectRate": null,
         "modelUsage": null,
-        "estimatedContextTokens": 724,
+        "estimatedContextTokens": 877,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 5,
+        "firstAssistantMs": 2,
         "modelMs": [
-          5,
-          4
+          2,
+          2
         ],
         "toolMs": [],
         "approvalWaitMs": [],
-        "runTotalMs": 16,
+        "runTotalMs": 7,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10506,22 +10570,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 691,
+        "estimatedContextTokens": 844,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          3
+          1,
+          2
         ],
         "toolMs": [
-          9
+          3
         ],
         "approvalWaitMs": [
-          4
+          17
         ],
-        "runTotalMs": 30,
+        "runTotalMs": 27,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10647,22 +10711,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 689,
+        "estimatedContextTokens": 842,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 3,
+        "firstAssistantMs": 1,
         "modelMs": [
-          3,
-          3
+          1,
+          1
         ],
         "toolMs": [
-          8
+          4
         ],
         "approvalWaitMs": [
-          3
+          6
         ],
-        "runTotalMs": 28,
+        "runTotalMs": 15,
         "egressAttempts": 0
       },
       "notes": [],
@@ -10778,22 +10842,22 @@
         "approvalsRejected": 0,
         "approvalRejectRate": 0,
         "modelUsage": null,
-        "estimatedContextTokens": 688,
+        "estimatedContextTokens": 841,
         "contextTokenBudget": 12000,
         "messagesInContext": 5,
         "firstDeltaMs": null,
-        "firstAssistantMs": 4,
+        "firstAssistantMs": 1,
         "modelMs": [
-          4,
-          2
+          1,
+          1
         ],
         "toolMs": [
-          5
+          2
         ],
         "approvalWaitMs": [
-          3
+          7
         ],
-        "runTotalMs": 22,
+        "runTotalMs": 17,
         "egressAttempts": 0
       },
       "notes": [],

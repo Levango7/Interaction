@@ -40,7 +40,7 @@
   },
   {
     "id": "contract-002-tools-endpoint",
-    "title": "GET /api/tools：实测 10 个内置工具，shell_run 未注册",
+    "title": "GET /api/tools：实测 22 个内置工具，shell_run 未注册",
     "category": "contract",
     "harness": "http",
     "model": "fake",
@@ -69,9 +69,21 @@
         "workspace_edit",
         "workspace_move",
         "workspace_delete",
+        "git_worktree_add",
+        "git_worktree_list",
+        "git_worktree_remove",
         "plan_set",
         "complete_step",
-        "tool_result_read"
+        "tool_result_read",
+        "remember",
+        "recall",
+        "forget",
+        "note_add",
+        "note_search",
+        "spawn_agent",
+        "spawn_agents_parallel",
+        "web_search",
+        "web_fetch"
       ],
       "httpResponseContains": [
         "\"requiresApproval\":true",

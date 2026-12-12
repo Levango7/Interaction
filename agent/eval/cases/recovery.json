@@ -72,9 +72,19 @@
         "workspace_edit",
         "workspace_move",
         "workspace_delete",
+        "git_worktree_add",
+        "git_worktree_list",
+        "git_worktree_remove",
         "plan_set",
         "complete_step",
-        "tool_result_read"
+        "tool_result_read",
+        "remember",
+        "recall",
+        "forget",
+        "note_add",
+        "note_search",
+        "spawn_agent",
+        "spawn_agents_parallel"
       ],
       "noEgress": true
     },

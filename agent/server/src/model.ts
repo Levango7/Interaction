@@ -25,6 +25,45 @@ export interface OpenAIModelConfig {
   model: string;
   temperature: number;
   timeoutMs: number;
+  /** 429/5xx/网络错误的最大重试次数；缺省 3。 */
+  maxRetries?: number;
+  /** 指数退避序列（毫秒）；缺省 2s/5s/10s。 */
+  retryDelaysMs?: number[];
+  /** 两次模型请求之间的最小间隔（毫秒）；缺省 0。免费/限流端点用。 */
+  minIntervalMs?: number;
+}
+
+const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+
+function retryAfterMs(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1_000, 60_000);
+  }
+  const date = Date.parse(header);
+  if (!Number.isNaN(date)) {
+    return Math.max(0, Math.min(date - Date.now(), 60_000));
+  }
+  return undefined;
+}
+
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason ?? new Error("aborted"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, Math.max(0, ms));
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new Error("aborted"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 type ToolAccumulator = {
@@ -119,10 +158,21 @@ export class OpenAIModel implements ModelClient {
   readonly name: string;
   readonly isDemo = false;
   private readonly config: OpenAIModelConfig;
+  private nextRequestAt = 0;
 
   constructor(config: OpenAIModelConfig) {
     this.config = config;
     this.name = config.model;
+  }
+
+  /** 限流端点：串行化请求起点，保证两次请求之间至少 minIntervalMs。 */
+  private async waitForSlot(signal: AbortSignal): Promise<void> {
+    const interval = Math.max(0, this.config.minIntervalMs ?? 0);
+    if (interval === 0) return;
+    const now = Date.now();
+    const waitMs = Math.max(0, this.nextRequestAt - now);
+    this.nextRequestAt = Math.max(now, this.nextRequestAt) + interval;
+    if (waitMs > 0) await delay(waitMs, signal);
   }
 
   async complete(request: ModelRequest): Promise<ModelResponse> {
@@ -154,25 +204,62 @@ export class OpenAIModel implements ModelClient {
     };
 
     const timed = timeoutSignal(request.signal, this.config.timeoutMs);
+    const maxRetries = this.config.maxRetries ?? 3;
+    const delays = this.config.retryDelaysMs ?? [2_000, 5_000, 10_000];
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal: timed.signal,
-      });
-      if (!response.ok) {
+      for (let attempt = 0; ; attempt += 1) {
+        await this.waitForSlot(timed.signal);
+        let response: Response;
+        try {
+          response = await fetch(endpoint, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+            signal: timed.signal,
+          });
+        } catch (error) {
+          /* 网络瞬断：在预算内退避重试；用户取消/整体超时则立刻失败。 */
+          if (
+            attempt >= maxRetries ||
+            request.signal.aborted ||
+            timed.signal.aborted
+          ) {
+            throw error;
+          }
+          await delay(
+            delays[Math.min(attempt, delays.length - 1)] ?? 2_000,
+            timed.signal,
+          );
+          continue;
+        }
+        if (response.ok) {
+          const contentType = response.headers.get("content-type") || "";
+          if (!contentType.includes("text/event-stream")) {
+            return await this.parseJsonResponse(response);
+          }
+          if (!response.body) throw new Error("model response had no body");
+          return await this.parseStream(response.body, request.onDelta);
+        }
+
         const detail = await response.text().catch(() => "");
-        throw new Error("model request failed: HTTP " + String(response.status) + " " + detail.slice(0, 500));
+        if (
+          !RETRYABLE_STATUS.has(response.status) ||
+          attempt >= maxRetries ||
+          request.signal.aborted
+        ) {
+          throw new Error(
+            "model request failed: HTTP " +
+              String(response.status) +
+              " " +
+              detail.slice(0, 500),
+          );
+        }
+        const waitMs =
+          retryAfterMs(response.headers.get("retry-after")) ??
+          delays[Math.min(attempt, delays.length - 1)] ??
+          2_000;
+        await delay(waitMs, timed.signal);
       }
-
-      const contentType = response.headers.get("content-type") || "";
-      if (!contentType.includes("text/event-stream")) {
-        return await this.parseJsonResponse(response);
-      }
-      if (!response.body) throw new Error("model response had no body");
-
-      return await this.parseStream(response.body, request.onDelta);
     } finally {
       timed.done();
     }
