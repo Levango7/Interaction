@@ -1075,6 +1075,27 @@ async function route(
     return;
   }
 
+  // 失败模式聚类（自进化第二环）。读库异常一律 500，不降级成假空。
+  if (pathname === "/api/failure-modes" && method === "GET") {
+    const sessionId = url.searchParams.get("sessionId") ?? undefined;
+    const toolName = url.searchParams.get("toolName") ?? undefined;
+    try {
+      sendOk(response, {
+        modes: kernel.failureModes(sessionId, toolName),
+      });
+    } catch (error) {
+      sendError(
+        response,
+        500,
+        "internal_error",
+        `failed to read failure modes: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    return;
+  }
+
   if (pathname === "/api/schedules" && method === "GET") {
     const sessionId = url.searchParams.get("sessionId") ?? undefined;
     sendOk(response, {

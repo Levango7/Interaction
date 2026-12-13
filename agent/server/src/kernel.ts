@@ -25,6 +25,7 @@ import type {
   PlanStep,
   RunCheckpoint,
   RunStatus,
+  FailureMode,
   Schedule,
   Session,
   SessionStatus,
@@ -957,6 +958,14 @@ export class AgentKernel {
    */
   toolStats(sessionId?: string, toolName?: string): ToolStat[] {
     return this.store.toolStats(sessionId, toolName);
+  }
+
+  /**
+   * 失败模式聚类（按 工具名 × 失败码）。可按会话 / 工具名过滤。
+   * 空表返回空数组。
+   */
+  failureModes(sessionId?: string, toolName?: string): FailureMode[] {
+    return this.store.failureModes(sessionId, toolName);
   }
 
   shutdown(): void {
