@@ -23,6 +23,7 @@ describe("system prompt contract", () => {
       "tool_result_read",
       "plan_set",
       "complete_step",
+      "state_update",
       "__truncated.handle",
       "__error",
       "Prompt version: " + PROMPT_VERSION,

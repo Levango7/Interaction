@@ -314,36 +314,36 @@ export const workspaceTools: ToolDefinition[] = [
   },
   {
     name: "workspace_grep",
-    description:
-      "Search file contents inside the workspace with a regular expression (or fixed string). Supports a glob filter, line/column results and a result cap. Read-only.",
-    parameters: {
-      type: "object",
-      properties: {
-        pattern: {
-          type: "string",
-          description: "Regular expression, or literal text when fixed=true",
-        },
-        path: {
-          type: "string",
-          description: "Relative file or directory, defaults to .",
-        },
-        glob: {
-          type: "string",
-          description: "Optional glob filter, e.g. *.ts or src/**/*.md",
-        },
-        maxResults: {
-          type: "number",
-          description: "Maximum matches to return (1-500, default 100)",
-        },
-        caseSensitive: {
-          type: "boolean",
-          description: "Case-sensitive matching (default true)",
-        },
-        fixed: {
-          type: "boolean",
-          description: "Treat pattern as literal text instead of a regex",
-        },
+  description:
+    "Grep file contents in the workspace. Regex or literal; glob filter; capped results. Read-only.",
+  parameters: {
+    type: "object",
+    properties: {
+      pattern: {
+        type: "string",
+        description: "Regex, or literal when fixed=true",
       },
+      path: {
+        type: "string",
+        description: "Relative path (default .)",
+      },
+      glob: {
+        type: "string",
+        description: "Glob filter",
+      },
+      maxResults: {
+        type: "number",
+        description: "Max matches (default 100)",
+      },
+      caseSensitive: {
+        type: "boolean",
+        description: "Case-sensitive (default true)",
+      },
+      fixed: {
+        type: "boolean",
+        description: "Literal pattern, not regex",
+      },
+    },
       required: ["pattern"],
       additionalProperties: false,
     },

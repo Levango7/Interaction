@@ -28,6 +28,9 @@ import type {
   ToolStat,
   FailureMode,
   Workspace,
+  WorkingFile,
+  WorkingState,
+  WorkingStatePatch,
 } from "./types.js";
 
 type SqlRow = Record<string, unknown>;
@@ -181,6 +184,68 @@ function mapPlan(sessionId: string, row: SqlRow | undefined): Plan {
   };
 }
 
+function mapWorkingState(
+  sessionId: string,
+  row: SqlRow | undefined,
+): WorkingState {
+  if (!row) {
+    return {
+      sessionId,
+      goal: "",
+      decisions: [],
+      files: [],
+      commands: [],
+      deadEnds: [],
+      nextSteps: [],
+      updatedAt: 0,
+    };
+  }
+  return {
+    sessionId,
+    goal: asString(row.goal),
+    decisions: uniqueStrings(parseJson<string[]>(row.decisions, []), 8),
+    files: mergeWorkingFiles(
+      [],
+      parseJson<WorkingFile[]>(row.files, []),
+      12,
+    ),
+    commands: uniqueStrings(parseJson<string[]>(row.commands, []), 8),
+    deadEnds: uniqueStrings(parseJson<string[]>(row.dead_ends, []), 6),
+    nextSteps: uniqueStrings(parseJson<string[]>(row.next_steps, []), 6),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+function uniqueStrings(values: string[], max: number): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    const text = String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    result.push(text);
+  }
+  return result.slice(-max);
+}
+
+function mergeWorkingFiles(
+  existing: WorkingFile[],
+  incoming: WorkingFile[],
+  max: number,
+): WorkingFile[] {
+  const byPath = new Map<string, WorkingFile>();
+  for (const file of [...existing, ...incoming]) {
+    const filePath = String(file.path ?? "").trim().slice(0, 240);
+    if (!filePath) continue;
+    byPath.set(filePath.toLowerCase(), {
+      path: filePath,
+      tool: String(file.tool ?? "unknown").slice(0, 40),
+      updatedAt: Number(file.updatedAt) || Date.now(),
+    });
+  }
+  return [...byPath.values()].slice(-max);
+}
+
 function mapMemory(row: SqlRow): Memory {
   return {
     id: asString(row.id),
@@ -315,6 +380,8 @@ function mapRunCheckpoint(row: SqlRow): RunCheckpoint {
       status === "interrupted" || status === "cancelled" ? status : "failed",
     goal: asString(row.goal),
     planSteps: parseJson<PlanStep[]>(row.plan_steps, []),
+    workingState:
+      typeof row.working_state === "string" ? row.working_state : null,
     lastError: asString(row.last_error) || null,
     toolCounts: parseJson<Record<string, number>>(row.tool_counts, {}),
     mutations: parseJson<unknown[]>(row.mutations, []),
@@ -431,6 +498,16 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_run_checkpoints_session
     ON run_checkpoints(session_id, updated_at)`,
+  `CREATE TABLE IF NOT EXISTS working_states (
+    session_id TEXT PRIMARY KEY,
+    goal TEXT NOT NULL DEFAULT '',
+    decisions TEXT NOT NULL DEFAULT '[]',
+    files TEXT NOT NULL DEFAULT '[]',
+    commands TEXT NOT NULL DEFAULT '[]',
+    dead_ends TEXT NOT NULL DEFAULT '[]',
+    next_steps TEXT NOT NULL DEFAULT '[]',
+    updated_at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -530,6 +607,7 @@ export class AgentStore {
          新库已由 CREATE TABLE 建列，这里重复执行会抛 duplicate column，被下方吞掉。 */
       "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
       "ALTER TABLE messages ADD COLUMN parts TEXT",
+      "ALTER TABLE run_checkpoints ADD COLUMN working_state TEXT",
     ]) {
       try {
         this.db.prepare(statement).run();
@@ -706,6 +784,7 @@ export class AgentStore {
     this.db.prepare(`DELETE FROM approvals WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM plans WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM run_checkpoints WHERE session_id = ?`).run(id);
+    this.db.prepare(`DELETE FROM working_states WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
   }
 
@@ -913,6 +992,135 @@ export class AgentStore {
       .prepare(`SELECT * FROM plans WHERE session_id = ?`)
       .get(sessionId) as SqlRow | undefined;
     return mapPlan(sessionId, row);
+  }
+
+  getWorkingState(sessionId: string): WorkingState {
+    const row = this.db
+      .prepare(`SELECT * FROM working_states WHERE session_id = ?`)
+      .get(sessionId) as SqlRow | undefined;
+    return mapWorkingState(sessionId, row);
+  }
+
+  /**
+   * 合并一次工作状态更新：数组只追加并去重，next_steps 整表替换。
+   * 上限刻意很小——这是给模型看的「当前事实」，不是日志。
+   */
+  updateWorkingState(
+    sessionId: string,
+    patch: WorkingStatePatch,
+  ): WorkingState {
+    const current = this.getWorkingState(sessionId);
+    const now = Date.now();
+    const decisions = uniqueStrings(
+      [...current.decisions, ...(patch.addDecisions ?? [])],
+      8,
+    );
+    const commands = uniqueStrings(
+      [...current.commands, ...(patch.addCommands ?? [])],
+      8,
+    );
+    const deadEnds = uniqueStrings(
+      [...current.deadEnds, ...(patch.addDeadEnds ?? [])],
+      6,
+    );
+    const nextSteps =
+      patch.setNextSteps !== undefined
+        ? uniqueStrings(patch.setNextSteps, 6)
+        : current.nextSteps;
+    const files = mergeWorkingFiles(
+      current.files,
+      (patch.addFiles ?? []).map((file) => ({
+        path: file,
+        tool: "state_update",
+        updatedAt: now,
+      })),
+      12,
+    );
+    const goal =
+      typeof patch.goal === "string" && patch.goal.trim()
+        ? patch.goal.replace(/\s+/g, " ").trim().slice(0, 300)
+        : current.goal;
+    this.db
+      .prepare(
+        `INSERT INTO working_states
+         (session_id, goal, decisions, files, commands, dead_ends, next_steps, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           goal = excluded.goal,
+           decisions = excluded.decisions,
+           files = excluded.files,
+           commands = excluded.commands,
+           dead_ends = excluded.dead_ends,
+           next_steps = excluded.next_steps,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        sessionId,
+        goal,
+        JSON.stringify(decisions),
+        JSON.stringify(files),
+        JSON.stringify(commands),
+        JSON.stringify(deadEnds),
+        JSON.stringify(nextSteps),
+        now,
+      );
+    return {
+      sessionId,
+      goal,
+      decisions,
+      files,
+      commands,
+      deadEnds,
+      nextSteps,
+      updatedAt: now,
+    };
+  }
+
+  /** 写工具成功后自动登记文件，不依赖模型记得调用 state_update。 */
+  appendWorkingFile(
+    sessionId: string,
+    filePath: string,
+    tool: string,
+  ): WorkingState {
+    const current = this.getWorkingState(sessionId);
+    const files = mergeWorkingFiles(
+      current.files,
+      [{ path: filePath, tool, updatedAt: Date.now() }],
+      12,
+    );
+    return this.updateWorkingStateFrom(sessionId, { ...current, files });
+  }
+
+  private updateWorkingStateFrom(
+    sessionId: string,
+    state: WorkingState,
+  ): WorkingState {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO working_states
+         (session_id, goal, decisions, files, commands, dead_ends, next_steps, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           goal = excluded.goal,
+           decisions = excluded.decisions,
+           files = excluded.files,
+           commands = excluded.commands,
+           dead_ends = excluded.dead_ends,
+           next_steps = excluded.next_steps,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        sessionId,
+        state.goal,
+        JSON.stringify(state.decisions),
+        JSON.stringify(state.files),
+        JSON.stringify(state.commands),
+        JSON.stringify(state.deadEnds),
+        JSON.stringify(state.nextSteps),
+        now,
+      );
+    return { ...state, sessionId, updatedAt: now };
   }
 
   addMemory(input: {
@@ -1144,6 +1352,7 @@ export class AgentStore {
     status: RunCheckpoint["status"];
     goal: string;
     planSteps: PlanStep[];
+    workingState?: string | null;
     lastError?: string | null;
     toolCounts: Record<string, number>;
     mutations: unknown[];
@@ -1155,12 +1364,13 @@ export class AgentStore {
     this.db
       .prepare(
         `INSERT INTO run_checkpoints
-         (run_id, session_id, status, goal, plan_steps, last_error, tool_counts, mutations, steps, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (run_id, session_id, status, goal, plan_steps, working_state, last_error, tool_counts, mutations, steps, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(run_id) DO UPDATE SET
            status = excluded.status,
            goal = excluded.goal,
            plan_steps = excluded.plan_steps,
+           working_state = excluded.working_state,
            last_error = excluded.last_error,
            tool_counts = excluded.tool_counts,
            mutations = excluded.mutations,
@@ -1173,6 +1383,7 @@ export class AgentStore {
         input.status,
         input.goal,
         JSON.stringify(input.planSteps),
+        input.workingState ?? null,
         input.lastError ?? null,
         JSON.stringify(input.toolCounts),
         JSON.stringify(input.mutations),
@@ -1196,6 +1407,7 @@ export class AgentStore {
       status: input.status,
       goal: input.goal,
       planSteps: input.planSteps,
+      workingState: input.workingState ?? null,
       lastError: input.lastError ?? null,
       toolCounts: input.toolCounts,
       mutations: input.mutations,

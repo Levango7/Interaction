@@ -20,16 +20,14 @@ const forgetSchema = z.object({
 export const rememberTool: ToolDefinition = {
   name: "remember",
   description:
-    "Write a user fact, preference or decision into working memory so later conversations can recall it (e.g. 'prefers concise replies', 'this week focuses on v2 launch'). Requires approval.",
+    "Store a user fact/preference/decision in working memory for later recall. Requires approval.",
   parameters: {
     type: "object",
     properties: {
-      text: { type: "string", description: "The fact to remember, one sentence" },
+      text: { type: "string" },
       scope: {
         type: "string",
         enum: ["session", "project", "global"],
-        description:
-          "session = this conversation only; project = this project; global = across all sessions",
       },
     },
     required: ["text"],

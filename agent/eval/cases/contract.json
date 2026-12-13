@@ -40,7 +40,7 @@
   },
   {
     "id": "contract-002-tools-endpoint",
-    "title": "GET /api/tools：实测 22 个内置工具，shell_run 未注册",
+    "title": "GET /api/tools：实测 23 个内置工具，shell_run 未注册",
     "category": "contract",
     "harness": "http",
     "model": "fake",
@@ -75,6 +75,7 @@
         "plan_set",
         "complete_step",
         "tool_result_read",
+        "state_update",
         "remember",
         "recall",
         "forget",
