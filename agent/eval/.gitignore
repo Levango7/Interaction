@@ -6,3 +6,7 @@
 # 这里按仓库既有先例（根 `.gitignore` 里的 `!visual-regression-template/baselines/`）
 # 在本目录显式反选。**只新增本文件，不改仓库根 `.gitignore`。**
 !baseline/
+
+# A/B 评测报告是每次运行的临时产物（随技能与题目集合变化），
+# 不入库；基线报告才是唯一入库的落盘产物（见 README）。
+/ab/

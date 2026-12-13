@@ -247,6 +247,7 @@ agent/eval/
 ├── README.md                本文件
 ├── .gitignore               反选仓库根 `baseline*` 规则（见 §1）
 ├── run.mjs                  入口（会把自己重起在 tsx 下）
+├── ab.mjs                   A/B 入口：基线 vs 注入技能（PR-022 第四刀）
 ├── lib/
 │   ├── paths.mjs            路径与 tsx 定位
 │   ├── no-egress.mjs        零联网守卫（主进程 import + 子进程 --import 预加载）
@@ -255,16 +256,18 @@ agent/eval/
 │   ├── assertions.mjs       判据求值器
 │   ├── observe.mjs          观测构造 + 每步延迟分解
 │   ├── metrics.mjs          指标采集与汇总 + PR-015 七项覆盖判定
-│   ├── inproc-harness.mjs   白盒腿
+│   ├── inproc-harness.mjs   白盒腿（题目可带 skills，注入内核技能表）
+│   ├── ab.mjs               A/B 单题 runner（基线臂 vs 技能臂 + 增量 + 回归判据）
 │   ├── http-harness.mjs     黑盒腿（子进程 + HTTP/SSE）
 │   ├── findings.mjs         跑分中发现的问题（只记不修，带现场核验）
 │   └── report.mjs           report.json / report.md / 指纹
 ├── cases/
 │   ├── read.json  write.json  search.json  refactor.json  recovery.json  contract.json
-└── baseline/
-    ├── report.md            人读报告
-    ├── report.json          机器可读同源报告
-    └── run-digests.json     两遍的确定性指纹
+├── baseline/
+│   ├── report.md            人读报告
+│   ├── report.json          机器可读同源报告
+│   └── run-digests.json     两遍的确定性指纹
+└── ab/                      A/B 报告（每次运行临时产物，不入库）
 ```
 
 ---
