@@ -25,10 +25,12 @@ import type {
   PlanStep,
   RunCheckpoint,
   RunStatus,
+  FailureMode,
   Schedule,
   Session,
   SessionStatus,
   ToolContext,
+  ToolStat,
   UsageSnapshot,
 } from "./types.js";
 import {
@@ -195,6 +197,21 @@ function toolOutcome(content: string): "ok" | "error" {
     return payload.__error || payload.error ? "error" : "ok";
   } catch {
     return "ok";
+  }
+}
+
+/** 工具结果的错误码（若有）：用于失败模式分布统计。 */
+function toolErrorCode(content: unknown): string | null {
+  try {
+    const payload =
+      typeof content === "string"
+        ? (JSON.parse(content) as Record<string, unknown>)
+        : (content as Record<string, unknown>);
+    if (!payload || typeof payload !== "object") return null;
+    const code = payload.__error ?? payload.error;
+    return typeof code === "string" && code ? code : null;
+  } catch {
+    return null;
   }
 }
 
@@ -918,6 +935,40 @@ export class AgentKernel {
       : Promise.resolve([]);
   }
 
+  /** 记账一次工具调用结果（自进化第一环：成功率统计）。写失败由 store 吞掉。 */
+  private recordToolOutcome(
+    run: RunState,
+    toolCallId: string,
+    toolName: string,
+    isError: boolean,
+    content: unknown,
+  ): void {
+    this.store.recordToolOutcome({
+      toolCallId,
+      sessionId: run.sessionId,
+      runId: run.id,
+      toolName,
+      outcome: isError ? "error" : "ok",
+      errorCode: toolErrorCode(content),
+    });
+  }
+
+  /**
+   * 工具调用成功率聚合（按工具名）。可按会话 / 工具名过滤。
+   * 空统计返回空数组。
+   */
+  toolStats(sessionId?: string, toolName?: string): ToolStat[] {
+    return this.store.toolStats(sessionId, toolName);
+  }
+
+  /**
+   * 失败模式聚类（按 工具名 × 失败码）。可按会话 / 工具名过滤。
+   * 空表返回空数组。
+   */
+  failureModes(sessionId?: string, toolName?: string): FailureMode[] {
+    return this.store.failureModes(sessionId, toolName);
+  }
+
   shutdown(): void {
     this.scheduleRunner?.stop();
     for (const timer of this.autoResumeTimers.values()) {
@@ -1505,6 +1556,7 @@ export class AgentKernel {
         name: call.name,
         isError: result.isError === true,
       });
+      this.recordToolOutcome(run, call.id, call.name, result.isError === true, result.content);
       answered.add(call.id);
     }
     return "continue";

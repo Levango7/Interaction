@@ -106,6 +106,46 @@ export interface ToolCall {
   arguments: string;
 }
 
+/**
+ * 单次工具调用结果（自进化闭环第一环：成功率统计）。
+ * outcome 只认结构化 error 字段（与内核 toolOutcome 判定同口径），不猜自然语言。
+ */
+export interface ToolCallOutcome {
+  toolCallId: string;
+  sessionId: string;
+  runId: string;
+  toolName: string;
+  outcome: "ok" | "error";
+  errorCode: string | null;
+  createdAt: number;
+}
+
+/** 工具调用成功率聚合（按工具名）。 */
+export interface ToolStat {
+  toolName: string;
+  total: number;
+  ok: number;
+  error: number;
+  successRate: number;
+  failureCodes: Record<string, number>;
+}
+
+/**
+ * 失败模式聚类（自进化第二环）：按 工具名 × 失败码 聚合出的一个失败模式。
+ * 由 tool_call_outcomes 派生（GROUP BY），不单独落表，避免与统计源漂移。
+ */
+export interface FailureMode {
+  toolName: string;
+  errorCode: string;
+  count: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  /** 涉及多少个不同会话：同一模式跨会话复现才值得后续生成技能。 */
+  sessions: number;
+  /** 最近一次失败所在会话（供后续刀按会话取上下文）。 */
+  exampleSessionId: string;
+}
+
 export interface ChatMessage {
   id: string;
   sessionId: string;

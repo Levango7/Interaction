@@ -25,6 +25,8 @@ import type {
   SessionStatus,
   Task,
   ToolCall,
+  ToolStat,
+  FailureMode,
   Workspace,
   WorkingFile,
   WorkingState,
@@ -560,6 +562,22 @@ const SCHEMA_STATEMENTS = [
     total_tokens  INTEGER NOT NULL CHECK (total_tokens  >= 0),
     created_at    INTEGER NOT NULL
   )`,
+  /* 跨会话累计的工具调用结果（自进化第一环：成功率统计）。
+     纯追加事件日志：tool_call_id UNIQUE 作幂等键（防 recovery 重放 / 重复记账），
+     INSERT OR IGNORE。 */
+  `CREATE TABLE IF NOT EXISTS tool_call_outcomes (
+    tool_call_id TEXT PRIMARY KEY,
+    session_id   TEXT NOT NULL,
+    run_id       TEXT NOT NULL,
+    tool_name    TEXT NOT NULL,
+    outcome      TEXT NOT NULL CHECK (outcome IN ('ok', 'error')),
+    error_code   TEXT,
+    created_at   INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_tool_outcomes_tool
+    ON tool_call_outcomes(tool_name, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_tool_outcomes_session
+    ON tool_call_outcomes(session_id, created_at)`,
 ];
 
 export class AgentStore {
@@ -1895,5 +1913,167 @@ export class AgentStore {
       outputTokens: asNumber(row.output_tokens),
       totalTokens: asNumber(row.total_tokens),
     };
+  }
+
+  /**
+   * 记录单次工具调用结果（自进化第一环：成功率统计）。
+   * tool_call_id 是幂等键：recovery 重放 / 重复记账同一次工具调用时，
+   * INSERT OR IGNORE 保证只计一次。写失败吞掉，绝不影响工具执行主链路。
+   */
+  recordToolOutcome(input: {
+    toolCallId: string;
+    sessionId: string;
+    runId: string;
+    toolName: string;
+    outcome: "ok" | "error";
+    errorCode?: string | null;
+  }): void {
+    try {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO tool_call_outcomes
+           (tool_call_id, session_id, run_id, tool_name, outcome, error_code, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          input.toolCallId,
+          input.sessionId,
+          input.runId,
+          input.toolName,
+          input.outcome,
+          input.errorCode ?? null,
+          Date.now(),
+        );
+    } catch (error) {
+      // 结果落库失败不影响工具调用本身；宁可缺一条统计，也不中断主链路。
+      // toolCallId 是内部调用 id，不含用户隐私或凭据。
+      console.warn("[prism-agent] recordToolOutcome failed", {
+        toolCallId: input.toolCallId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * 跨会话聚合：每工具调用总数 / 成功 / 失败 / 成功率 + 失败码分布。
+   * sessionId / toolName 可选过滤；空表返回空数组。
+   */
+  toolStats(sessionId?: string, toolName?: string): ToolStat[] {
+    const where: string[] = [];
+    const params: string[] = [];
+    if (sessionId !== undefined) {
+      where.push("session_id = ?");
+      params.push(sessionId);
+    }
+    if (toolName !== undefined) {
+      where.push("tool_name = ?");
+      params.push(toolName);
+    }
+    const filter = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const failureFilter = where.length
+      ? `WHERE ${where.join(" AND ")} AND outcome = 'error' AND error_code IS NOT NULL`
+      : "WHERE outcome = 'error' AND error_code IS NOT NULL";
+
+    const totals = this.db
+      .prepare(
+        `SELECT tool_name,
+                COUNT(*) AS total,
+                SUM(CASE WHEN outcome = 'ok' THEN 1 ELSE 0 END) AS ok,
+                SUM(CASE WHEN outcome = 'error' THEN 1 ELSE 0 END) AS error
+         FROM tool_call_outcomes ${filter}
+         GROUP BY tool_name
+         ORDER BY tool_name ASC`,
+      )
+      .all(...params) as SqlRow[];
+
+    const failures = this.db
+      .prepare(
+        `SELECT tool_name, error_code, COUNT(*) AS cnt
+         FROM tool_call_outcomes ${failureFilter}
+         GROUP BY tool_name, error_code
+         ORDER BY tool_name ASC, cnt DESC`,
+      )
+      .all(...params) as SqlRow[];
+
+    const failureByTool = new Map<string, Record<string, number>>();
+    for (const row of failures) {
+      const name = asString(row.tool_name);
+      const code = asString(row.error_code);
+      const bucket = failureByTool.get(name) ?? {};
+      bucket[code] = asNumber(row.cnt);
+      failureByTool.set(name, bucket);
+    }
+
+    return totals.map((row) => {
+      const name = asString(row.tool_name);
+      const total = asNumber(row.total);
+      const ok = asNumber(row.ok);
+      const error = asNumber(row.error);
+      return {
+        toolName: name,
+        total,
+        ok,
+        error,
+        successRate: Number((ok / total).toFixed(4)),
+        failureCodes: failureByTool.get(name) ?? {},
+      };
+    });
+  }
+
+  /**
+   * 失败模式聚类（自进化第二环）：按 工具名 × 失败码 聚合。
+   * 只认结构化 error 字段（与 toolStats 同口径），不猜自然语言。
+   * sessionId / toolName 可选过滤；空表返回空数组。
+   * 结果按失败次数降序、同次数按最近失败时间降序。
+   */
+  failureModes(sessionId?: string, toolName?: string): FailureMode[] {
+    const where: string[] = ["outcome = 'error'", "error_code IS NOT NULL"];
+    const params: string[] = [];
+    if (sessionId !== undefined) {
+      where.push("session_id = ?");
+      params.push(sessionId);
+    }
+    if (toolName !== undefined) {
+      where.push("tool_name = ?");
+      params.push(toolName);
+    }
+    const filter = `WHERE ${where.join(" AND ")}`;
+
+    const rows = this.db
+      .prepare(
+        `WITH filtered AS (
+             SELECT tool_name, error_code, session_id, created_at, rowid
+               FROM tool_call_outcomes ${filter}
+         ),
+         ranked AS (
+           SELECT tool_name, error_code, session_id, created_at, rowid,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY tool_name, error_code
+                    ORDER BY created_at DESC, rowid DESC
+                  ) AS rn
+             FROM filtered
+         )
+         SELECT tool_name,
+                error_code,
+                COUNT(*) AS count,
+                MIN(created_at) AS first_seen_at,
+                MAX(created_at) AS last_seen_at,
+                COUNT(DISTINCT session_id) AS sessions,
+                MAX(CASE WHEN rn = 1 THEN session_id END) AS example_session_id
+           FROM ranked
+          GROUP BY tool_name, error_code
+          ORDER BY count DESC, last_seen_at DESC`,
+      )
+      .all(...params) as SqlRow[];
+
+    return rows.map((row) => ({
+      toolName: asString(row.tool_name),
+      errorCode: asString(row.error_code),
+      count: asNumber(row.count),
+      firstSeenAt: asNumber(row.first_seen_at),
+      lastSeenAt: asNumber(row.last_seen_at),
+      sessions: asNumber(row.sessions),
+      exampleSessionId: asString(row.example_session_id),
+    }));
   }
 }
