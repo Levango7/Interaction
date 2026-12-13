@@ -26,7 +26,7 @@ function stableStepId(title: string): string {
 export const planTool: ToolDefinition = {
   name: "plan_set",
   description:
-    "Replace the visible task plan for this session. Steps get stable ids (supplied id or title hash); dependsOn references other step ids. Use complete_step to update one step without resending the whole plan.",
+    "Replace the session plan. Steps get stable ids (explicit id or title hash). Use complete_step for single-step updates.",
   parameters: {
     type: "object",
     properties: {
@@ -35,7 +35,7 @@ export const planTool: ToolDefinition = {
         items: {
           type: "object",
           properties: {
-            id: { type: "string", description: "Stable step id (optional)" },
+            id: { type: "string" },
             title: { type: "string" },
             status: {
               type: "string",
@@ -45,7 +45,6 @@ export const planTool: ToolDefinition = {
             dependsOn: {
               type: "array",
               items: { type: "string" },
-              description: "Step ids that must be done first",
             },
           },
           required: ["title"],
@@ -135,7 +134,7 @@ const completeStepSchema = z.object({
 export const completeStepTool: ToolDefinition = {
   name: "complete_step",
   description:
-    "Update one plan step by its stable id (status and optional note). Marking a step done is rejected while its dependsOn steps are not done. Read-only with respect to the workspace.",
+    "Update one plan step by id (status/note). done requires all dependsOn done.",
   parameters: {
     type: "object",
     properties: {

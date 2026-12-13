@@ -17,21 +17,18 @@ const readSchema = z.object({
 export const toolResultReadTool: ToolDefinition = {
   name: "tool_result_read",
   description:
-    "Read a slice of a previously truncated tool result by its handle. Use it when a tool result contains __truncated and you need the omitted text. Read-only.",
+    "Read a slice of a truncated tool result by handle.",
   parameters: {
     type: "object",
     properties: {
       handle: {
         type: "string",
-        description: "The __truncated.handle value from the tool result",
       },
       offset: {
         type: "number",
-        description: "Character offset to start from (default 0)",
       },
       length: {
         type: "number",
-        description: "Characters to return (1-12000, default 4000)",
       },
     },
     required: ["handle"],

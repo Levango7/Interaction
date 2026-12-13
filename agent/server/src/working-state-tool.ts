@@ -23,38 +23,16 @@ const stateSchema = z.object({
 export const workingStateTool: ToolDefinition = {
   name: "state_update",
   description:
-    "Record durable working state for this session: goal, decisions, touched files, commands, dead ends, next steps. " +
-    "Use it after a meaningful decision, a failed approach, or when the next step changes. Keep each item short. " +
-    "This is session state, not a workspace change; it needs no approval.",
+    "Record session working state: goal, decisions, touched files, commands, dead ends, next steps. Cross-run; no workspace change.",
   parameters: {
     type: "object",
     properties: {
-      goal: { type: "string", description: "Current task goal (max 300 chars)" },
-      decisions: {
-        type: "array",
-        items: { type: "string" },
-        description: "Decisions made and why (append, max 5 per call)",
-      },
-      files: {
-        type: "array",
-        items: { type: "string" },
-        description: "Files touched or important (append, max 5 per call)",
-      },
-      commands: {
-        type: "array",
-        items: { type: "string" },
-        description: "Commands/checks that worked (append, max 5 per call)",
-      },
-      dead_ends: {
-        type: "array",
-        items: { type: "string" },
-        description: "Approaches that failed; do not retry (append, max 3 per call)",
-      },
-      next_steps: {
-        type: "array",
-        items: { type: "string" },
-        description: "Replace the next-step list (max 5)",
-      },
+      goal: { type: "string" },
+      decisions: { type: "array", items: { type: "string" } },
+      files: { type: "array", items: { type: "string" } },
+      commands: { type: "array", items: { type: "string" } },
+      dead_ends: { type: "array", items: { type: "string" } },
+      next_steps: { type: "array", items: { type: "string" } },
     },
     additionalProperties: false,
   },
