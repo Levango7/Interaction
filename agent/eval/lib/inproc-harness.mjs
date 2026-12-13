@@ -212,6 +212,11 @@ export async function runInprocCase(caseDef) {
     await applySetup(workspace, caseDef.setup, root);
 
     store = new AgentStore(path.join(root, "agent.db"), workspace);
+    /* A/B 评测专用：题目可选带 skills，注入内核技能表。
+     * 默认不传 —— 现有题目行为零变化。 */
+    for (const skill of caseDef.skills ?? []) {
+      store.addSkill(skill);
+    }
     const bus = new EventBus();
     const tools = new ToolRegistry();
     const model = makeModel(caseDef);
