@@ -16,6 +16,7 @@ import type {
   NoteHit,
   Plan,
   Skill,
+  SkillDraft,
   PlanStep,
   Project,
   RunCheckpoint,
@@ -268,6 +269,23 @@ function mapSkill(row: SqlRow): Skill {
   };
 }
 
+function mapSkillDraft(row: SqlRow): SkillDraft {
+  return {
+    name: asString(row.name),
+    description: asString(row.description),
+    prompt: asString(row.prompt),
+    tools: parseJson<string[]>(row.tools, []),
+    triggers: parseJson<string[]>(row.triggers, []),
+    status: asString(row.status) as SkillDraft["status"],
+    sourceFailures: parseJson<SkillDraft["sourceFailures"]>(
+      row.source_failures,
+      [],
+    ),
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
 /**
  * 中文按字二元组、英文/数字按词切分，归一化小写。
  * 例：「生成本周周报」→ ["生成","成本","本周","周周","周报"]。
@@ -480,6 +498,17 @@ const SCHEMA_STATEMENTS = [
     prompt TEXT NOT NULL,
     tools TEXT NOT NULL DEFAULT '[]',
     triggers TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS skill_drafts (
+    name TEXT PRIMARY KEY,
+    description TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    tools TEXT NOT NULL DEFAULT '[]',
+    triggers TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pending',
+    source_failures TEXT NOT NULL DEFAULT '[]',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
@@ -1344,6 +1373,126 @@ export class AgentStore {
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
       .map((item) => item.skill);
+  }
+
+  /**
+   * 写入/刷新一条技能草稿（草稿提议用）。
+   *
+   * 已被人工 approve / reject 的草稿保留原状、不被生成器覆盖
+   * （人审结论是终态）；仅 pending 草稿会被重新生成的内容刷新。
+   */
+  addSkillDraft(input: {
+    name: string;
+    description: string;
+    prompt: string;
+    tools?: string[];
+    triggers?: string[];
+    sourceFailures?: SkillDraft["sourceFailures"];
+  }): SkillDraft {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO skill_drafts
+           (name, description, prompt, tools, triggers, status, source_failures, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+         ON CONFLICT(name) DO UPDATE SET
+           description = excluded.description,
+           prompt = excluded.prompt,
+           tools = excluded.tools,
+           triggers = excluded.triggers,
+           source_failures = excluded.source_failures,
+           updated_at = excluded.updated_at
+         WHERE skill_drafts.status = 'pending'`,
+      )
+      .run(
+        input.name,
+        input.description,
+        input.prompt,
+        JSON.stringify(input.tools ?? []),
+        JSON.stringify(input.triggers ?? []),
+        JSON.stringify(input.sourceFailures ?? []),
+        now,
+        now,
+      );
+    const row = this.db
+      .prepare(`SELECT * FROM skill_drafts WHERE name = ?`)
+      .get(input.name) as SqlRow | undefined;
+    return mapSkillDraft(row as SqlRow);
+  }
+
+  listSkillDrafts(status?: SkillDraft["status"]): SkillDraft[] {
+    const rows = (status
+      ? this.db
+          .prepare(
+            `SELECT * FROM skill_drafts WHERE status = ? ORDER BY updated_at DESC`,
+          )
+          .all(status)
+      : this.db
+          .prepare(`SELECT * FROM skill_drafts ORDER BY updated_at DESC`)
+          .all()) as SqlRow[];
+    return rows.map(mapSkillDraft);
+  }
+
+  getSkillDraft(name: string): SkillDraft | null {
+    const row = this.db
+      .prepare(`SELECT * FROM skill_drafts WHERE name = ?`)
+      .get(name) as SqlRow | undefined;
+    return row ? mapSkillDraft(row) : null;
+  }
+
+  /**
+   * 批准草稿：写入 `skills` 表（此后注入系统提示），并把草稿标记为
+   * approved。事务保证「技能生效」与「草稿状态」一致。
+   */
+  approveSkillDraft(name: string): { skill: Skill; draft: SkillDraft } {
+    const draft = this.getSkillDraft(name);
+    if (!draft) {
+      throw new Error("skill draft not found: " + name);
+    }
+    if (draft.status !== "pending") {
+      throw new Error("skill draft already resolved: " + name);
+    }
+    this.db.exec("BEGIN");
+    try {
+      const skill = this.addSkill({
+        name: draft.name,
+        description: draft.description,
+        prompt: draft.prompt,
+        tools: draft.tools,
+        triggers: draft.triggers,
+      });
+      this.db
+        .prepare(
+          `UPDATE skill_drafts SET status = 'approved', updated_at = ? WHERE name = ?`,
+        )
+        .run(Date.now(), name);
+      this.db.exec("COMMIT");
+      return { skill, draft: this.getSkillDraft(name) as SkillDraft };
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  rejectSkillDraft(name: string): SkillDraft {
+    const draft = this.getSkillDraft(name);
+    if (!draft) {
+      throw new Error("skill draft not found: " + name);
+    }
+    if (draft.status !== "pending") {
+      throw new Error("skill draft already resolved: " + name);
+    }
+    this.db
+      .prepare(
+        `UPDATE skill_drafts SET status = 'rejected', updated_at = ? WHERE name = ?`,
+      )
+      .run(Date.now(), name);
+    return this.getSkillDraft(name) as SkillDraft;
+  }
+
+  deleteSkillDraft(name: string): boolean {
+    const result = this.db.prepare(`DELETE FROM skill_drafts WHERE name = ?`).run(name);
+    return result.changes > 0;
   }
 
   saveRunCheckpoint(input: {

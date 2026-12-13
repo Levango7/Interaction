@@ -1096,6 +1096,135 @@ async function route(
     return;
   }
 
+  // 技能草稿（自进化第三环：草稿提议、人审生效）。
+  // 草稿不自动进 `skills` 表 / 系统提示——approve 才是生效点。
+  if (pathname === "/api/skill-drafts" && method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    if (
+      statusParam &&
+      statusParam !== "pending" &&
+      statusParam !== "approved" &&
+      statusParam !== "rejected"
+    ) {
+      sendError(response, 400, "bad_request", "invalid status");
+      return;
+    }
+    try {
+      sendOk(response, {
+        drafts: kernel.listSkillDrafts(
+          statusParam as "pending" | "approved" | "rejected" | undefined,
+        ),
+      });
+    } catch (error) {
+      sendError(
+        response,
+        500,
+        "internal_error",
+        `failed to read skill drafts: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    return;
+  }
+
+  if (pathname === "/api/skill-drafts/propose" && method === "POST") {
+    let sessionId: string | undefined;
+    try {
+      const body = objectBody(await readBody(request, config.bodyLimitBytes));
+      if (body.sessionId !== undefined && typeof body.sessionId !== "string") {
+        sendError(response, 400, "bad_request", "sessionId must be a string");
+        return;
+      }
+      sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
+    } catch (error) {
+      sendError(
+        response,
+        400,
+        "bad_request",
+        `invalid body: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return;
+    }
+    try {
+      sendOk(
+        response,
+        { drafts: kernel.proposeSkillDrafts(sessionId) },
+        201,
+      );
+    } catch (error) {
+      sendError(
+        response,
+        500,
+        "internal_error",
+        `failed to propose skill drafts: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    return;
+  }
+
+  const draftApproveMatch = pathname.match(
+    /^\/api\/skill-drafts\/([^/]+)\/approve$/,
+  );
+  if (draftApproveMatch && method === "POST") {
+    const draftName = draftApproveMatch[1];
+    if (!draftName) {
+      sendError(response, 400, "bad_request", "missing draft name");
+      return;
+    }
+    try {
+      sendOk(response, kernel.approveSkillDraft(draftName));
+    } catch (error) {
+      if (error instanceof KernelError) {
+        sendError(response, error.status, error.code, error.message);
+        return;
+      }
+      sendError(response, 500, "internal_error", "failed to approve skill draft");
+    }
+    return;
+  }
+
+  const draftRejectMatch = pathname.match(
+    /^\/api\/skill-drafts\/([^/]+)\/reject$/,
+  );
+  if (draftRejectMatch && method === "POST") {
+    const draftName = draftRejectMatch[1];
+    if (!draftName) {
+      sendError(response, 400, "bad_request", "missing draft name");
+      return;
+    }
+    try {
+      sendOk(response, { draft: kernel.rejectSkillDraft(draftName) });
+    } catch (error) {
+      if (error instanceof KernelError) {
+        sendError(response, error.status, error.code, error.message);
+        return;
+      }
+      sendError(response, 500, "internal_error", "failed to reject skill draft");
+    }
+    return;
+  }
+
+  const draftMatch = pathname.match(/^\/api\/skill-drafts\/([^/]+)$/);
+  if (draftMatch && method === "DELETE") {
+    const draftName = draftMatch[1];
+    if (!draftName) {
+      sendError(response, 400, "bad_request", "missing draft name");
+      return;
+    }
+    const deleted = kernel.deleteSkillDraft(draftName);
+    if (!deleted) {
+      sendError(response, 404, "not_found", "skill draft not found");
+      return;
+    }
+    sendOk(response, { deleted: true });
+    return;
+  }
+
   if (pathname === "/api/schedules" && method === "GET") {
     const sessionId = url.searchParams.get("sessionId") ?? undefined;
     sendOk(response, {

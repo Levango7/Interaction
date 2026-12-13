@@ -252,6 +252,24 @@ export interface Skill {
   updatedAt: number;
 }
 
+/**
+ * 技能草稿：由失败模式自动生成的建议技能。
+ * 草稿不自动生效——写入 `skills` 表并注入系统提示前必须经人工 approve
+ * （守 ROADMAP「不允许无评测的自修改」）。
+ */
+export interface SkillDraft {
+  name: string;
+  description: string;
+  prompt: string;
+  tools: string[];
+  triggers: string[];
+  status: "pending" | "approved" | "rejected";
+  /** 生成该草稿的失败模式来源（工具名 × 错误码），便于追溯。 */
+  sourceFailures: { toolName: string; errorCode: string }[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** 跨 run / 跨重启的控制面快照：目标、计划、已核实变更、最后错误。 */
 export interface RunCheckpoint {
   runId: string;

@@ -10,6 +10,7 @@ import { estimateCost } from "./pricing.js";
 import { RunScheduler } from "./scheduler.js";
 import { ScheduleRunner, type ScheduleScanResult } from "./schedule.js";
 import { cronValidationError } from "./cron.js";
+import { proposeSkillDrafts } from "./skill-gen.js";
 import { McpClient } from "./mcp-client.js";
 import { mcpToolDefinitions } from "./mcp-tool.js";
 import type { McpServerConfig } from "./mcp-client.js";
@@ -26,6 +27,8 @@ import type {
   RunCheckpoint,
   RunStatus,
   FailureMode,
+  Skill,
+  SkillDraft,
   Schedule,
   Session,
   SessionStatus,
@@ -967,6 +970,68 @@ export class AgentKernel {
    */
   failureModes(sessionId?: string, toolName?: string): FailureMode[] {
     return this.store.failureModes(sessionId, toolName);
+  }
+
+  /**
+   * 由失败模式聚类生成技能草稿（规则式、确定性，不调用模型）。
+   * 只提议、不生效：草稿进 `skill_drafts` 表（pending），
+   * 写入 `skills` 表 / 注入系统提示必须走 approveSkillDraft。
+   * 已被人工 approve/reject 的草稿名不被重新生成覆盖。
+   */
+  proposeSkillDrafts(sessionId?: string): SkillDraft[] {
+    const modes = this.store.failureModes(sessionId);
+    const drafts = proposeSkillDrafts(modes);
+    const resolved = new Set(
+      this.store
+        .listSkillDrafts()
+        .filter((d) => d.status !== "pending")
+        .map((d) => d.name),
+    );
+    const kept: SkillDraft[] = [];
+    for (const draft of drafts) {
+      if (resolved.has(draft.name)) continue;
+      kept.push(this.store.addSkillDraft(draft));
+    }
+    return kept;
+  }
+
+  listSkillDrafts(status?: SkillDraft["status"]): SkillDraft[] {
+    return this.store.listSkillDrafts(status);
+  }
+
+  getSkillDraft(name: string): SkillDraft | null {
+    return this.store.getSkillDraft(name);
+  }
+
+  approveSkillDraft(name: string): { skill: Skill; draft: SkillDraft } {
+    try {
+      return this.store.approveSkillDraft(name);
+    } catch (error) {
+      throw this.skillDraftError(error);
+    }
+  }
+
+  rejectSkillDraft(name: string): SkillDraft {
+    try {
+      return this.store.rejectSkillDraft(name);
+    } catch (error) {
+      throw this.skillDraftError(error);
+    }
+  }
+
+  deleteSkillDraft(name: string): boolean {
+    return this.store.deleteSkillDraft(name);
+  }
+
+  private skillDraftError(error: unknown): KernelError {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("not found")) {
+      return new KernelError(message, 404, "not_found");
+    }
+    if (message.includes("already resolved")) {
+      return new KernelError(message, 409, "already_resolved");
+    }
+    return new KernelError(message, 400, "bad_request");
   }
 
   shutdown(): void {
