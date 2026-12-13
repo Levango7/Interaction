@@ -26,6 +26,7 @@ import type {
   Task,
   ToolCall,
   ToolStat,
+  FailureMode,
   Workspace,
 } from "./types.js";
 
@@ -1805,5 +1806,62 @@ export class AgentStore {
         failureCodes: failureByTool.get(name) ?? {},
       };
     });
+  }
+
+  /**
+   * 失败模式聚类（自进化第二环）：按 工具名 × 失败码 聚合。
+   * 只认结构化 error 字段（与 toolStats 同口径），不猜自然语言。
+   * sessionId / toolName 可选过滤；空表返回空数组。
+   * 结果按失败次数降序、同次数按最近失败时间降序。
+   */
+  failureModes(sessionId?: string, toolName?: string): FailureMode[] {
+    const where: string[] = ["outcome = 'error'", "error_code IS NOT NULL"];
+    const params: string[] = [];
+    if (sessionId !== undefined) {
+      where.push("session_id = ?");
+      params.push(sessionId);
+    }
+    if (toolName !== undefined) {
+      where.push("tool_name = ?");
+      params.push(toolName);
+    }
+    const filter = `WHERE ${where.join(" AND ")}`;
+
+    const rows = this.db
+      .prepare(
+        `WITH filtered AS (
+             SELECT tool_name, error_code, session_id, created_at, rowid
+               FROM tool_call_outcomes ${filter}
+         ),
+         ranked AS (
+           SELECT tool_name, error_code, session_id, created_at, rowid,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY tool_name, error_code
+                    ORDER BY created_at DESC, rowid DESC
+                  ) AS rn
+             FROM filtered
+         )
+         SELECT tool_name,
+                error_code,
+                COUNT(*) AS count,
+                MIN(created_at) AS first_seen_at,
+                MAX(created_at) AS last_seen_at,
+                COUNT(DISTINCT session_id) AS sessions,
+                MAX(CASE WHEN rn = 1 THEN session_id END) AS example_session_id
+           FROM ranked
+          GROUP BY tool_name, error_code
+          ORDER BY count DESC, last_seen_at DESC`,
+      )
+      .all(...params) as SqlRow[];
+
+    return rows.map((row) => ({
+      toolName: asString(row.tool_name),
+      errorCode: asString(row.error_code),
+      count: asNumber(row.count),
+      firstSeenAt: asNumber(row.first_seen_at),
+      lastSeenAt: asNumber(row.last_seen_at),
+      sessions: asNumber(row.sessions),
+      exampleSessionId: asString(row.example_session_id),
+    }));
   }
 }

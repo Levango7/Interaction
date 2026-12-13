@@ -130,6 +130,22 @@ export interface ToolStat {
   failureCodes: Record<string, number>;
 }
 
+/**
+ * 失败模式聚类（自进化第二环）：按 工具名 × 失败码 聚合出的一个失败模式。
+ * 由 tool_call_outcomes 派生（GROUP BY），不单独落表，避免与统计源漂移。
+ */
+export interface FailureMode {
+  toolName: string;
+  errorCode: string;
+  count: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  /** 涉及多少个不同会话：同一模式跨会话复现才值得后续生成技能。 */
+  sessions: number;
+  /** 最近一次失败所在会话（供后续刀按会话取上下文）。 */
+  exampleSessionId: string;
+}
+
 export interface ChatMessage {
   id: string;
   sessionId: string;
