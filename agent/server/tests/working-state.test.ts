@@ -188,6 +188,73 @@ describe("working state ledger", () => {
     assert.equal(sawFile, true, "写成功后文件应自动进入 working state");
   });
 
+  it("checkpoint 快照携带 working state，恢复时以快照为准", () => {
+    const id = session();
+    store.updateWorkingState(id, {
+      goal: "实现登录",
+      addDecisions: ["用现有 auth 模块"],
+      setNextSteps: ["补测试"],
+    });
+    store.saveRunCheckpoint({
+      runId: "run-1",
+      sessionId: id,
+      status: "failed",
+      goal: "实现登录",
+      planSteps: [],
+      workingState: JSON.stringify(store.getWorkingState(id)),
+      lastError: null,
+      toolCounts: {},
+      mutations: [],
+      steps: 1,
+    });
+    const checkpoint = store.getRunCheckpoint("run-1");
+    assert.ok(checkpoint, "checkpoint 必须存在");
+    const snapshot = JSON.parse(
+      String(checkpoint.workingState ?? "{}"),
+    ) as { goal?: string; decisions?: string[] };
+    assert.equal(snapshot.goal, "实现登录");
+    assert.deepEqual(snapshot.decisions, ["用现有 auth 模块"]);
+  });
+
+  it("working_state 块包含计划进度", async () => {
+    const id = session();
+    store.savePlan(id, [
+      { id: "a", title: "读代码", status: "done" },
+      { id: "b", title: "改代码", status: "pending" },
+    ]);
+    let sawPlan = false;
+    const model: ModelClient = {
+      name: "plan-line",
+      isDemo: true,
+      async complete(request): Promise<ModelResponse> {
+        const system = request.messages
+          .filter((message) => message.role === "system")
+          .map((message) => String(message.content ?? ""))
+          .join("\n");
+        sawPlan = system.includes("plan: 1/2 done");
+        return { content: "done", toolCalls: [] };
+      },
+    };
+    const kernel = new AgentKernel({
+      store,
+      bus: new EventBus(),
+      tools: new ToolRegistry(),
+      model,
+      workspaceRoot: path.join(root, "workspace"),
+      systemPrompt: buildSystemPrompt({
+        workspaceRoot: path.join(root, "workspace"),
+        modelName: "plan-line",
+      }),
+      maxSteps: 3,
+      maxContextMessages: 20,
+    });
+    await kernel.startRun(id, "做计划里的工作");
+    await waitFor(() =>
+      store.getSession(id)?.status === "idle" ? true : undefined,
+    );
+    assert.equal(sawPlan, true);
+  });
+
   it("删除会话级联删除 working state", () => {
     const id = session();
     store.updateWorkingState(id, { goal: "x", addDecisions: ["y"] });

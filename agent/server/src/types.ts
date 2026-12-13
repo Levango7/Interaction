@@ -219,6 +219,11 @@ export interface RunCheckpoint {
   status: "interrupted" | "failed" | "cancelled";
   goal: string;
   planSteps: PlanStep[];
+  /**
+   * 权威跨 run 状态的序列化快照（working_states 整表）。
+   * 旧行没有该字段时，恢复回退到 goal/planSteps。
+   */
+  workingState?: string | null;
   lastError: string | null;
   toolCounts: Record<string, number>;
   mutations: unknown[];

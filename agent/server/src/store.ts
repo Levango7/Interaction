@@ -378,6 +378,8 @@ function mapRunCheckpoint(row: SqlRow): RunCheckpoint {
       status === "interrupted" || status === "cancelled" ? status : "failed",
     goal: asString(row.goal),
     planSteps: parseJson<PlanStep[]>(row.plan_steps, []),
+    workingState:
+      typeof row.working_state === "string" ? row.working_state : null,
     lastError: asString(row.last_error) || null,
     toolCounts: parseJson<Record<string, number>>(row.tool_counts, {}),
     mutations: parseJson<unknown[]>(row.mutations, []),
@@ -587,6 +589,7 @@ export class AgentStore {
          新库已由 CREATE TABLE 建列，这里重复执行会抛 duplicate column，被下方吞掉。 */
       "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
       "ALTER TABLE messages ADD COLUMN parts TEXT",
+      "ALTER TABLE run_checkpoints ADD COLUMN working_state TEXT",
     ]) {
       try {
         this.db.prepare(statement).run();
@@ -1331,6 +1334,7 @@ export class AgentStore {
     status: RunCheckpoint["status"];
     goal: string;
     planSteps: PlanStep[];
+    workingState?: string | null;
     lastError?: string | null;
     toolCounts: Record<string, number>;
     mutations: unknown[];
@@ -1342,12 +1346,13 @@ export class AgentStore {
     this.db
       .prepare(
         `INSERT INTO run_checkpoints
-         (run_id, session_id, status, goal, plan_steps, last_error, tool_counts, mutations, steps, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (run_id, session_id, status, goal, plan_steps, working_state, last_error, tool_counts, mutations, steps, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(run_id) DO UPDATE SET
            status = excluded.status,
            goal = excluded.goal,
            plan_steps = excluded.plan_steps,
+           working_state = excluded.working_state,
            last_error = excluded.last_error,
            tool_counts = excluded.tool_counts,
            mutations = excluded.mutations,
@@ -1360,6 +1365,7 @@ export class AgentStore {
         input.status,
         input.goal,
         JSON.stringify(input.planSteps),
+        input.workingState ?? null,
         input.lastError ?? null,
         JSON.stringify(input.toolCounts),
         JSON.stringify(input.mutations),
@@ -1383,6 +1389,7 @@ export class AgentStore {
       status: input.status,
       goal: input.goal,
       planSteps: input.planSteps,
+      workingState: input.workingState ?? null,
       lastError: input.lastError ?? null,
       toolCounts: input.toolCounts,
       mutations: input.mutations,
