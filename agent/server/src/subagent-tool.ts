@@ -35,19 +35,18 @@ const spawnParallelSchema = z.object({
 export const spawnAgentTool: ToolDefinition = {
   name: "spawn_agent",
   description:
-    "Spawn one sub-agent to complete a single sub-goal with isolated context and tools. The sub-agent runs to completion and returns its report to you. Requires approval.",
+    "Spawn one sub-agent for a single sub-goal; isolated context; returns its report. Requires approval.",
   parameters: {
     type: "object",
     properties: {
-      name: { type: "string", description: "Sub-agent name (human-readable)" },
-      role: { type: "string", description: "Role injected into the sub-agent system prompt" },
-      goal: { type: "string", description: "The sub-goal, one sentence stating what to do and what report to return" },
+      name: { type: "string" },
+      role: { type: "string" },
+      goal: { type: "string" },
       tools: {
         type: "array",
         items: { type: "string" },
-        description: "Optional tool whitelist (default read-only set; write tools must be explicitly listed)",
       },
-      maxSteps: { type: "number", description: "Step budget (default 12, cap 24)" },
+      maxSteps: { type: "number" },
     },
     required: ["goal"],
     additionalProperties: false,
@@ -91,7 +90,7 @@ export const spawnAgentTool: ToolDefinition = {
 export const spawnAgentsParallelTool: ToolDefinition = {
   name: "spawn_agents_parallel",
   description:
-    "Spawn up to 3 read-only sub-agents in parallel for reconnaissance. Write tools are forcibly stripped. Returns a merged report. Read-only.",
+    "Spawn up to 3 read-only sub-agents in parallel; merged report. Read-only.",
   parameters: {
     type: "object",
     properties: {
@@ -107,7 +106,6 @@ export const spawnAgentsParallelTool: ToolDefinition = {
           required: ["goal"],
           additionalProperties: false,
         },
-        description: "1 to 3 sub-agents",
       },
     },
     required: ["agents"],
