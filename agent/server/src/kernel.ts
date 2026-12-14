@@ -832,7 +832,7 @@ export class AgentKernel {
         permissionMode: session?.permissionMode ?? "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
         gitDir: session?.gitDir,
-        mode: "work",
+        mode: this.inferModeForTool(approval.toolName),
         goal: (lastUser?.content ?? "").slice(0, 500),
         startedAt: Date.now(),
         steps: 0,
@@ -1817,8 +1817,19 @@ export class AgentKernel {
   }
 
   /**
+   * 重启后恢复待审批 run 时推断原 mode：mode 未落库，但审批项的工具名
+   * 能反推最小可见模式（例如 git 工具只在 code 可见）。宁可回退到更宽
+   * 的模式让已批准的调用可执行，也不让审批因固定 work 被静默拒绝。
+   */
+  private inferModeForTool(toolName: string): AgentMode {
+    if (toolVisibleInAgentMode(toolName, "work")) return "work";
+    if (toolVisibleInAgentMode(toolName, "code")) return "code";
+    return "design";
+  }
+
+  /**
    * 起一个子 run（同进程、隔离上下文）完成单一子目标。
-   * 子代理不能再派生（深度 1 守卫）；并行侦查强制只读。
+   * 子代理不能再派生（深度 1 守卫）；所有子代理强制只读。
    */
   private async spawnSubagent(
     parent: RunState,

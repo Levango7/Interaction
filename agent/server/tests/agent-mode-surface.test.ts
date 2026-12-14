@@ -247,6 +247,13 @@ describe("agent mode 工具面 — 内核判定", () => {
     );
   });
 
+  it("重启恢复按审批工具名推断模式", () => {
+    const kernel = kernelFor(scriptedModel().model, new ToolRegistry());
+    assert.equal(kernel["inferModeForTool"]("git_worktree_add"), "code");
+    assert.equal(kernel["inferModeForTool"]("remember"), "work");
+    assert.equal(kernel["inferModeForTool"]("shell_run"), "work");
+  });
+
   it("code 模式下硬发 remember 同样被拒，工作区写工具仍可用", async () => {
     const tools = new ToolRegistry();
     const scripted = scriptedModel([
