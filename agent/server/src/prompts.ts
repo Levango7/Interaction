@@ -1,4 +1,4 @@
-export const PROMPT_VERSION = "2026-12-12.1";
+export const PROMPT_VERSION = "2026-12-14.1";
 
 export function buildSystemPrompt(input: {
   workspaceRoot: string;
@@ -78,6 +78,38 @@ export function buildSystemPrompt(input: {
     "Be concise. Never invent command output, file contents, test results or tool results. If blocked, state the real error and the next safe alternative.",
     "</style>",
   ].join("\n");
+}
+
+/**
+ * 用当前 run 真实可见的工具名替换 `<tools>` 块，并清掉不可用能力对应的规则，
+ * 避免提示词让模型调用一个已经被模式裁掉的工具。
+ *
+ * 只做文本层面的声明同步；真正的越权拦截在内核 processPendingTools 里。
+ */
+export function applyToolSurface(
+  systemPrompt: string,
+  toolNames: string[],
+): string {
+  const block = [
+    "<tools>",
+    toolNames.join(", "),
+    "Only the tools listed here are enabled for this mode. Others are unavailable; do not call or invent them.",
+    "</tools>",
+  ].join("\n");
+  let next = /<tools>[\s\S]*?<\/tools>/.test(systemPrompt)
+    ? systemPrompt.replace(/<tools>[\s\S]*?<\/tools>/, block)
+    : systemPrompt + "\n\n" + block;
+  if (!toolNames.includes("run_code")) {
+    next = next.replace(/^2b\. .*$\n?/m, "");
+  }
+  if (!toolNames.includes("shell_run")) {
+    next = next.replace(/^7\. .*$\n?/m, "");
+    next = next.replace(
+      "Shell executor: enabled",
+      "Shell executor: disabled in this mode",
+    );
+  }
+  return next;
 }
 
 export type AgentMode = "code" | "work" | "design";

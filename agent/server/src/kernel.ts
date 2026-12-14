@@ -43,6 +43,11 @@ import {
   visibleToolsForMode,
 } from "./permission-policy.js";
 import {
+  toolVisibleInAgentMode,
+  visibleToolsForAgentMode,
+} from "./tool-surface.js";
+import {
+  applyToolSurface,
   buildVerifierSystemPrompt,
   modeInstruction,
   type AgentMode,
@@ -1121,15 +1126,17 @@ export class AgentKernel {
           messages.push({ role: "user", content: run.pendingVerification });
           run.pendingVerification = null;
         }
+        const visibleTools = visibleToolsForMode(
+          visibleToolsForAgentMode(this.tools.list(), run.mode),
+          run.permissionMode,
+        );
         const response = await activeModel.complete({
           messages,
-          tools: visibleToolsForMode(this.tools.list(), run.permissionMode).map(
-            (tool) => ({
-              name: tool.name,
-              description: tool.description,
-              parameters: tool.parameters,
-            }),
-          ),
+          tools: visibleTools.map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            parameters: tool.parameters,
+          })),
           signal: run.controller.signal,
           reasoningEffort: run.reasoningEffort,
           onDelta: (delta) => {
@@ -1320,6 +1327,32 @@ export class AgentKernel {
         this.appendToolMessage(run, call.id, call.name, {
           error: "unknown_tool",
           tool: call.name,
+        });
+        answered.add(call.id);
+        continue;
+      }
+
+      /* 模式工具面：看不见的工具也不允许硬发。不建审批、不产生副作用，
+         让模型拿到可纠正的错误后改用 <tools> 里列出的能力。 */
+      if (!toolVisibleInAgentMode(call.name, run.mode)) {
+        this.appendToolMessage(
+          run,
+          call.id,
+          call.name,
+          {
+            error: "tool_not_available_in_mode",
+            tool: call.name,
+            mode: run.mode,
+            hint: "This tool is disabled in the current mode. Use only the tools listed in <tools>; if the capability is required, ask the user to switch modes.",
+          },
+          true,
+        );
+        this.audit("agent_mode.tool_blocked", {
+          sessionId: run.sessionId,
+          runId: run.id,
+          toolName: call.name,
+          mode: run.mode,
+          error: "tool_not_available_in_mode",
         });
         answered.add(call.id);
         continue;
@@ -1811,10 +1844,11 @@ export class AgentKernel {
       Math.max(1, spec.maxSteps ?? DEFAULT_SUB_STEPS),
     );
 
-    /* 子代理工具面：父 run 可见工具，剥离派生工具；
-       并行侦查再剥离写工具。 */
+    /* 子代理工具面：父 run 当前模式可见工具，剥离派生工具；
+       并行侦查再剥离写工具。子代理不能绕过父 run 的模式裁剪。 */
     const childTools = this.tools
       .list()
+      .filter((tool) => toolVisibleInAgentMode(tool.name, parent.mode))
       .filter(
         (tool) =>
           tool.name !== "spawn_agent" &&
@@ -1984,9 +2018,20 @@ export class AgentKernel {
     const basePrompt = mode
       ? this.systemPrompt + "\n\n" + modeInstruction(mode)
       : this.systemPrompt;
+    /* 工具清单必须与本次 run 真实可见的工具一致：模型看到 git/shell 规则
+       却拿不到对应工具时，只会浪费一步再撞 tool_not_available_in_mode。 */
+    const surfacedPrompt = run
+      ? applyToolSurface(
+          basePrompt,
+          visibleToolsForMode(
+            visibleToolsForAgentMode(this.tools.list(), run.mode),
+            run.permissionMode,
+          ).map((tool) => tool.name),
+        )
+      : basePrompt;
     const memoryBlock = this.memoryContextBlock(sessionId);
     const skillBlock = this.skillContextBlock(sessionId);
-    let systemPrompt = basePrompt;
+    let systemPrompt = surfacedPrompt;
     if (memoryBlock) systemPrompt += "\n\n" + memoryBlock;
     if (skillBlock) systemPrompt += "\n\n" + skillBlock;
     /* 续跑交接是**宿主声明**，不是用户新指令：放进 system，而不是伪装成 user 消息。

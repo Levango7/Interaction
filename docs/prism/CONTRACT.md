@@ -236,6 +236,26 @@ plugin       插件注册
 
 `GET /api/tools` 返回时带 `source` 字段，便于宿主按来源区分渲染。
 
+### 3.4 agent mode 工具面（2026-12-14）
+
+同一个内核按 `mode` 裁剪**模型可见工具表**；`GET /api/tools` 仍返回完整注册表。
+
+| mode | 额外隐藏的内置工具 | 保留的能力 |
+|---|---|---|
+| `code` | `remember` `recall` `forget` `note_add` `note_search` | git worktree、shell、run_code、子代理、联网 |
+| `work` | `git_worktree_add` `git_worktree_list` `git_worktree_remove` `shell_run` | 记忆、笔记、子代理、run_code、联网 |
+| `design` | 上述 git / 记忆 / 子代理 + `shell_run` `run_code` | 工作区读写、plan、state、笔记、联网 |
+
+规则：
+
+1. 模型工具表、系统提示 `<tools>` 块、工具执行闸门三处使用同一过滤结果；
+   `permissionMode` 的只读过滤继续叠加（plan 模式下只剩只读工具）。
+2. 模型硬发被裁剪的工具时返回 `{ error: "tool_not_available_in_mode", tool, mode, hint }`，
+   **不创建审批、不产生副作用**，并写审计 `agent_mode.tool_blocked`。
+3. 外部 / MCP / scene-pack / plugin 工具按名字默认可见（排除集只点名内置工具），
+   避免宿主新挂的能力被静默隐藏。
+4. 子代理继承父 run 的 mode 工具面，不能绕过父级裁剪。
+
 ---
 
 ## §4 边界与不做的事

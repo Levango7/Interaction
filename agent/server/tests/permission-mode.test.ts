@@ -188,7 +188,10 @@ describe("权限模式 — 内核判定", () => {
       ]),
     );
     const id = newSession();
-    await kernel.startRun(id, "shell", { permissionMode: "acceptEdits" });
+    await kernel.startRun(id, "shell", {
+      permissionMode: "acceptEdits",
+      mode: "code",
+    });
     const approval = await waitFor(() => store.listApprovals(id)[0]);
     assert.equal(approval.toolName, "shell_run");
     assert.equal(store.getSession(id)?.status, "waiting_approval");
