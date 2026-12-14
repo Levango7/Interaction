@@ -219,8 +219,8 @@ interface ToolDefinition {
 1. **审批必须落在内核**：任何 `requiresApproval: true` 的工具，**不得**由宿主自行决定放行。
    审批绑定 `(session, run, assistantMessageId, toolCallId)` + 参数规范化哈希 + 单次消费——
    **现有实现已满足，不改**。
-2. **`readOnly` 与 `requiresApproval` 解耦**（当前实现的缺陷：只读模式是绑在 `requiresApproval` 上的代理，
-   `kernel.ts:492`）。只读模式应按 `readOnly` 判定，且**从模型可见工具表中移除**写工具，而非事后报错。
+2. **`readOnly` 与 `requiresApproval` 解耦**：只读模式按 `readOnly` 判定，并且
+   **从模型可见工具表中移除**写工具（2026-12-15 已落地）；硬发仍由执行闸门二次拒绝。
 3. **结果必须带出处与截断标注**：`{ ok, data, truncated?, bytes, source }`；
    截断时**必须**显式标注，不得静默丢内容。
 4. **错误必须结构化**：`{ error: <code>, ... }`，错误码闭合且可枚举；模型能据此自愈。
@@ -249,12 +249,14 @@ plugin       插件注册
 规则：
 
 1. 模型工具表、系统提示 `<tools>` 块、工具执行闸门三处使用同一过滤结果；
-   `permissionMode` 的只读过滤继续叠加（plan 模式下只剩只读工具）。
+   `permissionMode` 的只读过滤继续叠加（`plan` / `read-only` 下只剩只读工具）。
 2. 模型硬发被裁剪的工具时返回 `{ error: "tool_not_available_in_mode", tool, mode, hint }`，
    **不创建审批、不产生副作用**，并写审计 `agent_mode.tool_blocked`。
 3. 外部 / MCP / scene-pack / plugin 工具按名字默认可见（排除集只点名内置工具），
-   避免宿主新挂的能力被静默隐藏。
-4. 子代理继承父 run 的 mode 工具面，不能绕过父级裁剪。
+   避免宿主新挂的能力被静默隐藏；MCP 与内置同名时拒绝注册，内置优先。
+4. 子代理继承父 run 的 mode 工具面，且**始终只读**：写工具、shell、MCP 与任何
+   `requiresApproval` 工具都不下发；`spawn_agent.tools` 只能收窄、不能扩面。
+   写操作必须回到父 run 逐次审批。
 
 ---
 

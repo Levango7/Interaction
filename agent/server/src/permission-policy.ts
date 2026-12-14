@@ -6,14 +6,16 @@ export function isPermissionMode(value: unknown): value is PermissionMode {
 }
 
 /**
- * 发给模型的工具表。plan 模式只给只读工具（含 plan_set），从源头让模型
- * "看不到" 写工具；其余模式维持全量。判据统一用 readOnly，不硬编码工具名。
+ * 发给模型的工具表。plan / read-only 只给只读工具（含 plan_set），从源头
+ * 让模型"看不到"写工具；其余模式维持全量。判据统一用 readOnly，不硬编码工具名。
  */
 export function visibleToolsForMode(
   tools: ToolDefinition[],
   mode: PermissionMode,
 ): ToolDefinition[] {
-  return mode === "plan" ? tools.filter((tool) => tool.readOnly === true) : tools;
+  return mode === "plan" || mode === "read-only"
+    ? tools.filter((tool) => tool.readOnly === true)
+    : tools;
 }
 
 /**

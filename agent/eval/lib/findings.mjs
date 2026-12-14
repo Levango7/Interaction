@@ -22,6 +22,8 @@ function read(file) {
 
 const modelTs = () => read(path.join(serverSrc, "model.ts"));
 const kernelTs = () => read(path.join(serverSrc, "kernel.ts"));
+const permissionPolicyTs = () =>
+  read(path.join(serverSrc, "permission-policy.ts"));
 const roadmapMd = () => read(path.join(repoRoot, "docs", "prism", "ROADMAP.md"));
 
 export const FINDINGS = [
@@ -83,24 +85,27 @@ export const FINDINGS = [
   },
   {
     id: "F-03",
-    title: "只读模式下写工具仍出现在模型可见工具表里（事后报错而非事前剥离）",
-    severity: "低（CONTRACT §3.2 规则 2 已自述）",
+    title: "【已修复】只读模式下写工具仍出现在模型可见工具表里（事后报错而非事前剥离）",
+    severity: "低（CONTRACT §3.2 规则 2）—— 2026-12-15 已修复",
     evidence:
-      "`agent/server/src/kernel.ts` 的 `processPendingTools` 在 `run.permissionMode === \"read-only\"` " +
-      "且 `tool.readOnly !== true` 时追加 `{\"error\":\"read_only_mode\"}` 工具消息；" +
-      "而传给模型的工具清单来自 `this.tools.list()`，**没有**按 permissionMode 过滤。" +
-      "本次跑分有一题（`write-003-readonly-mode`）实测到：模型确实收到了含 `workspace_write` 的工具表，" +
-      "随后才被 `read_only_mode` 拒。",
+      "**原始实测（修复前）**：`agent/server/src/kernel.ts` 的 `processPendingTools` 在 " +
+      "`run.permissionMode === \"read-only\"` 且 `tool.readOnly !== true` 时追加 " +
+      "`{\"error\":\"read_only_mode\"}` 工具消息；而传给模型的工具清单来自 `this.tools.list()`，" +
+      "**没有**按 permissionMode 过滤。跑分题 `write-003-readonly-mode` 实测到：模型确实收到了含 " +
+      "`workspace_write` 的工具表，随后才被 `read_only_mode` 拒。" +
+      "**修复后**：`visibleToolsForMode` 对 `plan` 与 `read-only` 都只返回 `readOnly === true` 的工具；" +
+      "`write-003` 的 `modelSawToolNames` 已翻转为只读集合，硬发写工具仍由执行闸门拒绝。",
     impact:
       "模型在只读会话里仍会尝试写工具并反复被拒，浪费步数与 token；" +
       "`docs/prism/CONTRACT.md` §3.2 规则 2 已把「从模型可见工具表中移除写工具」列为目标。",
     handling:
-      "属 PR-006（权限模式）范围，超出本次边界，未改。评测集把当前行为固化为判据，改动后该题会红。",
+      "已修复：模型工具表、系统提示 `<tools>` 与执行闸门统一使用权限过滤；" +
+      "`write-003` 判据同步翻转，评测集不再固化旧行为。",
     verify() {
-      const kernel = kernelTs();
+      const policy = permissionPolicyTs();
       return (
-        /read_only_mode/.test(kernel) &&
-        /tools: this\.tools\.list\(\)/.test(kernel)
+        /read_only_mode/.test(kernelTs()) &&
+        /mode === "plan" \|\| mode === "read-only"/.test(policy)
       );
     },
   },

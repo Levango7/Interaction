@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { EventBus } from "../src/events.js";
 import { AgentKernel } from "../src/kernel.js";
+import type { RunState } from "../src/kernel.js";
 import type { ModelClient, ToolCall, ToolDefinition } from "../src/types.js";
 import { AgentStore } from "../src/store.js";
 import { ToolRegistry } from "../src/tool-registry.js";
@@ -24,13 +25,13 @@ async function waitFor<T>(fn: () => T | undefined, timeoutMs = 4000): Promise<T>
   throw new Error("timed out waiting for condition");
 }
 
-function dummyTool(name: string): ToolDefinition {
+function dummyTool(name: string, readOnly = true): ToolDefinition {
   return {
     name,
     description: "test-only tool",
     parameters: { type: "object", properties: {} },
     requiresApproval: false,
-    readOnly: true,
+    readOnly,
     parse: (args) => args as Record<string, unknown>,
     invoke: async () => ({ content: "{}" }),
   };
@@ -159,6 +160,37 @@ describe("agent mode 工具面 — 内核判定", () => {
     }).id;
   }
 
+  function parentFor(sessionId: string, mode: "code" | "work" | "design"): RunState {
+    return {
+      id: "parent-run",
+      sessionId,
+      controller: new AbortController(),
+      status: "running",
+      modelName: "scripted",
+      reasoningEffort: "medium",
+      contextLimit: 40,
+      permissionMode: "ask",
+      workspaceRoot: path.join(root, "workspace"),
+      mode,
+      goal: "parent goal",
+      startedAt: Date.now(),
+      steps: 0,
+      resumeContext: null,
+      toolCallCounts: new Map(),
+      countedCalls: new Set(),
+      duplicateCalls: new Map(),
+      consecutiveFailures: 0,
+      lastError: null,
+      verificationRounds: 0,
+      pendingVerification: null,
+      emptyResponses: 0,
+      mutations: [],
+      lastVerification: null,
+      waitingSince: null,
+      depth: 0,
+    };
+  }
+
   it("模型只看到当前模式的工具，提示词 <tools> 同步", async () => {
     const tools = new ToolRegistry();
     tools.register(dummyTool("shell_run"));
@@ -235,5 +267,111 @@ describe("agent mode 工具面 — 内核判定", () => {
     const content =
       store.listMessages(id).find((message) => message.role === "tool")?.content ?? "";
     assert.match(content, /tool_not_available_in_mode/);
+  });
+
+  it("子代理强制只读，tools 白名单不能扩面", async () => {
+    let childTools: string[] = [];
+    const childModel: ModelClient = {
+      name: "scripted",
+      isDemo: true,
+      async complete(request) {
+        childTools = request.tools.map((tool) => tool.name);
+        return { content: "child report", toolCalls: [] };
+      },
+    };
+    const tools = new ToolRegistry();
+    tools.register(dummyTool("shell_run", false));
+    const kernel = kernelFor(childModel, tools);
+    const id = newSession();
+
+    const report = await kernel["spawnSubagent"](parentFor(id, "work"), {
+      goal: "inspect",
+      readOnly: false,
+      tools: ["workspace_read", "workspace_write", "remember", "shell_run"],
+    });
+
+    assert.equal(report.report, "child report");
+    assert.deepEqual(childTools, ["workspace_read"]);
+  });
+
+  it("子代理硬发写工具：unknown_tool，无文件、无审批", async () => {
+    let round = 0;
+    let toolResult = "";
+    const childModel: ModelClient = {
+      name: "scripted",
+      isDemo: true,
+      async complete(request) {
+        round += 1;
+        if (round === 1) {
+          return {
+            content: "",
+            toolCalls: [
+              {
+                id: "w1",
+                name: "workspace_write",
+                arguments: JSON.stringify({ path: "child.txt", content: "x" }),
+              },
+            ],
+          };
+        }
+        toolResult =
+          [...request.messages].reverse().find((message) => message.role === "tool")
+            ?.content ?? "";
+        return { content: "child report", toolCalls: [] };
+      },
+    };
+    const kernel = kernelFor(childModel, new ToolRegistry());
+    const id = newSession();
+
+    const report = await kernel["spawnSubagent"](parentFor(id, "work"), {
+      goal: "write a file",
+      readOnly: false,
+    });
+
+    assert.equal(report.report, "child report");
+    assert.match(toolResult, /unknown_tool/);
+    assert.equal(store.listApprovals(id).length, 0);
+    await assert.rejects(
+      fs.stat(path.join(root, "workspace", "child.txt")),
+    );
+  });
+
+  it("子代理工具参数按 JSON 解析后执行，不把字符串当对象", async () => {
+    await fs.writeFile(path.join(root, "workspace", "look.txt"), "hello");
+    let round = 0;
+    let toolResult = "";
+    const childModel: ModelClient = {
+      name: "scripted",
+      isDemo: true,
+      async complete(request) {
+        round += 1;
+        if (round === 1) {
+          return {
+            content: "",
+            toolCalls: [
+              {
+                id: "r1",
+                name: "workspace_read",
+                arguments: JSON.stringify({ path: "look.txt" }),
+              },
+            ],
+          };
+        }
+        toolResult =
+          [...request.messages].reverse().find((message) => message.role === "tool")
+            ?.content ?? "";
+        return { content: "child report", toolCalls: [] };
+      },
+    };
+    const kernel = kernelFor(childModel, new ToolRegistry());
+    const id = newSession();
+
+    await kernel["spawnSubagent"](parentFor(id, "work"), {
+      goal: "read look.txt",
+      readOnly: true,
+    });
+
+    assert.match(toolResult, /hello/);
+    assert.equal(toolResult.includes("invalid_tool_arguments"), false);
   });
 });

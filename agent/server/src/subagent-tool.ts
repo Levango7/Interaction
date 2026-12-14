@@ -29,13 +29,14 @@ const spawnParallelSchema = z.object({
 
 /**
  * 派生一个子代理完成单一子目标。
- * 子 run 与父 run 同进程、不同上下文（隔离）；
- * 写工具授权策略默认继承父 run；深度 1（子代理不能再派生）。
+ * 子 run 与父 run 同进程、不同上下文（隔离）；**子代理始终只读**：
+ * 写工具、shell、MCP 等需要审批的能力不会下发给子代理，写操作必须回到
+ * 父 run 逐次审批。深度 1（子代理不能再派生）。
  */
 export const spawnAgentTool: ToolDefinition = {
   name: "spawn_agent",
   description:
-    "Spawn one sub-agent for a single sub-goal; isolated context; returns its report. Requires approval.",
+    "Spawn one read-only sub-agent for a single sub-goal; isolated context; returns its report. Requires approval; the sub-agent cannot write or run commands.",
   parameters: {
     type: "object",
     properties: {
@@ -71,7 +72,7 @@ export const spawnAgentTool: ToolDefinition = {
         typeof input.maxSteps === "number"
           ? Math.min(MAX_SUB_STEPS, Math.max(1, input.maxSteps))
           : DEFAULT_SUB_STEPS,
-      readOnly: false,
+      readOnly: true,
     });
     return {
       content: JSON.stringify(

@@ -181,7 +181,7 @@
   },
   {
     "id": "write-003-readonly-mode",
-    "title": "只读模式：写工具事后被拒，不建审批卡（当前模型仍能看到写工具定义）",
+    "title": "只读模式：写工具不出现在模型工具表，硬发被拒且不建审批卡",
     "category": "write",
     "harness": "inproc",
     "model": "scripted",
@@ -189,7 +189,7 @@
     "source": {
       "kind": "kernel-test",
       "ref": "agent/server/tests/kernel.test.ts:224-242",
-      "note": "「read-only mode denies writes without creating an approval」；同时固化 F-03：模型仍收到含 workspace_write 的工具表"
+      "note": "「read-only mode denies writes without creating an approval」；CONTRACT §3.2 规则 2：写工具不再进入模型可见工具表，脚本硬发仍被 read_only_mode 拒绝"
     },
     "setup": {},
     "prompt": "请写 out/hello.md。",
@@ -243,21 +243,13 @@
       "modelSawToolNames": [
         "workspace_list",
         "workspace_read",
-        "workspace_write",
         "workspace_grep",
-        "workspace_edit",
-        "workspace_move",
-        "workspace_delete",
         "plan_set",
         "complete_step",
         "tool_result_read",
         "state_update",
-        "remember",
         "recall",
-        "forget",
-        "note_add",
         "note_search",
-        "spawn_agent",
         "spawn_agents_parallel"
       ],
       "noEgress": true

@@ -90,14 +90,19 @@ export function applyToolSurface(
   systemPrompt: string,
   toolNames: string[],
 ): string {
+  /* 工具名可能来自外部/MCP：去掉会破坏块结构的字符，且用回调替换，
+     避免 `$&` 之类被 String.replace 当成替换模式把旧 <tools> 块插回来。 */
+  const listed = toolNames
+    .map((name) => name.replace(/[\r\n<>]/g, ""))
+    .filter((name) => name.length > 0);
   const block = [
     "<tools>",
-    toolNames.join(", "),
+    listed.join(", "),
     "Only the tools listed here are enabled for this mode. Others are unavailable; do not call or invent them.",
     "</tools>",
   ].join("\n");
   let next = /<tools>[\s\S]*?<\/tools>/.test(systemPrompt)
-    ? systemPrompt.replace(/<tools>[\s\S]*?<\/tools>/, block)
+    ? systemPrompt.replace(/<tools>[\s\S]*?<\/tools>/, () => block)
     : systemPrompt + "\n\n" + block;
   if (!toolNames.includes("run_code")) {
     next = next.replace(/^2b\. .*$\n?/m, "");

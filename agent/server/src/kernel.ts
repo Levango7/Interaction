@@ -398,7 +398,7 @@ function classifyToolError(
   readOnly: boolean,
 ): { kind: string; retryable: boolean; hint: string } {
   if (
-    /(read_only_mode|approval_rejected|approval_arguments_changed|approval_already_consumed|sensitive|permission|EACCES|EPERM|not_allowed|traversal)/i.test(
+    /(read_only_mode|tool_not_available_in_mode|approval_rejected|approval_arguments_changed|approval_already_consumed|sensitive|permission|EACCES|EPERM|not_allowed|traversal)/i.test(
       content,
     )
   ) {
@@ -1844,8 +1844,12 @@ export class AgentKernel {
       Math.max(1, spec.maxSteps ?? DEFAULT_SUB_STEPS),
     );
 
-    /* 子代理工具面：父 run 当前模式可见工具，剥离派生工具；
-       并行侦查再剥离写工具。子代理不能绕过父 run 的模式裁剪。 */
+    /* 子代理工具面：父 run 当前模式可见工具，剥离派生工具，并且**强制只读**。
+       子代理没有审批通道；若允许写工具/命令执行，父代理只需批准一次
+       spawn_agent 就能绕过逐次审批。写操作必须回到父 run 走审批。
+       spec.tools 是白名单交集，不能用来扩面。 */
+    const allowed =
+      spec.tools && spec.tools.length > 0 ? new Set(spec.tools) : null;
     const childTools = this.tools
       .list()
       .filter((tool) => toolVisibleInAgentMode(tool.name, parent.mode))
@@ -1854,7 +1858,16 @@ export class AgentKernel {
           tool.name !== "spawn_agent" &&
           tool.name !== "spawn_agents_parallel",
       )
-      .filter((tool) => !spec.readOnly || tool.readOnly === true);
+      .filter(
+        (tool) => tool.readOnly === true && tool.requiresApproval !== true,
+      )
+      .filter((tool) => !allowed || allowed.has(tool.name));
+    if (childTools.length === 0) {
+      return {
+        name,
+        report: "没有符合只读约束与工具白名单的子代理工具，未派生。",
+      };
+    }
 
     const childController = new AbortController();
     parent.controller.signal.addEventListener("abort", () =>
@@ -1956,9 +1969,20 @@ export class AgentKernel {
         }
         let parsedArgs: Record<string, unknown>;
         try {
-          parsedArgs = tool.parse(call.arguments);
+          const rawArgs = JSON.parse(call.arguments || "{}");
+          parsedArgs = tool.parse(rawArgs);
         } catch {
-          parsedArgs = {};
+          /* 解析失败绝不能拿空参数 dispatch：外部/MCP 工具会把空参数当成
+             合法调用，等于绕过参数校验。 */
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id,
+            content: JSON.stringify({
+              error: "invalid_tool_arguments",
+              tool: call.name,
+            }),
+          });
+          continue;
         }
         const result = await this.tools.dispatch(
           call.name,
@@ -1993,15 +2017,26 @@ export class AgentKernel {
     for (const client of this.mcpClients) {
       try {
         const specs = await client.listTools();
+        let accepted = 0;
         for (const definition of mcpToolDefinitions(
           client,
           specs,
           "mcp",
         )) {
+          /* MCP 工具名是外部输入：同名覆盖内置会让 run_code 白名单按名字
+             派发到 MCP 工具上，绕过审批/审计。重名一律拒绝，内置优先。 */
+          if (this.tools.get(definition.name)) {
+            this.audit("mcp.tool_name_rejected", {
+              name: definition.name,
+              reason: "name_collision",
+            });
+            continue;
+          }
           this.tools.register(definition);
+          accepted += 1;
         }
         connected += 1;
-        tools += specs.length;
+        tools += accepted;
       } catch {
         /* 单个 MCP 服务器不可达不阻断启动 */
       }
