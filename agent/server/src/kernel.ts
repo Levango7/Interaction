@@ -27,6 +27,7 @@ import type {
   RunCheckpoint,
   RunStatus,
   FailureMode,
+  FailureModeCluster,
   Skill,
   SkillDraft,
   Schedule,
@@ -216,6 +217,15 @@ function toolErrorCode(content: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/** 工具结果的语义类别（若有）：用于失败模式语义聚类。
+ * 只取 kind（permission / arguments / transient / unknown），
+ * 与 readOnly 无关——readOnly 只影响 retryable 与 hint。 */
+function toolErrorKind(content: unknown): string | null {
+  if (content === null || content === undefined) return null;
+  const text = typeof content === "string" ? content : JSON.stringify(content);
+  return classifyToolError(text, false).kind;
 }
 
 export function estimateTokens(text: string): number {
@@ -953,6 +963,7 @@ export class AgentKernel {
       toolName,
       outcome: isError ? "error" : "ok",
       errorCode: toolErrorCode(content),
+      errorKind: isError ? toolErrorKind(content) : null,
     });
   }
 
@@ -970,6 +981,14 @@ export class AgentKernel {
    */
   failureModes(sessionId?: string, toolName?: string): FailureMode[] {
     return this.store.failureModes(sessionId, toolName);
+  }
+
+  /**
+   * 失败模式语义聚类（自进化第二环增强）：按语义类别聚合。
+   * 与 failureModes() 互补——把同一语义类别的失败跨工具聚成一簇。
+   */
+  failureModeClusters(sessionId?: string, toolName?: string): FailureModeCluster[] {
+    return this.store.failureModeClusters(sessionId, toolName);
   }
 
   /**

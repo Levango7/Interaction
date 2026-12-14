@@ -1096,6 +1096,27 @@ async function route(
     return;
   }
 
+  // 失败模式语义聚类（自进化第二环增强）。读库异常一律 500，不降级成假空。
+  if (pathname === "/api/failure-mode-clusters" && method === "GET") {
+    const sessionId = url.searchParams.get("sessionId") ?? undefined;
+    const toolName = url.searchParams.get("toolName") ?? undefined;
+    try {
+      sendOk(response, {
+        clusters: kernel.failureModeClusters(sessionId, toolName),
+      });
+    } catch (error) {
+      sendError(
+        response,
+        500,
+        "internal_error",
+        `failed to read failure mode clusters: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    return;
+  }
+
   // 技能草稿（自进化第三环：草稿提议、人审生效）。
   // 草稿不自动进 `skills` 表 / 系统提示——approve 才是生效点。
   if (pathname === "/api/skill-drafts" && method === "GET") {
