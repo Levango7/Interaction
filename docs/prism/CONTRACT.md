@@ -243,7 +243,7 @@ plugin       插件注册
 | mode | 额外隐藏的内置工具 | 保留的能力 |
 |---|---|---|
 | `code` | `remember` `recall` `forget` `note_add` `note_search` | git worktree、shell、run_code、子代理、联网 |
-| `work` | `git_worktree_add` `git_worktree_list` `git_worktree_remove` `shell_run` | 记忆、笔记、子代理、run_code、联网 |
+| `work` | `git_worktree_add` `git_worktree_list` `git_worktree_remove` | 记忆、笔记、子代理、run_code、shell、联网 |
 | `design` | 上述 git / 记忆 / 子代理 + `shell_run` `run_code` | 工作区读写、plan、state、笔记、联网 |
 
 规则：

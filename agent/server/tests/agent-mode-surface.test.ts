@@ -78,10 +78,10 @@ describe("agent mode 工具面策略", () => {
     assert.equal(hidden.has("note_add"), true);
   });
 
-  it("work 保留记忆/笔记/子代理与 run_code，裁掉 git 与 shell", () => {
+  it("work 保留记忆/笔记/子代理/run_code 与 shell，裁掉 git", () => {
     const hidden = MODE_HIDDEN_TOOLS.work;
     assert.equal(hidden.has("git_worktree_list"), true);
-    assert.equal(hidden.has("shell_run"), true);
+    assert.equal(hidden.has("shell_run"), false);
     assert.equal(hidden.has("run_code"), false);
     assert.equal(hidden.has("remember"), false);
     assert.equal(hidden.has("note_add"), false);

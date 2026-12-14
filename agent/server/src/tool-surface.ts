@@ -30,10 +30,10 @@ const SUBAGENT_TOOLS = ["spawn_agent", "spawn_agents_parallel"] as const;
 const CODE_HIDDEN = new Set<string>([...MEMORY_TOOLS, ...NOTE_TOOLS]);
 
 /**
- * work：知识与交付物。保留记忆、笔记、联网、子代理与只读 run_code；
- * git worktree 是代码仓专用能力，shell 命令属于 code 模式（work 用 run_code 做只读分析）。
+ * work：知识与交付物。保留记忆、笔记、联网、子代理、只读 run_code 与 shell
+ * （`$` 命令在默认模式仍可用）；git worktree 是代码仓专用能力。
  */
-const WORK_HIDDEN = new Set<string>([...GIT_WORKTREE_TOOLS, "shell_run"]);
+const WORK_HIDDEN = new Set<string>([...GIT_WORKTREE_TOOLS]);
 
 /**
  * design：界面与体验。保留工作区读写、plan、state、笔记与联网；
