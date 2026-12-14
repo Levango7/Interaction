@@ -1,0 +1,72 @@
+{
+  "generatedAt": "2026-12-14T04:59:51.445Z",
+  "failureMode": {
+    "toolName": "workspace_read",
+    "errorCode": "tool_failed",
+    "count": 3,
+    "firstSeenAt": 1797224391234,
+    "lastSeenAt": 1797224391256,
+    "sessions": 1,
+    "exampleSessionId": "5f603bc2-e985-4a80-8776-c854dfc7e2a4"
+  },
+  "draft": {
+    "name": "avoid-workspace-read-tool-failed",
+    "description": "自动生成：规避 workspace_read 的 tool_failed 失败（已见 3 次）",
+    "prompt": "使用 workspace_read 时若遇到 tool_failed，先核验参数与前置条件再重试，避免重复触发同一失败。",
+    "tools": [
+      "workspace_read"
+    ],
+    "triggers": [
+      "tool",
+      "failed",
+      "workspace",
+      "read"
+    ],
+    "status": "pending",
+    "sourceFailures": [
+      {
+        "toolName": "workspace_read",
+        "errorCode": "tool_failed"
+      }
+    ],
+    "createdAt": 1797224391266,
+    "updatedAt": 1797224391266
+  },
+  "approvedSkill": {
+    "name": "avoid-workspace-read-tool-failed",
+    "description": "自动生成：规避 workspace_read 的 tool_failed 失败（已见 3 次）",
+    "prompt": "使用 workspace_read 时若遇到 tool_failed，先核验参数与前置条件再重试，避免重复触发同一失败。",
+    "tools": [
+      "workspace_read"
+    ],
+    "triggers": [
+      "tool",
+      "failed",
+      "workspace",
+      "read"
+    ],
+    "createdAt": 1797224391268,
+    "updatedAt": 1797224391268
+  },
+  "baseline": {
+    "stats": {
+      "toolCalls": 3,
+      "toolFailed": 3,
+      "toolSucceeded": 0,
+      "toolSuccessRate": 0
+    },
+    "injected": false
+  },
+  "skill": {
+    "stats": {
+      "toolCalls": 1,
+      "toolFailed": 0,
+      "toolSucceeded": 1,
+      "toolSuccessRate": 1
+    },
+    "injected": true
+  },
+  "benefit": {
+    "toolSuccessRateDelta": 1
+  }
+}
