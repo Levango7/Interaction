@@ -10,7 +10,7 @@ import { estimateCost } from "./pricing.js";
 import { RunScheduler } from "./scheduler.js";
 import { ScheduleRunner, type ScheduleScanResult } from "./schedule.js";
 import { cronValidationError } from "./cron.js";
-import { proposeSkillDrafts } from "./skill-gen.js";
+import { proposeSkillDrafts, proposeClusterSkillDrafts } from "./skill-gen.js";
 import { McpClient } from "./mcp-client.js";
 import { mcpToolDefinitions } from "./mcp-tool.js";
 import type { McpServerConfig } from "./mcp-client.js";
@@ -1005,6 +1005,31 @@ export class AgentKernel {
   proposeSkillDrafts(sessionId?: string): SkillDraft[] {
     const modes = this.store.failureModes(sessionId);
     const drafts = proposeSkillDrafts(modes);
+    const resolved = new Set(
+      this.store
+        .listSkillDrafts()
+        .filter((d) => d.status !== "pending")
+        .map((d) => d.name),
+    );
+    const kept: SkillDraft[] = [];
+    for (const draft of drafts) {
+      if (resolved.has(draft.name)) continue;
+      kept.push(this.store.addSkillDraft(draft));
+    }
+    return kept;
+  }
+
+  /**
+   * 由失败模式语义聚类生成跨工具技能草稿（规则式、确定性，不调用模型）。
+   * 与 `proposeSkillDrafts`（工具名 × 错误码粒度）互补：一个语义簇
+   * 覆盖多个工具的同类失败，生成一条草稿。
+   * 只提议、不生效：草稿进 `skill_drafts` 表（pending），
+   * 写入 `skills` 表 / 注入系统提示必须走 approveSkillDraft。
+   * 已被人工 approve/reject 的草稿名不被重新生成覆盖。
+   */
+  proposeClusterSkillDrafts(sessionId?: string): SkillDraft[] {
+    const clusters = this.store.failureModeClusters(sessionId);
+    const drafts = proposeClusterSkillDrafts(clusters);
     const resolved = new Set(
       this.store
         .listSkillDrafts()
