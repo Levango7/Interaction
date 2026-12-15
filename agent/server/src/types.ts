@@ -146,6 +146,24 @@ export interface FailureMode {
   exampleSessionId: string;
 }
 
+/** 失败模式语义聚类（自进化第二环增强）：按语义类别聚合的失败簇。 */
+export interface FailureModeCluster {
+  /** 语义类别：permission / arguments / transient / unknown。 */
+  kind: string;
+  count: number;
+  /** 涉及多少个不同工具：跨工具复现的同类失败是聚类的价值。 */
+  toolCount: number;
+  /** 涉及的工具名列表（去重、排序，跨工具视图）。 */
+  toolNames: string[];
+  /** 涉及多少个不同会话。 */
+  sessions: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  exampleTool: string;
+  exampleErrorCode: string;
+  exampleSessionId: string;
+}
+
 export interface ChatMessage {
   id: string;
   sessionId: string;

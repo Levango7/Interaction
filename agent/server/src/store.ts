@@ -28,6 +28,7 @@ import type {
   ToolCall,
   ToolStat,
   FailureMode,
+  FailureModeCluster,
   Workspace,
   WorkingFile,
   WorkingState,
@@ -601,6 +602,7 @@ const SCHEMA_STATEMENTS = [
     tool_name    TEXT NOT NULL,
     outcome      TEXT NOT NULL CHECK (outcome IN ('ok', 'error')),
     error_code   TEXT,
+    error_kind   TEXT,
     created_at   INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tool_outcomes_tool
@@ -637,6 +639,7 @@ export class AgentStore {
       "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
       "ALTER TABLE messages ADD COLUMN parts TEXT",
       "ALTER TABLE run_checkpoints ADD COLUMN working_state TEXT",
+      "ALTER TABLE tool_call_outcomes ADD COLUMN error_kind TEXT",
     ]) {
       try {
         this.db.prepare(statement).run();
@@ -2076,13 +2079,14 @@ export class AgentStore {
     toolName: string;
     outcome: "ok" | "error";
     errorCode?: string | null;
+    errorKind?: string | null;
   }): void {
     try {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO tool_call_outcomes
-           (tool_call_id, session_id, run_id, tool_name, outcome, error_code, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           (tool_call_id, session_id, run_id, tool_name, outcome, error_code, error_kind, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           input.toolCallId,
@@ -2091,6 +2095,7 @@ export class AgentStore {
           input.toolName,
           input.outcome,
           input.errorCode ?? null,
+          input.errorKind ?? null,
           Date.now(),
         );
     } catch (error) {
@@ -2222,6 +2227,77 @@ export class AgentStore {
       firstSeenAt: asNumber(row.first_seen_at),
       lastSeenAt: asNumber(row.last_seen_at),
       sessions: asNumber(row.sessions),
+      exampleSessionId: asString(row.example_session_id),
+    }));
+  }
+
+  /**
+   * 失败模式语义聚类（自进化第二环增强）：按语义类别 error_kind 聚合。
+   * 与 failureModes() 的 工具名 × 错误码 派生互补——本方法把「同一语义」
+   * （如 permission / arguments / transient / unknown）的失败跨工具聚成一簇，
+   * 供后续刀按语义生成覆盖面更广的技能。
+   * error_kind 为 NULL 的存量失败（本列引入前记账）归入 unknown 桶。
+   * sessionId / toolName 可选过滤；空表返回空数组。
+   * 结果按失败次数降序、同次数按最近失败时间降序。
+   */
+  failureModeClusters(sessionId?: string, toolName?: string): FailureModeCluster[] {
+    const where: string[] = ["outcome = 'error'"];
+    const params: string[] = [];
+    if (sessionId !== undefined) {
+      where.push("session_id = ?");
+      params.push(sessionId);
+    }
+    if (toolName !== undefined) {
+      where.push("tool_name = ?");
+      params.push(toolName);
+    }
+    const filter = `WHERE ${where.join(" AND ")}`;
+
+    const rows = this.db
+      .prepare(
+        `WITH filtered AS (
+             SELECT tool_name, error_code,
+                    COALESCE(error_kind, 'unknown') AS kind,
+                    session_id, created_at, rowid
+               FROM tool_call_outcomes ${filter}
+         ),
+         ranked AS (
+           SELECT tool_name, error_code, kind, session_id, created_at, rowid,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY kind
+                    ORDER BY created_at DESC, rowid DESC
+                  ) AS rn
+             FROM filtered
+         )
+         SELECT kind,
+                COUNT(*) AS count,
+                COUNT(DISTINCT tool_name) AS tool_count,
+                GROUP_CONCAT(DISTINCT tool_name) AS tool_names,
+                COUNT(DISTINCT session_id) AS sessions,
+                MIN(created_at) AS first_seen_at,
+                MAX(created_at) AS last_seen_at,
+                MAX(CASE WHEN rn = 1 THEN tool_name END) AS example_tool,
+                MAX(CASE WHEN rn = 1 THEN error_code END) AS example_error_code,
+                MAX(CASE WHEN rn = 1 THEN session_id END) AS example_session_id
+           FROM ranked
+          GROUP BY kind
+          ORDER BY count DESC, last_seen_at DESC`,
+      )
+      .all(...params) as SqlRow[];
+
+    return rows.map((row) => ({
+      kind: asString(row.kind),
+      count: asNumber(row.count),
+      toolCount: asNumber(row.tool_count),
+      toolNames: String(row.tool_names ?? "")
+        .split(",")
+        .filter((name) => name.length > 0)
+        .sort(),
+      sessions: asNumber(row.sessions),
+      firstSeenAt: asNumber(row.first_seen_at),
+      lastSeenAt: asNumber(row.last_seen_at),
+      exampleTool: asString(row.example_tool),
+      exampleErrorCode: asString(row.example_error_code),
       exampleSessionId: asString(row.example_session_id),
     }));
   }
