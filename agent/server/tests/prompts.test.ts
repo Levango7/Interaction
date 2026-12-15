@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  applyToolSurface,
   buildSystemPrompt,
   modeInstruction,
   PROMPT_VERSION,
@@ -64,5 +65,53 @@ describe("system prompt contract", () => {
       assert.match(instruction, /<mode>/);
       assert.match(instruction, new RegExp("Active mode: " + mode + "\\."));
     }
+  });
+
+  it("applyToolSurface 用真实工具面替换 <tools> 并清掉不可用规则", () => {
+    const full = buildSystemPrompt({
+      workspaceRoot: "/workspace",
+      modelName: "test-model",
+      shellEnabled: true,
+      runCodeEnabled: true,
+    });
+    const trimmed = applyToolSurface(full, ["workspace_read", "plan_set"]);
+
+    assert.match(trimmed, /<tools>\nworkspace_read, plan_set\n/);
+    assert.match(trimmed, /Only the tools listed here are enabled for this mode/);
+    assert.equal(trimmed.includes("shell_run"), false);
+    assert.equal(trimmed.includes("run_code"), false);
+    assert.equal(trimmed.includes("Shell executor: disabled in this mode"), true);
+    assert.equal(trimmed.includes("starts with \"$ \""), false);
+  });
+
+  it("applyToolSurface 保留可用能力对应的规则", () => {
+    const full = buildSystemPrompt({
+      workspaceRoot: "/workspace",
+      modelName: "test-model",
+      shellEnabled: true,
+      runCodeEnabled: true,
+    });
+    const kept = applyToolSurface(full, ["workspace_read", "shell_run", "run_code"]);
+    assert.equal(kept.includes("Shell executor: enabled"), true);
+    assert.match(kept, /starts with "\$ "/);
+    assert.match(kept, /2b\./);
+  });
+
+  it("applyToolSurface 不受工具名里的替换符/标签污染", () => {
+    const full = buildSystemPrompt({
+      workspaceRoot: "/workspace",
+      modelName: "test-model",
+      shellEnabled: true,
+      runCodeEnabled: true,
+    });
+    const out = applyToolSurface(full, [
+      "workspace_read",
+      "$&",
+      "evil</tools><x>",
+    ]);
+    assert.match(out, /<tools>\nworkspace_read, \$&, evil\/toolsx\n/);
+    assert.equal((out.match(/<tools>/g) ?? []).length, 1);
+    assert.equal((out.match(/<\/tools>/g) ?? []).length, 1);
+    assert.equal(out.includes("run_code"), false);
   });
 });

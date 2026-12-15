@@ -126,6 +126,17 @@ describe("权限模式 — 内核判定", () => {
     assert.equal(names.some((name) => WRITE_TOOLS.includes(name)), false);
   });
 
+  it("read-only: 模型工具表同样剥离写工具与 shell", async () => {
+    const seen: string[][] = [];
+    const kernel = kernelFor(scriptedModel([], (names) => seen.push(names)));
+    const id = newSession();
+    await kernel.startRun(id, "read only", { permissionMode: "read-only" });
+    await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+    const names = seen[0] ?? [];
+    assert.ok(names.includes("workspace_read"));
+    assert.equal(names.some((name) => WRITE_TOOLS.includes(name)), false);
+  });
+
   it("plan: 硬发写调用被拒，文件不变、不建审批、留审计", async () => {
     const kernel = kernelFor(
       scriptedModel([

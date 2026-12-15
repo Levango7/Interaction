@@ -468,7 +468,10 @@ export interface ToolContext {
     category?: string;
   }): Note;
   searchNotes?(query: string): NoteHit[];
-  /** 子代理派生（由内核注入）。 */
+  /**
+   * 子代理派生（由内核注入）。所有子代理强制只读；`readOnly` 仅为兼容保留，
+   * 写操作必须回到父 run 走审批。
+   */
   spawnSubagent?(spec: {
     name?: string;
     role?: string;

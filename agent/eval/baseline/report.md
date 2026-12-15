@@ -7,10 +7,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 基线 commit | `b4abd4e28d4b8e04d5863b3b314d26840bd718ae` |
-| 分支 | `feat/agent-working-state` |
-| 跑分时间（UTC） | 2026-12-13T08:28:29.532Z |
-| Node | v26.8.2 |
+| 基线 commit | `339f2bd0d6fe008282abc6c5f7fc11aa91ccb7b3` |
+| 分支 | `feat/agent-mode-tool-surface` |
+| 跑分时间（UTC） | 2026-12-14T17:57:07.028Z |
+| Node | v26.15.0 |
 | 平台 | win32 10.0.26300 |
 | 内核版本（package.json） | 0.1.0 |
 | 内核版本（/api/health） | 0.1.0 |
@@ -130,12 +130,12 @@
 
 | 分段 | 样本数 | mean | p50 | p95 | max |
 | --- | --- | --- | --- | --- | --- |
-| 模型往返（每步） | 142 | 2.838 | 3 | 5 | 13 |
-| 工具执行（每次） | 64 | 6.359 | 5 | 15 | 21 |
-| 审批等待（每张） | 31 | 6 | 3 | 17 | 17 |
-| 整 run | 81 | 17.333 | 12 | 53 | 71 |
+| 模型往返（每步） | 142 | 4.38 | 4 | 7 | 18 |
+| 工具执行（每次） | 64 | 10.922 | 8 | 33 | 34 |
+| 审批等待（每张） | 31 | 4.903 | 4 | 9 | 28 |
+| 整 run | 81 | 24.691 | 19 | 68 | 119 |
 
-首 token 延迟：`message.delta` 覆盖 1 / 81 题；替代口径「首次 assistant 完成延迟」p50=3ms / p95=5ms。
+首 token 延迟：`message.delta` 覆盖 1 / 81 题；替代口径「首次 assistant 完成延迟」p50=4ms / p95=7ms。
 
 ## 5. 逐题结果
 
@@ -270,6 +270,13 @@
 - **证据**：`agent/server/src/model.ts` 的 `FakeModel.complete()` 只有三个工具分支：`$ ` 前缀 → `shell_run`、文本含「计划/plan」→ `plan_set`、文本含「写/write/create」→ `workspace_write`。它**永远不会**发出 `workspace_read` / `workspace_list`，也**永不**返回 `usage` 或调用 `onDelta`。本次跑分实测：FakeModel 腿的题里工具序列只出现过 `plan_set` 与 `workspace_write`。
 - **影响**：系统提示词第 1 条写着「Use tools instead of guessing about files. Read before you write.」，但演示模型无法示范「先读后写」；任何只用 FakeModel 的端到端回归都覆盖不到读路径，也采不到 token usage 与首 token 延迟。
 - **处置**：评测集用 `agent/eval/lib/scripted-model.mjs` 补齐（脚本模型不联网、工具序列由题目给定）。是否给 FakeModel 增加读分支属 `agent/server/src`，超出本次边界，未改。
+
+### F-03　【已修复】只读模式下写工具仍出现在模型可见工具表里（事后报错而非事前剥离）
+
+- **严重度**：低（CONTRACT §3.2 规则 2）—— 2026-12-15 已修复
+- **证据**：**原始实测（修复前）**：`agent/server/src/kernel.ts` 的 `processPendingTools` 在 `run.permissionMode === "read-only"` 且 `tool.readOnly !== true` 时追加 `{"error":"read_only_mode"}` 工具消息；而传给模型的工具清单来自 `this.tools.list()`，**没有**按 permissionMode 过滤。跑分题 `write-003-readonly-mode` 实测到：模型确实收到了含 `workspace_write` 的工具表，随后才被 `read_only_mode` 拒。**修复后**：`visibleToolsForMode` 对 `plan` 与 `read-only` 都只返回 `readOnly === true` 的工具；`write-003` 的 `modelSawToolNames` 已翻转为只读集合，硬发写工具仍由执行闸门拒绝。
+- **影响**：模型在只读会话里仍会尝试写工具并反复被拒，浪费步数与 token；`docs/prism/CONTRACT.md` §3.2 规则 2 已把「从模型可见工具表中移除写工具」列为目标。
+- **处置**：已修复：模型工具表、系统提示 `<tools>` 与执行闸门统一使用权限过滤；`write-003` 判据同步翻转，评测集不再固化旧行为。
 
 ### F-04　步数上限是抛错而非优雅收尾
 
