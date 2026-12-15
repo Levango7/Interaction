@@ -761,7 +761,7 @@ export class AgentKernel {
       mutations: [],
     };
     const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
-    if (checkpoint) run.resumeContext = this.buildResumeContext(checkpoint);
+    if (checkpoint) run.resumeContext = this.buildResumeContext(checkpoint, run.mode);
     this.runs.set(runId, run);
     this.store.updateWorkingState(sessionId, { goal: run.goal });
     this.setStatus(sessionId, "running");
@@ -1172,7 +1172,12 @@ export class AgentKernel {
         // 用量回报：模型侧 usage 是**唯一权威**的 token 数；估算值只作补充。
         // 读不到 usage 时不发事件（宁可没有，也不要给一个假数）。
         if (response.usage) {
-          const snapshot = this.contextSnapshot(run.sessionId, run.contextLimit);
+          const snapshot = this.contextSnapshot(
+            run.sessionId,
+            run.contextLimit,
+            run.mode,
+            run.permissionMode,
+          );
           const cost = estimateCost(response.usage, this.pricing);
           const merged: UsageSnapshot = {
             inputTokens: response.usage.inputTokens,
@@ -1786,7 +1791,10 @@ export class AgentKernel {
    * 注入到上下文的技能块：按近期用户文本匹配相关技能，
    * 条数（SKILL_INJECT_MAX）与 token 预算双限，被裁如实说明。
    */
-  private skillContextBlock(sessionId: string): string {
+  private skillContextBlock(
+    sessionId: string,
+    visibleToolNames?: ReadonlySet<string>,
+  ): string {
     const recent = this.store
       .listMessages(sessionId, 6)
       .filter((message) => message.role === "user")
@@ -1794,16 +1802,20 @@ export class AgentKernel {
       .join(" ");
     const skills = this.store.relevantSkills(recent, SKILL_INJECT_MAX);
     if (skills.length === 0) return "";
-    const blocks = skills.map(
-      (skill) =>
+    const blocks = skills.map((skill) => {
+      const suggested = visibleToolNames
+        ? skill.tools.filter((name) => visibleToolNames.has(name))
+        : skill.tools;
+      return (
         "## " +
         skill.name +
         "\n" +
         skill.prompt.slice(0, SKILL_PROMPT_MAX) +
-        (skill.tools.length > 0
-          ? "\n建议工具：" + skill.tools.join(", ")
-          : ""),
-    );
+        (suggested.length > 0
+          ? "\n建议工具：" + suggested.join(", ")
+          : "")
+      );
+    });
     const block =
       "相关技能（按当前目标匹配，可直接遵循）：\n" +
       blocks.join("\n\n");
@@ -1858,9 +1870,20 @@ export class AgentKernel {
     /* 子代理工具面：父 run 当前模式可见工具，剥离派生工具，并且**强制只读**。
        子代理没有审批通道；若允许写工具/命令执行，父代理只需批准一次
        spawn_agent 就能绕过逐次审批。写操作必须回到父 run 走审批。
-       spec.tools 是白名单交集，不能用来扩面。 */
-    const allowed =
-      spec.tools && spec.tools.length > 0 ? new Set(spec.tools) : null;
+       spec.tools 是白名单交集，不能用来扩面；空数组表示一个都不给。 */
+    const allowed = spec.tools !== undefined ? new Set(spec.tools) : null;
+    /* 子代理 ToolContext 没有 updatePlan/readToolResult/updateWorkingState/
+       callTool/bindWorktree；这些工具即使只读也只会稳定失败，直接从工具面剔除。 */
+    const unsupported = new Set([
+      "plan_set",
+      "complete_step",
+      "tool_result_read",
+      "state_update",
+      "run_code",
+      "git_worktree_add",
+      "git_worktree_list",
+      "git_worktree_remove",
+    ]);
     const childTools = this.tools
       .list()
       .filter((tool) => toolVisibleInAgentMode(tool.name, parent.mode))
@@ -1869,6 +1892,7 @@ export class AgentKernel {
           tool.name !== "spawn_agent" &&
           tool.name !== "spawn_agents_parallel",
       )
+      .filter((tool) => !unsupported.has(tool.name))
       .filter(
         (tool) => tool.readOnly === true && tool.requiresApproval !== true,
       )
@@ -2066,17 +2090,23 @@ export class AgentKernel {
       : this.systemPrompt;
     /* 工具清单必须与本次 run 真实可见的工具一致：模型看到 git/shell 规则
        却拿不到对应工具时，只会浪费一步再撞 tool_not_available_in_mode。 */
-    const surfacedPrompt = run
+    const surfaceTools = run
+      ? visibleToolsForMode(
+          visibleToolsForAgentMode(this.tools.list(), run.mode),
+          run.permissionMode,
+        )
+      : null;
+    const visibleToolNames = surfaceTools
+      ? new Set(surfaceTools.map((tool) => tool.name))
+      : undefined;
+    const surfacedPrompt = surfaceTools
       ? applyToolSurface(
           basePrompt,
-          visibleToolsForMode(
-            visibleToolsForAgentMode(this.tools.list(), run.mode),
-            run.permissionMode,
-          ).map((tool) => tool.name),
+          surfaceTools.map((tool) => tool.name),
         )
       : basePrompt;
     const memoryBlock = this.memoryContextBlock(sessionId);
-    const skillBlock = this.skillContextBlock(sessionId);
+    const skillBlock = this.skillContextBlock(sessionId, visibleToolNames);
     let systemPrompt = surfacedPrompt;
     if (memoryBlock) systemPrompt += "\n\n" + memoryBlock;
     if (skillBlock) systemPrompt += "\n\n" + skillBlock;
@@ -2340,7 +2370,10 @@ export class AgentKernel {
     return lines.join("\n");
   }
 
-  private buildResumeContext(checkpoint: RunCheckpoint): string {
+  private buildResumeContext(
+    checkpoint: RunCheckpoint,
+    mode?: AgentMode,
+  ): string {
     /* working_states 快照是权威跨 run 状态；旧 checkpoint 没有快照时
        回退到 goal/planSteps 列。 */
     let snapshotGoal = "";
@@ -2388,6 +2421,7 @@ export class AgentKernel {
       .filter((step) => step.status !== "done")
       .map((step) => step.title);
     const tools = Object.entries(checkpoint.toolCounts)
+      .filter(([name]) => !mode || toolVisibleInAgentMode(name, mode))
       .map(([name, count]) => name + "=" + String(count))
       .join(", ");
     const mutations = checkpoint.mutations
@@ -2977,8 +3011,13 @@ export class AgentKernel {
    * estimatedContextTokens 是**装配后**的估算值，不是模型侧真实占用；
    * 真实占用只有模型返回的 usage.inputTokens 才算权威。
    */
-  contextSnapshot(sessionId: string, contextLimit: number): UsageSnapshot {
-    const messages = this.buildModelMessages(sessionId, contextLimit);
+  contextSnapshot(
+    sessionId: string,
+    contextLimit: number,
+    mode?: AgentMode,
+    permissionMode?: PermissionMode,
+  ): UsageSnapshot {
+    const messages = this.buildModelMessages(sessionId, contextLimit, mode);
     let systemTokens = 0;
     let messageTokens = 0;
     let toolResultTokens = 0;
@@ -2995,9 +3034,15 @@ export class AgentKernel {
       else if (message.role === "tool") toolResultTokens += cost;
       else messageTokens += cost;
     }
+    const snapshotTools = mode
+      ? visibleToolsForMode(
+          visibleToolsForAgentMode(this.tools.list(), mode),
+          permissionMode ?? "ask",
+        )
+      : this.tools.list();
     const toolDefinitionTokens = estimateTokens(
       JSON.stringify(
-        this.tools.list().map((tool) => ({
+        snapshotTools.map((tool) => ({
           name: tool.name,
           description: tool.description,
           parameters: tool.parameters,
@@ -3234,7 +3279,10 @@ export class AgentKernel {
       goal: checkpoint.goal.slice(0, 500),
       startedAt: Date.now(),
       steps: 0,
-      resumeContext: this.buildResumeContext(checkpoint),
+      resumeContext: this.buildResumeContext(
+        checkpoint,
+        options.mode ?? "work",
+      ),
       toolCallCounts: new Map(),
       countedCalls: new Set(),
       duplicateCalls: new Map(),

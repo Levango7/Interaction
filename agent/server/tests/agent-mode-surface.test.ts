@@ -254,6 +254,37 @@ describe("agent mode 工具面 — 内核判定", () => {
     assert.equal(kernel["inferModeForTool"]("shell_run"), "work");
   });
 
+  it("技能建议按当前模式工具面过滤", async () => {
+    store.addSkill({
+      name: "周报生成",
+      description: "周报",
+      prompt: "按模板生成周报",
+      tools: ["workspace_read", "shell_run"],
+      triggers: ["周报"],
+    });
+    const scripted = scriptedModel();
+    const kernel = kernelFor(scripted.model, new ToolRegistry());
+    const id = newSession();
+
+    await kernel.startRun(id, "帮我生成本周周报", { mode: "design" });
+    await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+
+    const prompt = scripted.seenSystemPrompts[0] ?? "";
+    assert.match(prompt, /建议工具：workspace_read/);
+    assert.equal(prompt.includes("shell_run"), false);
+  });
+
+  it("上下文快照按 run mode 计算工具 schema 成本", () => {
+    const kernel = kernelFor(scriptedModel().model, new ToolRegistry());
+    const id = newSession();
+    const full = kernel.contextSnapshot(id, 40);
+    const design = kernel.contextSnapshot(id, 40, "design", "ask");
+    assert.ok(
+      design.breakdown.toolDefinitionTokens <
+        full.breakdown.toolDefinitionTokens,
+    );
+  });
+
   it("code 模式下硬发 remember 同样被拒，工作区写工具仍可用", async () => {
     const tools = new ToolRegistry();
     const scripted = scriptedModel([
@@ -294,11 +325,41 @@ describe("agent mode 工具面 — 内核判定", () => {
     const report = await kernel["spawnSubagent"](parentFor(id, "work"), {
       goal: "inspect",
       readOnly: false,
-      tools: ["workspace_read", "workspace_write", "remember", "shell_run"],
+      tools: [
+        "workspace_read",
+        "workspace_write",
+        "remember",
+        "shell_run",
+        "plan_set",
+        "state_update",
+      ],
     });
 
     assert.equal(report.report, "child report");
     assert.deepEqual(childTools, ["workspace_read"]);
+  });
+
+  it("子代理空 tools 白名单表示一个工具都不给", async () => {
+    let childCalled = false;
+    const childModel: ModelClient = {
+      name: "scripted",
+      isDemo: true,
+      async complete() {
+        childCalled = true;
+        return { content: "should not run", toolCalls: [] };
+      },
+    };
+    const kernel = kernelFor(childModel, new ToolRegistry());
+    const id = newSession();
+
+    const report = await kernel["spawnSubagent"](parentFor(id, "work"), {
+      goal: "inspect",
+      readOnly: true,
+      tools: [],
+    });
+
+    assert.match(report.report, /没有符合只读约束/);
+    assert.equal(childCalled, false);
   });
 
   it("子代理硬发写工具：unknown_tool，无文件、无审批", async () => {
