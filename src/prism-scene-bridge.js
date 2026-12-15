@@ -12,10 +12,13 @@
  *      破坏性工具标记 requiresApproval ⇒ 由**内核的审批闸门**把关（内核绑定参数哈希），
  *      页面侧不再做第二道确认（双重确认对 toC 用户是噪音，且内核那道更强）。
  */
+/* PR-014（2026-12-15 裁定）：进 agent 工具面的是 14 项。
+ * sql_query（sql.js 内存库、无持久）与 draw_svg（Design 画布构件）留在宿主 UI，
+ * 不进内核工具面 —— 与 ROADMAP §2.1 第 12/16 行「落地位置」栏一致。 */
 const PRISM_SCENE_TOOL_NAMES = [
   "create_task","list_tasks","complete_task","update_task","delete_task",
   "add_record","list_records","add_feature_record","search","query_overview",
-  "export_data","sql_query","generate_report","render_chart","generate_doc","draw_svg"
+  "export_data","generate_report","render_chart","generate_doc"
 ];
 /* 破坏性 / 写入类 → 交内核审批 */
 const PRISM_SCENE_NEED_APPROVAL = [
