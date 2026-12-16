@@ -45,7 +45,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Prism Agent",
-      "deleteAppDataOnUninstall": true
+      "deleteAppDataOnUninstall": false,
+      "include": "scripts/nsis/installer.nsh"
     }
   }
 }

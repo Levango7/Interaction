@@ -110,8 +110,12 @@ npm run dist     # 产出 NSIS 安装包 + 便携版
   safeStorage 加密为 `git-tokens.enc`（0600，fail-closed），启动/重启内核时由主进程
   回填给内核；渲染进程读不回明文。浏览器态（无桌面壳）只存在内核进程内存里，重启即失效。
 - **拿不到系统加密能力就不存**（fail-closed）：宁可保存失败，也不把 Key 写成明文文件。
-- **卸载不留残留**：配置与工作区都在 `app.getPath("userData")` 下，NSIS 配了
-  `deleteAppDataOnUninstall: true`，卸载一并清除。
+- **卸载保留数据、只清凭据**：配置、工作区与数据库都在 `app.getPath("userData")` 下，NSIS 配了
+  `deleteAppDataOnUninstall: false`，卸载**不删**工作区文件、数据库与历史记录；
+  `scripts/nsis/installer.nsh`（`build.nsis.include`）在卸载时只删凭据文件 `model-key.enc` /
+  `git-tokens.enc`，卸载欢迎页写明数据保留位置与彻底删除方式。需要彻底清除时，请在卸载后手动删除
+  `%APPDATA%\prism-agent-desktop` 与旧工坊数据目录 `%APPDATA%\agent-workbench`（如存在）；若用
+  `PRISM_LEGACY_USER_DATA` 指向了自定义目录，手动删除该目录下的 `model-key.enc` / `git-tokens.enc`。
 - **「先用演示内核」也是一条正经出路**：不填 Key 也能把会话、工具、审批全链路跑通。
 
 ---
@@ -168,6 +172,7 @@ desktop/
   scripts/
     prebuild.mjs             构建内核 + 界面 + esbuild 打包内核 + 拷贝进打包目录
     smoke-kernel.mjs         冒烟（不需要 Electron）
+    nsis/installer.nsh       卸载自定义：只清凭据 + 欢迎页提示（build.nsis.include）
   web/dist/                  界面产物（构建生成，不入库）
   resources/kernel/          内核产物（构建生成，不入库）
 ```
