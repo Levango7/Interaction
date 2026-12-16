@@ -75,6 +75,9 @@ export function useAgent() {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [streaming, setStreaming] = useState<Record<string, string>>({});
   const [runId, setRunId] = useState<string | null>(null);
+  /* 本次 run 实际生效的审批策略：只来自后端发布的事件/详情，绝不由前端推断。 */
+  const [activeRunPermissionMode, setActiveRunPermissionMode] =
+    useState<PermissionMode | null>(null);
   const [connection, setConnection] = useState<Connection>("connecting");
   const [activity, setActivity] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +96,7 @@ export function useAgent() {
     setDetail(null);
     setStreaming({});
     setRunId(null);
+    setActiveRunPermissionMode(null);
     setError(null);
     setActivity(null);
     try {
@@ -101,6 +105,11 @@ export function useAgent() {
       lastSeqRef.current = data.lastSeq;
       setDetail(data);
       setRunId(data.activeRunId ?? null);
+      setActiveRunPermissionMode(
+        isPermissionMode(data.activeRunPermissionMode)
+          ? data.activeRunPermissionMode
+          : null,
+      );
       if (data.session.projectId) setCurrentProjectId(data.session.projectId);
       if (data.session.workspaceId) {
         setCurrentWorkspaceId(data.session.workspaceId);
@@ -464,6 +473,10 @@ export function useAgent() {
     if (event.type === "run.started") {
       const id = typeof payload.runId === "string" ? payload.runId : null;
       if (id) setRunId(id);
+      /* 生效值只认后端发布的 payload；单次覆盖/自动续跑/宿主重算都由后端定。 */
+      setActiveRunPermissionMode(
+        isPermissionMode(payload.permissionMode) ? payload.permissionMode : null,
+      );
       setActivity("Agent 正在思考");
       return;
     }
@@ -473,6 +486,7 @@ export function useAgent() {
       event.type === "run.failed"
     ) {
       setRunId(null);
+      setActiveRunPermissionMode(null);
       setActivity(null);
       setStreaming({});
       if (event.type === "run.failed") {
@@ -580,6 +594,8 @@ export function useAgent() {
       if (!text) return false;
       setError(null);
       setActivity("Agent 正在思考");
+      /* 新 run 的生效值要等后端 run.started 发布，先清掉上一次的残留。 */
+      setActiveRunPermissionMode(null);
       try {
         const requestedSession = activeId;
         const result = await sendMessage(activeId, text, {
@@ -634,6 +650,7 @@ export function useAgent() {
         }
         await selectSession(target.id);
         setActivity("Agent 正在思考");
+        setActiveRunPermissionMode(null);
         const result = await sendMessage(target.id, text, {
           mode: loadMode(),
           ...options,
@@ -711,6 +728,7 @@ export function useAgent() {
     try {
       await cancelRun(runId);
       setRunId(null);
+      setActiveRunPermissionMode(null);
       setActivity(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -782,6 +800,7 @@ export function useAgent() {
     pendingApprovals,
     plan: detail?.plan ?? null,
     runId,
+    activeRunPermissionMode,
     connection,
     activity,
     error,

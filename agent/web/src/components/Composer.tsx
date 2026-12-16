@@ -36,8 +36,12 @@ interface ComposerProps {
   onSelectWorkspace: (id: string) => void;
   onSend: (content: string, options: SendOptions) => Promise<boolean>;
   onStop: () => void;
+  /** 会话持久值：下拉与下次发送的覆盖值，始终由这里决定。 */
   permissionMode: PermissionMode;
   onPermissionModeChange: (mode: PermissionMode) => void;
+  /** 本次 run 实际生效值（后端发布）；与持久值不同时只读提示，绝不改写下拉。 */
+  effectivePermissionMode?: PermissionMode | null;
+  modeDiffers?: boolean;
   onLoadContext: (limit: number) => Promise<UsageSnapshot | null>;
 }
 
@@ -91,6 +95,8 @@ export function Composer({
   onStop,
   permissionMode,
   onPermissionModeChange,
+  effectivePermissionMode = null,
+  modeDiffers = false,
   onLoadContext,
 }: ComposerProps) {
   const [value, setValue] = useState("");
@@ -852,6 +858,14 @@ export function Composer({
             )}
           </div>
         </div>
+        {modeDiffers && effectivePermissionMode && (
+          <div className="permission-effective-note" role="status">
+            {"本次运行实际生效：" +
+              PERMISSION_NOTES[effectivePermissionMode] +
+              " / 会话默认：" +
+              PERMISSION_NOTES[permissionMode]}
+          </div>
+        )}
         {attachError && <div className="composer-error">{attachError}</div>}
       </div>
     </div>

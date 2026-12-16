@@ -208,6 +208,8 @@ export interface SessionDetail {
   approvals: Approval[];
   lastSeq: number;
   activeRunId: string | null;
+  /** 活动 run 的生效权限模式（含单次覆盖）；无活动 run 为 null。 */
+  activeRunPermissionMode: PermissionMode | null;
 }
 
 export interface AgentEvent {

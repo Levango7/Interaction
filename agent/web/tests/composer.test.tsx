@@ -304,4 +304,42 @@ describe("Composer 输入区", () => {
     await userEvent.click(screen.getByRole("button", { name: "本地" }));
     expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
   });
+
+  it("本次生效值与会话默认不同时显示对照徽标，下拉仍绑持久值", async () => {
+    renderComposer({
+      running: true,
+      permissionMode: "ask",
+      effectivePermissionMode: "acceptEdits",
+      modeDiffers: true,
+    });
+    expect(
+      screen.getByText(
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作需审批",
+      ),
+    ).toBeInTheDocument();
+    // 下拉不能被本次覆盖改写：仍是会话持久值，说明文案也仍是持久值。
+    expect(screen.getByRole("button", { name: "审批策略" }).textContent).toContain(
+      "需审批",
+    );
+    expect(screen.getByText("写操作需审批")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "审批策略" }));
+    const listbox = await screen.findByRole("listbox", { name: "审批策略" });
+    expect(
+      within(listbox).getByRole("option", { selected: true }).textContent,
+    ).toContain("需审批");
+  });
+
+  it.each([
+    ["生效值与持久值相同", "ask", false],
+    ["生效值未知", null, true],
+  ] as const)("%s 时不显示对照徽标", (_label, effective, modeDiffers) => {
+    renderComposer({
+      running: true,
+      permissionMode: "ask",
+      effectivePermissionMode: effective,
+      modeDiffers,
+    });
+    expect(screen.queryByText(/本次运行实际生效/)).toBeNull();
+  });
 });
