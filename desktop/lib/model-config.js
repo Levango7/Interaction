@@ -9,8 +9,8 @@
  * - `model-config.enc`：safeStorage 加密的 JSON，含 { base, model, temperature }；
  * - **API Key 单独存** `model-key.enc`，同样走 safeStorage。
  * 两者都放在 `app.getPath("userData")` 下 —— 卸载保留该目录
- * （`deleteAppDataOnUninstall: false`），不随卸载清除。注：`DECISIONS-toC-G1.md` §三
- * 的「卸载不留含 Key 文件」尚未实现，需独立处理。
+ * （`deleteAppDataOnUninstall: false`）；其中 `model-key.enc` 由 NSIS 卸载脚本
+ * （`desktop/scripts/nsis/installer.nsh`）单独删除，`model-config.enc` 不含 Key，随数据保留。
  */
 const fs = require("fs");
 const path = require("path");
