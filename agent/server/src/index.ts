@@ -1188,6 +1188,46 @@ async function route(
     return;
   }
 
+  // 由语义聚类生成跨工具草稿（与 /propose 的工具级草稿互补）。
+  if (pathname === "/api/skill-drafts/propose-clusters" && method === "POST") {
+    let sessionId: string | undefined;
+    try {
+      const body = objectBody(await readBody(request, config.bodyLimitBytes));
+      if (body.sessionId !== undefined && typeof body.sessionId !== "string") {
+        sendError(response, 400, "bad_request", "sessionId must be a string");
+        return;
+      }
+      sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
+    } catch (error) {
+      sendError(
+        response,
+        400,
+        "bad_request",
+        `invalid body: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return;
+    }
+    try {
+      sendOk(
+        response,
+        { drafts: kernel.proposeClusterSkillDrafts(sessionId) },
+        201,
+      );
+    } catch (error) {
+      sendError(
+        response,
+        500,
+        "internal_error",
+        `failed to propose cluster skill drafts: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    return;
+  }
+
   const draftApproveMatch = pathname.match(
     /^\/api\/skill-drafts\/([^/]+)\/approve$/,
   );

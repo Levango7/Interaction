@@ -3,12 +3,21 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { proposeSkillDrafts, SKILL_DRAFT_MIN_COUNT } from "../src/skill-gen.js";
+import {
+  proposeClusterSkillDrafts,
+  proposeSkillDrafts,
+  SKILL_DRAFT_MIN_COUNT,
+} from "../src/skill-gen.js";
 import { EventBus } from "../src/events.js";
 import { AgentKernel } from "../src/kernel.js";
 import { AgentStore } from "../src/store.js";
 import { ToolRegistry } from "../src/tool-registry.js";
-import type { FailureMode, ModelClient, SkillDraft } from "../src/types.js";
+import type {
+  FailureMode,
+  FailureModeCluster,
+  ModelClient,
+  SkillDraft,
+} from "../src/types.js";
 
 function mode(
   toolName: string,
@@ -103,6 +112,125 @@ describe("proposeSkillDrafts (规则式生成器)", () => {
     const modes = [mode("x", "y", 3), mode("x", "z", 3)];
     const a = proposeSkillDrafts(modes, 2, 999);
     const b = proposeSkillDrafts(modes, 2, 999);
+    assert.deepEqual(a, b);
+  });
+});
+
+describe("proposeClusterSkillDrafts (语义聚类生成器)", () => {
+  function cluster(
+    kind: string,
+    count: number,
+    toolNames: string[] = ["workspace_read"],
+    exampleTool = toolNames[0] ?? "",
+    exampleErrorCode = "tool_failed",
+  ): FailureModeCluster {
+    return {
+      kind,
+      count,
+      toolCount: toolNames.length,
+      toolNames: [...toolNames],
+      sessions: 1,
+      firstSeenAt: 1000,
+      lastSeenAt: 2000,
+      exampleTool,
+      exampleErrorCode,
+      exampleSessionId: "s1",
+    };
+  }
+
+  it("低于阈值（默认 2 次）的簇不提议", () => {
+    const drafts = proposeClusterSkillDrafts([
+      cluster("permission", 1),
+    ]);
+    assert.deepEqual(drafts, []);
+  });
+
+  it("达到阈值的簇生成一条草稿，status=pending", () => {
+    const drafts = proposeClusterSkillDrafts(
+      [cluster("permission", 3)],
+      2,
+      12345,
+    );
+    assert.equal(drafts.length, 1);
+    const draft = drafts[0] as SkillDraft;
+    assert.equal(draft.name, "avoid-permission-cluster");
+    assert.equal(draft.status, "pending");
+    assert.equal(draft.createdAt, 12345);
+    assert.equal(draft.updatedAt, 12345);
+    assert.deepEqual(draft.tools, ["workspace_read"]);
+    assert.deepEqual(draft.sourceFailures, [
+      { toolName: "workspace_read", errorCode: "tool_failed" },
+    ]);
+    assert.ok(draft.description.includes("permission"));
+    assert.ok(draft.description.includes("3"));
+    assert.ok(draft.prompt.includes("权限"));
+  });
+
+  it("跨工具簇的 tools 覆盖全部工具", () => {
+    const drafts = proposeClusterSkillDrafts([
+      cluster("arguments", 4, ["workspace_read", "shell_run", "git_commit"]),
+    ]);
+    const draft = drafts[0] as SkillDraft;
+    assert.deepEqual(draft.tools, [
+      "workspace_read",
+      "shell_run",
+      "git_commit",
+    ]);
+  });
+
+  it("按 count 降序、同次数按 kind 字典序（确定性）", () => {
+    const drafts = proposeClusterSkillDrafts(
+      [
+        cluster("transient", 5),
+        cluster("permission", 5),
+        cluster("unknown", 9),
+      ],
+      2,
+      0,
+    );
+    assert.deepEqual(
+      drafts.map((d) => d.name),
+      [
+        "avoid-unknown-cluster",
+        "avoid-permission-cluster",
+        "avoid-transient-cluster",
+      ],
+    );
+  });
+
+  it("触发词来自类别与工具名 token（小写、去符号）", () => {
+    const drafts = proposeClusterSkillDrafts([
+      cluster("permission", 2, ["git-Commit"]),
+    ]);
+    assert.deepEqual((drafts[0] as SkillDraft).triggers, [
+      "permission",
+      "git",
+      "commit",
+    ]);
+  });
+
+  it("自定义 minCount 生效", () => {
+    const drafts = proposeClusterSkillDrafts(
+      [cluster("transient", 2), cluster("unknown", 5)],
+      5,
+    );
+    assert.deepEqual(drafts.map((d) => d.name), ["avoid-unknown-cluster"]);
+  });
+
+  it("未知类别回落 unknown 指引", () => {
+    const drafts = proposeClusterSkillDrafts([cluster("weird", 3)]);
+    const draft = drafts[0] as SkillDraft;
+    assert.equal(draft.name, "avoid-weird-cluster");
+    assert.ok(draft.prompt.includes("未知"));
+  });
+
+  it("重复调用结果一致（同 now 下输出相同）", () => {
+    const clusters = [
+      cluster("arguments", 3, ["a_tool"]),
+      cluster("arguments", 3, ["b_tool"]),
+    ];
+    const a = proposeClusterSkillDrafts(clusters, 2, 999);
+    const b = proposeClusterSkillDrafts(clusters, 2, 999);
     assert.deepEqual(a, b);
   });
 });
@@ -275,6 +403,49 @@ describe("kernel skill draft lifecycle", () => {
     const again = kernel.proposeSkillDrafts();
     assert.deepEqual(again, []);
     assert.equal(kernel.listSkillDrafts("approved").length, 1);
+  });
+
+  function recordClusterFailure(
+    toolName: string,
+    errorCode: string,
+    errorKind: string,
+    count: number,
+  ): void {
+    for (let i = 0; i < count; i += 1) {
+      store.recordToolOutcome({
+        toolCallId: `k-${toolName}-${errorKind}-${i}`,
+        sessionId: "s1",
+        runId: "r1",
+        toolName,
+        outcome: "error",
+        errorCode,
+        errorKind,
+      });
+    }
+  }
+
+  it("proposeClusterSkillDrafts 由语义聚类生成跨工具草稿", () => {
+    recordClusterFailure("workspace_read", "EACCES", "permission", 2);
+    recordClusterFailure("shell_run", "EACCES", "permission", 2);
+
+    const drafts = kernel.proposeClusterSkillDrafts();
+    assert.equal(drafts.length, 1);
+    assert.equal(drafts[0]?.name, "avoid-permission-cluster");
+    assert.deepEqual(drafts[0]?.tools, ["shell_run", "workspace_read"]);
+    assert.equal(kernel.listSkillDrafts().length, 1);
+  });
+
+  it("proposeClusterSkillDrafts 不覆盖已 approve 的草稿", () => {
+    recordClusterFailure("workspace_read", "not a file", "arguments", 3);
+    kernel.proposeClusterSkillDrafts();
+    kernel.approveSkillDraft("avoid-arguments-cluster");
+
+    const again = kernel.proposeClusterSkillDrafts();
+    assert.deepEqual(again, []);
+    assert.equal(
+      kernel.listSkillDrafts("approved").length,
+      1,
+    );
   });
 
   it("approve → reject → delete 生命周期", () => {
