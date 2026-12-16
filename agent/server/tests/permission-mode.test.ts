@@ -202,6 +202,7 @@ describe("权限模式 — 内核判定", () => {
     await kernel.startRun(id, "shell", { permissionMode: "acceptEdits" });
     const approval = await waitFor(() => store.listApprovals(id)[0]);
     assert.equal(approval.toolName, "shell_run");
+    assert.equal(approval.permissionMode, "acceptEdits");
     assert.equal(store.getSession(id)?.status, "waiting_approval");
     await kernel.resolveApproval(approval.id, "rejected");
     await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
@@ -248,6 +249,122 @@ describe("权限模式 — 内核判定", () => {
       /invalid permission mode/,
     );
   });
+
+  it("run.started 事件带本次生效模式：会话值与单次覆盖值都可见", async () => {
+    const kernel = kernelFor(new FakeModel());
+    const id = newSession();
+    const starts: Array<{ runId?: unknown; permissionMode?: unknown }> = [];
+    const off = bus.subscribe(id, (event) => {
+      if (event.type === "run.started") starts.push(event.payload);
+    });
+    try {
+      kernel.setPermissionMode(id, "read-only");
+      const first = await kernel.startRun(id, "hello");
+      await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+      const second = await kernel.startRun(id, "hello again", {
+        permissionMode: "acceptEdits",
+      });
+      await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+
+      assert.equal(starts.length, 2);
+      assert.equal(starts[0]?.runId, first.runId);
+      assert.equal(starts[0]?.permissionMode, "read-only");
+      assert.equal(starts[1]?.runId, second.runId);
+      assert.equal(starts[1]?.permissionMode, "acceptEdits");
+      assert.equal(kernel.activeRunPermissionMode(id), null);
+      assert.equal(store.getSession(id)?.permissionMode, "read-only");
+    } finally {
+      off();
+    }
+  });
+
+  it("B1'：崩溃后批旧卡按建卡时的模式重建 run，不取会话当前模式", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const deferred: ModelClient = {
+      name: "scripted",
+      isDemo: true,
+      async complete() {
+        await gate;
+        return { content: "done", toolCalls: [] };
+      },
+    };
+    const kernel = kernelFor(deferred);
+    const id = newSession();
+    kernel.setPermissionMode(id, "read-only");
+    const assistant = store.addMessage({
+      sessionId: id,
+      role: "assistant",
+      content: "等待人工批准",
+    });
+    store.updateSession(id, { status: "waiting_approval" });
+    const approval = store.createApproval({
+      sessionId: id,
+      runId: "crashed-run",
+      messageId: assistant.id,
+      toolCallId: "stalled-call",
+      toolName: "workspace_write",
+      args: { path: "note.txt", content: "x" },
+      argsHash: "hash",
+      permissionMode: "acceptEdits",
+    });
+    assert.equal(store.getApproval(approval.id)?.permissionMode, "acceptEdits");
+
+    try {
+      const resolved = await kernel.resolveApproval(approval.id, "approved");
+      assert.equal(resolved.runId, "crashed-run");
+      assert.equal(kernel.activeRunId(id), "crashed-run");
+      assert.equal(kernel.activeRunPermissionMode(id), "acceptEdits");
+      assert.equal(store.getSession(id)?.permissionMode, "read-only");
+    } finally {
+      release();
+    }
+    await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+  });
+
+  it("B1' 兼容：老审批没有 permissionMode 时仍回退到会话模式", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const deferred: ModelClient = {
+      name: "scripted",
+      isDemo: true,
+      async complete() {
+        await gate;
+        return { content: "done", toolCalls: [] };
+      },
+    };
+    const kernel = kernelFor(deferred);
+    const id = newSession();
+    kernel.setPermissionMode(id, "plan");
+    const assistant = store.addMessage({
+      sessionId: id,
+      role: "assistant",
+      content: "等待人工批准",
+    });
+    store.updateSession(id, { status: "waiting_approval" });
+    const approval = store.createApproval({
+      sessionId: id,
+      runId: "legacy-run",
+      messageId: assistant.id,
+      toolCallId: "legacy-call",
+      toolName: "workspace_write",
+      args: { path: "note.txt", content: "x" },
+      argsHash: "hash",
+    });
+    assert.equal(store.getApproval(approval.id)?.permissionMode, undefined);
+
+    try {
+      await kernel.resolveApproval(approval.id, "approved");
+      assert.equal(kernel.activeRunPermissionMode(id), "plan");
+    } finally {
+      release();
+    }
+    await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+  });
 });
 
 describe("权限模式 — HTTP 会话接口", () => {
@@ -274,6 +391,8 @@ describe("权限模式 — HTTP 会话接口", () => {
         messages?: Array<{ content: string }>;
         approvals?: Array<{ id: string; toolName: string; status: string }>;
         events?: Array<{ type: string; payload: { type?: string } }>;
+        activeRunId?: string | null;
+        activeRunPermissionMode?: PermissionMode | null;
       };
       error?: { code: string; message: string };
     };
@@ -433,5 +552,30 @@ describe("权限模式 — HTTP 会话接口", () => {
     });
     assert.equal(bad.status, 400);
     assert.equal(bad.json.error?.code, "invalid_permission_mode");
+  });
+
+  it("GET 会话详情暴露 activeRunPermissionMode，run 结束后回到 null", async () => {
+    const id = await createSession();
+    await api("PATCH", "/api/sessions/" + id, { permissionMode: "read-only" });
+    const sent = await api("POST", "/api/sessions/" + id + "/messages", {
+      content: "please write a demo file",
+      permissionMode: "ask",
+    });
+    assert.equal(sent.status, 202);
+    await waitForAsync(async () => {
+      const detail = await api("GET", "/api/sessions/" + id);
+      return (detail.json.data?.approvals?.length ?? 0) > 0 ? true : undefined;
+    });
+    const waiting = await api("GET", "/api/sessions/" + id);
+    assert.notEqual(waiting.json.data?.activeRunId, null);
+    assert.equal(waiting.json.data?.activeRunPermissionMode, "ask");
+    assert.equal(waiting.json.data?.session?.permissionMode, "read-only");
+
+    const approvalId = waiting.json.data?.approvals?.[0]?.id as string;
+    await api("POST", "/api/approvals/" + approvalId, { decision: "reject" });
+    await waitStatus(id, "idle");
+    const done = await api("GET", "/api/sessions/" + id);
+    assert.equal(done.json.data?.activeRunId, null);
+    assert.equal(done.json.data?.activeRunPermissionMode, null);
   });
 });

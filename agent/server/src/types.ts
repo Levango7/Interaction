@@ -322,6 +322,8 @@ export interface Approval {
   resolvedAt?: number;
   consumedAt?: number;
   reason?: string;
+  /** 建卡那次 run 的生效模式；老库/老行没有该列时为 undefined，不伪造值。 */
+  permissionMode?: PermissionMode;
 }
 
 export type EventType =
@@ -545,4 +547,6 @@ export interface SessionDetail {
   approvals: Approval[];
   lastSeq: number;
   activeRunId: string | null;
+  /** 活动 run 的生效模式，由 API 层从内核注入；无活动 run 为 null。 */
+  activeRunPermissionMode: PermissionMode | null;
 }

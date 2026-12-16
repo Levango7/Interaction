@@ -14,6 +14,7 @@ import type {
   MemoryHit,
   Note,
   NoteHit,
+  PermissionMode,
   Plan,
   Skill,
   SkillDraft,
@@ -161,6 +162,8 @@ function mapApproval(row: SqlRow): Approval {
   if (resolvedAt) approval.resolvedAt = resolvedAt;
   const reason = asString(row.reason);
   if (reason) approval.reason = reason;
+  /* 老库无该列 / 老行为 NULL / 脏值都当作「没记录」，不伪造一个模式出来。 */
+  if (isPermissionMode(row.permission_mode)) approval.permissionMode = row.permission_mode;
   return approval;
 }
 
@@ -458,6 +461,7 @@ const SCHEMA_STATEMENTS = [
     tool_name TEXT NOT NULL,
     args TEXT NOT NULL,
     args_hash TEXT,
+    permission_mode TEXT,
     status TEXT NOT NULL,
     reason TEXT,
     created_at INTEGER NOT NULL,
@@ -630,6 +634,9 @@ export class AgentStore {
       "ALTER TABLE approvals ADD COLUMN message_id TEXT",
       "ALTER TABLE approvals ADD COLUMN args_hash TEXT",
       "ALTER TABLE approvals ADD COLUMN consumed_at INTEGER",
+      /* 老库平滑升级：可空列，旧行读到 NULL → Approval.permissionMode 为 undefined，
+         恢复路径回退到会话模式；新库已由 CREATE TABLE 建列，重复执行会被下方吞掉。 */
+      "ALTER TABLE approvals ADD COLUMN permission_mode TEXT",
       "ALTER TABLE sessions ADD COLUMN project_id TEXT",
       "ALTER TABLE sessions ADD COLUMN workspace_id TEXT",
       "ALTER TABLE sessions ADD COLUMN scope TEXT DEFAULT 'local'",
@@ -1882,6 +1889,7 @@ export class AgentStore {
     toolName: string;
     args: unknown;
     argsHash: string;
+    permissionMode?: PermissionMode;
   }): Approval {
     const existing = this.getApprovalByToolCall(
       input.sessionId,
@@ -1901,12 +1909,15 @@ export class AgentStore {
       argsHash: input.argsHash,
       status: "pending",
       createdAt: Date.now(),
+      ...(input.permissionMode !== undefined
+        ? { permissionMode: input.permissionMode }
+        : {}),
     };
     this.db
       .prepare(
         `INSERT INTO approvals
-         (id, session_id, run_id, message_id, tool_call_id, tool_name, args, args_hash, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, session_id, run_id, message_id, tool_call_id, tool_name, args, args_hash, permission_mode, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         approval.id,
@@ -1917,6 +1928,7 @@ export class AgentStore {
         approval.toolName,
         JSON.stringify(approval.args),
         approval.argsHash ?? null,
+        approval.permissionMode ?? null,
         approval.status,
         approval.createdAt,
       );
@@ -1995,6 +2007,8 @@ export class AgentStore {
       approvals: this.listApprovals(sessionId),
       lastSeq: this.lastEventSeq(sessionId),
       activeRunId: null,
+      /* 活动 run 只活在内核内存里；这里是占位值，API 层负责注入真实值。 */
+      activeRunPermissionMode: null,
     };
   }
 
