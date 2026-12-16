@@ -110,8 +110,9 @@ npm run dist     # 产出 NSIS 安装包 + 便携版
   safeStorage 加密为 `git-tokens.enc`（0600，fail-closed），启动/重启内核时由主进程
   回填给内核；渲染进程读不回明文。浏览器态（无桌面壳）只存在内核进程内存里，重启即失效。
 - **拿不到系统加密能力就不存**（fail-closed）：宁可保存失败，也不把 Key 写成明文文件。
-- **卸载不留残留**：配置与工作区都在 `app.getPath("userData")` 下，NSIS 配了
-  `deleteAppDataOnUninstall: true`，卸载一并清除。
+- **卸载保留数据**：配置、工作区与数据库都在 `app.getPath("userData")` 下，NSIS 配了
+  `deleteAppDataOnUninstall: false`，卸载**不会**删除工作区文件、数据库和凭据（该目录与旧工坊
+  共用，见下文「场景桥」一节）。需要彻底清除时，请在卸载后手动删除该 userData 目录。
 - **「先用演示内核」也是一条正经出路**：不填 Key 也能把会话、工具、审批全链路跑通。
 
 ---
