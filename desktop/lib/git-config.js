@@ -3,7 +3,8 @@
  *
  * 与 `model-config.js` 同一套凭据纪律：
  * ① 拿不到系统加密能力就不存（fail-closed），绝不写明文；
- * ② 文件权限 0600，放 `app.getPath("userData")`，卸载随 userData 清理；
+ * ② 文件权限 0600，放 `app.getPath("userData")`；卸载保留该目录
+ *    （`deleteAppDataOnUninstall: false`），不随卸载清除；
  * ③ 渲染进程拿不到 token 明文：保存走 IPC，启动时由主进程回填给内核。
  */
 const fs = require("fs");
