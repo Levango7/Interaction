@@ -805,6 +805,7 @@ export class AgentKernel {
 
     let run = this.runs.get(approval.runId);
     if (run && run.status !== "waiting_approval") run = undefined;
+    let recoveredFromApproval = false;
 
     if (!run && decision === "approved") {
       /* 崩溃/重启后的旧卡片：只有「会话仍在等待审批」且「该审批对应的
@@ -865,6 +866,7 @@ export class AgentKernel {
         mutations: [],
       };
       this.runs.set(run.id, run);
+      recoveredFromApproval = true;
     }
 
     const resolved = this.store.resolveApproval(approvalId, decision, reason);
@@ -883,6 +885,15 @@ export class AgentKernel {
       run.waitingSince = null;
     }
     this.setStatus(approval.sessionId, "running");
+    if (recoveredFromApproval) {
+      /* 恢复出的 run 没走过 startRun：补发一条与 778 同款的 run.started，
+         让 approve() 的 SSE 监听当场拿到生效模式，无需重拉 detail。
+         autoResumed 只属于定时续跑，这里不带。 */
+      this.emit(approval.sessionId, approval.runId, "run.started", {
+        runId: approval.runId,
+        permissionMode: run.permissionMode,
+      });
+    }
     void this.loop(run).catch((error: unknown) => this.fail(run, error));
     return { runId: run.id };
   }

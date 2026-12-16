@@ -232,6 +232,11 @@ describe("权限模式 — 内核判定", () => {
     assert.equal(store.getSession(id)?.status, "waiting_approval");
     await kernel.resolveApproval(approval.id, "rejected");
     await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+    assert.equal(
+      store.listEvents(id).filter((event) => event.type === "run.started").length,
+      1,
+      "内存中的 run 走审批不应重复发 run.started",
+    );
     await assert.rejects(
       fs.stat(path.join(root, "workspace", "demo", "hello.md")),
     );
@@ -362,6 +367,57 @@ describe("权限模式 — 内核判定", () => {
       assert.equal(kernel.activeRunPermissionMode(id), "plan");
     } finally {
       release();
+    }
+    await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+  });
+
+  it("崩溃恢复：approve 后补发 run.started，载荷带恢复出的生效模式", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const deferred: ModelClient = {
+      name: "scripted",
+      isDemo: true,
+      async complete() {
+        await gate;
+        return { content: "done", toolCalls: [] };
+      },
+    };
+    const kernel = kernelFor(deferred);
+    const id = newSession();
+    kernel.setPermissionMode(id, "ask");
+    const assistant = store.addMessage({
+      sessionId: id,
+      role: "assistant",
+      content: "等待人工批准",
+    });
+    store.updateSession(id, { status: "waiting_approval" });
+    const approval = store.createApproval({
+      sessionId: id,
+      runId: "recovered-run",
+      messageId: assistant.id,
+      toolCallId: "recovered-call",
+      toolName: "workspace_write",
+      args: { path: "note.txt", content: "x" },
+      argsHash: "hash",
+      permissionMode: "acceptEdits",
+    });
+    const starts: Array<Record<string, unknown>> = [];
+    const off = bus.subscribe(id, (event) => {
+      if (event.type === "run.started") starts.push(event.payload);
+    });
+    try {
+      await kernel.resolveApproval(approval.id, "approved");
+      assert.equal(starts.length, 1);
+      assert.equal(starts[0]?.runId, approval.runId);
+      assert.equal(starts[0]?.permissionMode, "acceptEdits");
+      assert.equal(starts[0]?.autoResumed, undefined);
+      assert.equal(kernel.activeRunPermissionMode(id), "acceptEdits");
+      assert.equal(store.getSession(id)?.permissionMode, "ask");
+    } finally {
+      release();
+      off();
     }
     await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
   });
