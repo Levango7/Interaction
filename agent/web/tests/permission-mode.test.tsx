@@ -83,7 +83,7 @@ interface TestEvent {
 }
 
 let eventFrames: Uint8Array[] = [];
-let eventWaiters: Array<
+const eventWaiters: Array<
   (result: ReadableStreamReadResult<Uint8Array>) => void
 > = [];
 
