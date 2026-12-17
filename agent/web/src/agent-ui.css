@@ -1686,8 +1686,14 @@ button.task-launch-chip:hover {
     display: none;
   }
 
+  /* 右栏在手机上整体不渲染；它自己的 scrim 不能留下，否则会变成一层看不见的遮罩挡住对话和审批卡。 */
+  .inspector-scrim {
+    display: none;
+  }
+
+  /* 审批策略必须在手机上可见：否则用户收不到卡片时不知道当前是「需审批」还是「只读」。
+     说明行仍隐藏，避免把 Composer 的第二行挤爆。 */
   .composer-workspace,
-  .permission-select,
   .permission-note,
   .context-wrap,
   .composer-context-hint {

@@ -134,6 +134,32 @@ body {
   color: #2a2118;
 }
 
+/* 亮色下审批卡不能继续用硬编码深色底；这是要用户做决定的卡片，先保住内容对比度。 */
+:root[data-theme="light"] .approval-card {
+  border-color: var(--line-strong);
+  background: #fffdf8;
+  box-shadow: 0 10px 26px rgba(80, 60, 40, 0.08);
+}
+
+:root[data-theme="light"] .approval-icon {
+  background: rgba(47, 111, 168, 0.1);
+  color: #2f6fa8;
+}
+
+:root[data-theme="light"] .approval-command {
+  border-color: var(--line);
+  background: #f3ece1;
+}
+
+:root[data-theme="light"] .approval-command pre {
+  color: var(--text);
+}
+
+:root[data-theme="light"] .approval-warning {
+  background: rgba(173, 63, 50, 0.08);
+  color: #7d2b22;
+}
+
 /* 亮色下这些文案原本是浅色字（深底专用），必须压深 */
 :root[data-theme="light"] .demo-banner {
   color: #6b5638;

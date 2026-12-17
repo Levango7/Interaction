@@ -51,11 +51,13 @@ export default function App() {
         setCommandOpen(false);
         setSearchOpen(false);
       }
+      /* 设置页也挂载搜索/命令浮层，Cmd+K 可用；Cmd+N 仍避开设置页，避免丢掉未保存表单。 */
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setSearchOpen(true);
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
+        if (view === "settings") return;
         event.preventDefault();
         void agent.createNewSession();
         setView("chat");
@@ -63,7 +65,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [agent.createNewSession]);
+  }, [agent.createNewSession, view]);
 
   if (agent.booting) {
     return (
@@ -77,11 +79,18 @@ export default function App() {
   /* needsModelSetup 由桌面宿主 bootstrap 给出；浏览器态没有该字段即不显示引导。 */
   const needsModelSetup = agent.desktopInfo?.needsModelSetup === true;
   const showModelSetupHint = needsModelSetup && !modelSetupDismissed;
+  const closeOverlays = () => {
+    setUtility(null);
+    setCommandOpen(false);
+    setSearchOpen(false);
+  };
   const goToModelSetup = () => {
+    closeOverlays();
     setModelSetupTarget("model");
     setView("settings");
   };
   const openView = (next: AppView) => {
+    closeOverlays();
     setModelSetupTarget(null);
     setView(next);
   };
@@ -125,26 +134,84 @@ export default function App() {
   /* 设置是独立全屏页：不渲染顶栏/侧栏/右栏，避免「设置页里还有会话名」。 */
   if (view === "settings") {
     return (
-      <SettingsView
-        health={agent.health}
-        projects={agent.projects}
-        currentProject={agent.currentProject}
-        currentWorkspace={agent.currentWorkspace}
-        onSelectWorkspace={(workspaceId) => void agent.selectWorkspace(workspaceId)}
-        onCreateWorkspace={(name, root, isDefault) =>
-          agent.createNewWorkspace(name, root, isDefault)
-        }
-        onCreateProject={(name, root) => agent.createNewProject(name, root)}
-        onOpenView={openView}
-        onOpenCommand={() => setCommandOpen(true)}
-        onOpenUser={() => setUtility("user")}
-        onBack={() => {
-          setModelSetupTarget(null);
-          setView("chat");
-        }}
-        initialCategoryId={modelSetupTarget ?? undefined}
-        modelSetupHint={showModelSetupHint}
-      />
+      <>
+        <SettingsView
+          health={agent.health}
+          projects={agent.projects}
+          currentProject={agent.currentProject}
+          currentWorkspace={agent.currentWorkspace}
+          onSelectWorkspace={(workspaceId) => void agent.selectWorkspace(workspaceId)}
+          onCreateWorkspace={(name, root, isDefault) =>
+            agent.createNewWorkspace(name, root, isDefault)
+          }
+          onCreateProject={(name, root) => agent.createNewProject(name, root)}
+          onOpenView={openView}
+          onOpenCommand={() => setCommandOpen(true)}
+          onOpenUser={() => setUtility("user")}
+          onBack={() => {
+            closeOverlays();
+            setModelSetupTarget(null);
+            setView("chat");
+          }}
+          initialCategoryId={modelSetupTarget ?? undefined}
+          modelSetupHint={showModelSetupHint}
+        />
+        {/* 设置是全屏页，但用户/通知/指令入口不能在页面里变成死按钮：浮层仍挂在这里。 */}
+        <UtilityPanel
+          kind={utility}
+          health={agent.health}
+          session={agent.activeSession}
+          approvals={agent.detail?.approvals ?? []}
+          connection={agent.connection}
+          onClose={() => setUtility(null)}
+          onOpenSettings={() => {
+            setUtility(null);
+            setView("settings");
+          }}
+          onOpenInspector={() => {
+            setView("chat");
+            agent.setInspectorOpen(true);
+          }}
+          onRefreshSession={() => {
+            if (agent.activeId) void agent.selectSession(agent.activeId);
+          }}
+        />
+        <SearchPalette
+          open={searchOpen}
+          projects={agent.projects}
+          sessions={agent.allSessions}
+          tasks={agent.tasks}
+          onClose={() => setSearchOpen(false)}
+          onProject={(id) => {
+            setView("chat");
+            void agent.selectProject(id);
+          }}
+          onSession={(id) => {
+            setView("chat");
+            void agent.selectSession(id);
+          }}
+          onTask={() => setView("tasks")}
+        />
+        <CommandPalette
+          open={commandOpen}
+          hasSession={Boolean(agent.activeId)}
+          workspaceName={agent.currentWorkspace?.name ?? null}
+          shellEnabled={Boolean(agent.health?.shell?.enabled)}
+          onClose={() => setCommandOpen(false)}
+          onSend={(text) => {
+            setView("chat");
+            void agent.send(text, { permissionMode });
+          }}
+        />
+        {agent.pendingApprovals.length > 0 && (
+          <div className="settings-approval-banner" role="alert">
+            <Icon name="shield" size={15} />
+            <span>
+              {agent.pendingApprovals.length} 项审批待处理。返回工作区后可继续。
+            </span>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -184,7 +251,10 @@ export default function App() {
           setUtility(null);
           setSearchOpen(true);
         }}
-        onSettings={() => setView("settings")}
+        onSettings={() => {
+          closeOverlays();
+          setView("settings");
+        }}
         onUser={() => setUtility("user")}
       />
       <Sidebar
@@ -352,7 +422,7 @@ export default function App() {
       <Inspector
         session={agent.activeSession}
         plan={agent.plan}
-        approvals={[]}
+        approvals={agent.pendingApprovals}
         health={agent.health}
         projectName={agent.currentProject?.name ?? null}
         workspace={agent.currentWorkspace}

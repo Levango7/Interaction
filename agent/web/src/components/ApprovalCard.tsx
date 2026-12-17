@@ -10,14 +10,36 @@ interface ApprovalCardProps {
 
 const labels: Record<string, string> = {
   workspace_write: "写入文件",
+  workspace_edit: "精确编辑文件",
+  workspace_move: "移动或重命名",
+  workspace_delete: "删除文件或目录",
   workspace_list: "浏览工作区",
   workspace_read: "读取文件",
   plan_set: "更新计划",
+  shell_run: "运行本机命令",
+  remember: "写入长期记忆",
+  forget: "删除长期记忆",
+  note_add: "保存笔记",
+  git_worktree_add: "创建工作树",
+  git_worktree_remove: "移除工作树",
+  spawn_agent: "派生只读子代理",
 };
 
+export function toolLabel(name: string): string {
+  if (name.startsWith("mcp_")) return "MCP 外部工具";
+  return labels[name] ?? name;
+}
+
 export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
-  const args = approval.args as Record<string, unknown>;
+  const args =
+    approval.args && typeof approval.args === "object" && !Array.isArray(approval.args)
+      ? (approval.args as Record<string, unknown>)
+      : {};
   const path = typeof args.path === "string" ? args.path : null;
+  const command = typeof args.command === "string" ? args.command : null;
+  const memoryId = typeof args.id === "string" ? args.id : null;
+  const isForget = approval.toolName === "forget";
+  const isSpawnAgent = approval.toolName === "spawn_agent";
   /* ask 就是「需要审批」的默认语义，不额外提示；其余三档说明为何仍停在审批。 */
   const effectiveMode = isPermissionMode(approval.permissionMode)
     ? approval.permissionMode
@@ -37,7 +59,8 @@ export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
               </span>
             )}
           </div>
-          <h3>{labels[approval.toolName] ?? approval.toolName}</h3>
+          <h3>{toolLabel(approval.toolName)}</h3>
+          <span className="approval-tool-name">{approval.toolName}</span>
         </div>
       </header>
       {path && (
@@ -45,6 +68,22 @@ export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
           <Icon name="file" size={14} />
           <code>{path}</code>
         </div>
+      )}
+      {command && (
+        <div className="approval-command">
+          <span>将运行</span>
+          <pre>{command}</pre>
+        </div>
+      )}
+      {isForget && memoryId && (
+        <div className="approval-warning" role="note">
+          当前审批只拿到记忆 ID，无法预览将删除的内容。拒绝是更安全的默认操作。
+        </div>
+      )}
+      {isSpawnAgent && (
+        <p className="approval-note">
+          会派生一个只读子代理：只能读文件，不能修改文件，也不能运行命令。
+        </p>
       )}
       <details className="approval-args">
         <summary>查看参数</summary>

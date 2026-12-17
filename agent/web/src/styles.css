@@ -237,6 +237,37 @@ button:disabled {
   background: rgba(65, 50, 38, 0.9);
 }
 
+.icon-button:focus-visible,
+.button:focus-visible,
+.composer-tool:focus-visible,
+.composer-select:focus-visible,
+.send-button:focus-visible,
+.suggestion:focus-visible,
+.side-nav-item:focus-visible,
+.side-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-approval-banner {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 40px));
+  padding: 10px 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  border-radius: 12px;
+  background: var(--panel-solid);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .button.primary {
   background: linear-gradient(180deg, var(--accent-2), var(--accent));
   color: var(--accent-ink);
@@ -1794,9 +1825,11 @@ kbd {
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
+/* 输入框聚焦只把外框从常态线提到轻琥珀色，不再加 3px 外发光。
+   鼠标点击 textarea 也命中 focus-within，粗环会被误读成「框线变粗」。 */
 .composer:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
-  box-shadow: 0 16px 55px rgba(0, 0, 0, 0.3), 0 0 0 3px color-mix(in srgb, var(--accent) 6%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.24);
 }
 
 .composer.is-running {
@@ -2318,6 +2351,57 @@ kbd {
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
+}
+
+.approval-tool-name {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-2);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.approval-command {
+  margin-top: 9px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(12, 15, 18, 0.58);
+}
+
+.approval-command > span {
+  display: block;
+  color: var(--muted-2);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.approval-command pre {
+  margin: 5px 0 0;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.approval-warning {
+  margin-top: 9px;
+  padding: 8px 9px;
+  border-left: 2px solid var(--bad);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.approval-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .approval-target {
@@ -3786,6 +3870,41 @@ kbd {
   .model-pill,
   .new-top {
     display: none;
+  }
+
+  .empty-state {
+    margin-top: 0;
+  }
+
+  .empty-state .empty-mark {
+    margin-bottom: 0;
+  }
+
+  .empty-state .empty-mark svg {
+    width: 64px;
+    height: 64px;
+  }
+
+  .empty-state h2 {
+    margin: 4px 0 6px;
+    font-size: 21px;
+  }
+
+  .empty-state > p {
+    margin-bottom: 14px;
+    font-size: 12.5px;
+  }
+
+  .empty-state .empty-context {
+    gap: 4px;
+  }
+
+  .suggestion-grid {
+    gap: 6px;
+  }
+
+  .suggestion {
+    padding: 10px;
   }
 
   .session-title-button {

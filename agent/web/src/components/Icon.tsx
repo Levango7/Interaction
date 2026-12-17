@@ -31,6 +31,7 @@ export type IconName =
   | "edit"
   | "globe"
   | "camera"
+  | "chat"
   | "grid";
 
 const paths: Record<IconName, string> = {
@@ -67,6 +68,7 @@ const paths: Record<IconName, string> = {
   edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
   globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 4.5 6 4.5 9s-1.5 6-4.5 9c-3-3-4.5-6-4.5-9S9 6 12 3z",
   camera: "M4 7h4l2-2h4l2 2h4v12H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  chat: "M21 12a8 8 0 0 1-8 8H7l-4 4V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8zM8 11h.01M12 11h.01M16 11h.01",
   grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
 };
 

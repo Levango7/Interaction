@@ -17,8 +17,13 @@ function makeApproval(overrides: Partial<Approval> = {}): Approval {
   };
 }
 
-function renderCard(approval: Approval) {
-  return render(<ApprovalCard approval={approval} onDecision={vi.fn()} />);
+function approval(toolName: string, args: Record<string, unknown>): Approval {
+  return makeApproval({ id: "ap-1", toolName, args });
+}
+
+function renderCard(value: Approval | string, args: Record<string, unknown> = {}) {
+  const item = typeof value === "string" ? approval(value, args) : value;
+  return render(<ApprovalCard approval={item} onDecision={vi.fn()} />);
 }
 
 describe("审批卡：本次 run 生效模式", () => {
@@ -50,5 +55,34 @@ describe("审批卡：本次 run 生效模式", () => {
   ] as const)("%s 被守卫拦下，不显示徽标", (_label, mode) => {
     renderCard(makeApproval({ permissionMode: mode }));
     expect(screen.queryByText(/本次运行实际生效/)).toBeNull();
+  });
+});
+
+describe("审批卡信息完整性", () => {
+  it("shell_run 显示人话标题与完整命令，不再把命令藏在折叠参数里", () => {
+    renderCard("shell_run", { command: "npm test -- --runInBand" });
+    expect(screen.getByText("运行本机命令")).toBeInTheDocument();
+    expect(screen.getByText("npm test -- --runInBand")).toBeInTheDocument();
+    expect(screen.getByText("shell_run")).toBeInTheDocument();
+  });
+
+  it("forget 明确说明无法预览将删除的记忆内容", () => {
+    renderCard("forget", { id: "mem-3f2a8c" });
+    expect(screen.getByText("删除长期记忆")).toBeInTheDocument();
+    expect(screen.getByText(/无法预览将删除的内容/)).toBeInTheDocument();
+  });
+
+  it("spawn_agent 如实说明子代理只读", () => {
+    renderCard("spawn_agent", { task: "查看目录" });
+    expect(screen.getByText("派生只读子代理")).toBeInTheDocument();
+    expect(
+      screen.getByText(/只能读文件，不能修改文件，也不能运行命令/),
+    ).toBeInTheDocument();
+  });
+
+  it("MCP 动态工具回退到统一中文分组，而不是暴露原始英文名", () => {
+    renderCard("mcp_database_query", { query: "select 1" });
+    expect(screen.getByText("MCP 外部工具")).toBeInTheDocument();
+    expect(screen.getByText("mcp_database_query")).toBeInTheDocument();
   });
 });
