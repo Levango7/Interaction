@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App.js";
 import type {
+  Approval,
   PermissionMode,
   Session,
   SessionDetail,
@@ -116,6 +117,7 @@ let patchCalls: Array<{ url: string; permissionMode: PermissionMode }>;
 let sendBodies: Array<Record<string, unknown>>;
 let activeRunIdBySession: Record<string, string | null>;
 let activeRunPermissionModeBySession: Record<string, PermissionMode | null>;
+let approvalsBySession: Record<string, Approval[]>;
 
 function detailFor(id: string): SessionDetail {
   const session = sessions.find((item) => item.id === id) ?? sessions[0]!;
@@ -123,7 +125,7 @@ function detailFor(id: string): SessionDetail {
     session,
     messages: [],
     plan: { sessionId: id, steps: [], updatedAt: 0 },
-    approvals: [],
+    approvals: approvalsBySession[id] ?? [],
     lastSeq: 0,
     activeRunId: activeRunIdBySession[id] ?? null,
     activeRunPermissionMode: activeRunPermissionModeBySession[id] ?? null,
@@ -211,6 +213,7 @@ beforeEach(() => {
   sendBodies = [];
   activeRunIdBySession = {};
   activeRunPermissionModeBySession = {};
+  approvalsBySession = {};
   eventFrames = [];
   // 上一测试残留的 pending reader 全部收尾，避免跨用例串帧。
   for (const waiter of eventWaiters.splice(0)) {
@@ -409,5 +412,39 @@ describe("权限模式四档（PR-006）", () => {
         "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作将被拒绝",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("从非 chat 视图点审批通知，会回到 chat 并露出真实审批卡", async () => {
+    approvalsBySession["s-ask"] = [
+      {
+        id: "ap-1",
+        sessionId: "s-ask",
+        runId: "run-1",
+        toolCallId: "tc-1",
+        toolName: "workspace_write",
+        args: { path: "demo/hello.md" },
+        status: "pending",
+        createdAt: 0,
+      },
+    ];
+    render(<App />);
+    await screen.findByText("需要你确认");
+
+    await userEvent.click(await screen.findByRole("button", { name: "任务" }));
+    expect(
+      await screen.findByText("今天想让我做什么？"),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "通知中心" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /待审批：写入文件/ }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByPlaceholderText("描述任务，或引用当前工作区文件…"),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.getAllByText("写入文件").length).toBeGreaterThan(0);
   });
 });

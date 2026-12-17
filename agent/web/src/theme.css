@@ -151,7 +151,10 @@ body {
   background: #f3ece1;
 }
 
-:root[data-theme="light"] .approval-command pre {
+:root[data-theme="light"] .approval-command pre,
+:root[data-theme="light"] .approval-preview {
+  border-color: var(--line);
+  background: #f3ece1;
   color: var(--text);
 }
 

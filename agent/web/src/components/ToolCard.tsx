@@ -13,7 +13,7 @@ const toolMeta: Record<string, { label: string; icon: IconName }> = {
   plan_set: { label: "更新计划", icon: "layers" },
   complete_step: { label: "完成计划步骤", icon: "check" },
   tool_result_read: { label: "读取工具结果", icon: "file" },
-  working_state: { label: "更新工作状态", icon: "layers" },
+  state_update: { label: "更新工作状态", icon: "layers" },
   shell_run: { label: "运行本机命令", icon: "terminal" },
   remember: { label: "写入长期记忆", icon: "layers" },
   recall: { label: "检索长期记忆", icon: "search" },
@@ -21,7 +21,9 @@ const toolMeta: Record<string, { label: string; icon: IconName }> = {
   note_add: { label: "保存笔记", icon: "file" },
   note_search: { label: "搜索笔记", icon: "search" },
   spawn_agent: { label: "派生只读子代理", icon: "user" },
+  spawn_agents_parallel: { label: "并行派生只读子代理", icon: "user" },
   git_worktree_add: { label: "创建工作树", icon: "layers" },
+  git_worktree_list: { label: "列出工作树", icon: "layers" },
   git_worktree_remove: { label: "移除工作树", icon: "trash" },
   web_search: { label: "检索网页", icon: "globe" },
   web_fetch: { label: "读取网页", icon: "globe" },
@@ -68,7 +70,8 @@ function summaryOf(name: string, parsed: unknown): string {
     return String(value.steps ?? 0) + " 个步骤";
   }
   if (name === "complete_step") {
-    return "步骤 " + String(value.stepId ?? "") + " 已更新";
+    const step = (value.step ?? {}) as Record<string, unknown>;
+    return "步骤 " + String(step.id ?? "") + " 已更新";
   }
   if (name === "shell_run") {
     const code = value.exitCode;
@@ -83,10 +86,20 @@ function summaryOf(name: string, parsed: unknown): string {
   if (name === "forget") return "已删除长期记忆";
   if (name === "note_add") return "已保存笔记";
   if (name === "note_search") {
-    const notes = Array.isArray(value.notes) ? value.notes.length : 0;
+    const notes = Array.isArray(value.hits)
+      ? value.hits.length
+      : Number(value.count ?? 0);
     return "找到 " + String(notes) + " 条笔记";
   }
   if (name === "spawn_agent") return "只读子代理已结束";
+  if (name === "spawn_agents_parallel") {
+    return String(value.count ?? 0) + " 个只读子代理已结束";
+  }
+  if (name === "git_worktree_list") {
+    const worktrees = Array.isArray(value.worktrees) ? value.worktrees.length : 0;
+    return String(worktrees) + " 个工作树";
+  }
+  if (name === "state_update") return "工作状态已更新";
   if (name === "git_worktree_add") return "工作树已创建";
   if (name === "git_worktree_remove") return "工作树已移除";
   if (name.startsWith("mcp_")) return "外部工具返回结果";

@@ -54,6 +54,8 @@ export default function App() {
       /* 设置页也挂载搜索/命令浮层，Cmd+K 可用；Cmd+N 仍避开设置页，避免丢掉未保存表单。 */
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setUtility(null);
+        setCommandOpen(false);
         setSearchOpen(true);
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
@@ -94,6 +96,23 @@ export default function App() {
     setModelSetupTarget(null);
     setView(next);
   };
+  /* 通知里的审批入口必须真的把用户带到审批卡：
+     桌面展开右栏，窄屏回到 chat 并把内联审批卡滚进视野。 */
+  const revealApprovals = () => {
+    closeOverlays();
+    setModelSetupTarget(null);
+    setView("chat");
+    setRightMode("workbench");
+    setRightCollapsed(false);
+    agent.setInspectorOpen(true);
+    window.requestAnimationFrame(() => {
+      if (window.innerWidth <= 760) {
+        document
+          .querySelector(".inline-approvals")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  };
 
   const notificationCount =
     agent.pendingApprovals.length +
@@ -131,6 +150,54 @@ export default function App() {
   const rightOpen =
     window.innerWidth <= 1240 ? agent.inspectorOpen : !rightCollapsed;
 
+  /* 浮层只声明一次：设置页与工作区共用，避免两套 wiring 漂移。 */
+  const utilityPanelNode = (
+    <UtilityPanel
+      kind={utility}
+      health={agent.health}
+      session={agent.activeSession}
+      approvals={agent.pendingApprovals}
+      connection={agent.connection}
+      onClose={() => setUtility(null)}
+      onOpenSettings={() => openView("settings")}
+      onOpenInspector={revealApprovals}
+      onRefreshSession={() => {
+        if (agent.activeId) void agent.selectSession(agent.activeId);
+      }}
+    />
+  );
+  const searchPaletteNode = (
+    <SearchPalette
+      open={searchOpen}
+      projects={agent.projects}
+      sessions={agent.allSessions}
+      tasks={agent.tasks}
+      onClose={() => setSearchOpen(false)}
+      onProject={(id) => {
+        openView("chat");
+        void agent.selectProject(id);
+      }}
+      onSession={(id) => {
+        openView("chat");
+        void agent.selectSession(id);
+      }}
+      onTask={() => openView("tasks")}
+    />
+  );
+  const commandPaletteNode = (
+    <CommandPalette
+      open={commandOpen}
+      hasSession={Boolean(agent.activeId)}
+      workspaceName={agent.currentWorkspace?.name ?? null}
+      shellEnabled={Boolean(agent.health?.shell?.enabled)}
+      onClose={() => setCommandOpen(false)}
+      onSend={(text) => {
+        openView("chat");
+        void agent.send(text, { permissionMode });
+      }}
+    />
+  );
+
   /* 设置是独立全屏页：不渲染顶栏/侧栏/右栏，避免「设置页里还有会话名」。 */
   if (view === "settings") {
     return (
@@ -157,58 +224,18 @@ export default function App() {
           modelSetupHint={showModelSetupHint}
         />
         {/* 设置是全屏页，但用户/通知/指令入口不能在页面里变成死按钮：浮层仍挂在这里。 */}
-        <UtilityPanel
-          kind={utility}
-          health={agent.health}
-          session={agent.activeSession}
-          approvals={agent.detail?.approvals ?? []}
-          connection={agent.connection}
-          onClose={() => setUtility(null)}
-          onOpenSettings={() => {
-            setUtility(null);
-            setView("settings");
-          }}
-          onOpenInspector={() => {
-            setView("chat");
-            agent.setInspectorOpen(true);
-          }}
-          onRefreshSession={() => {
-            if (agent.activeId) void agent.selectSession(agent.activeId);
-          }}
-        />
-        <SearchPalette
-          open={searchOpen}
-          projects={agent.projects}
-          sessions={agent.allSessions}
-          tasks={agent.tasks}
-          onClose={() => setSearchOpen(false)}
-          onProject={(id) => {
-            setView("chat");
-            void agent.selectProject(id);
-          }}
-          onSession={(id) => {
-            setView("chat");
-            void agent.selectSession(id);
-          }}
-          onTask={() => setView("tasks")}
-        />
-        <CommandPalette
-          open={commandOpen}
-          hasSession={Boolean(agent.activeId)}
-          workspaceName={agent.currentWorkspace?.name ?? null}
-          shellEnabled={Boolean(agent.health?.shell?.enabled)}
-          onClose={() => setCommandOpen(false)}
-          onSend={(text) => {
-            setView("chat");
-            void agent.send(text, { permissionMode });
-          }}
-        />
+        {utilityPanelNode}
+        {searchPaletteNode}
+        {commandPaletteNode}
         {agent.pendingApprovals.length > 0 && (
           <div className="settings-approval-banner" role="alert">
             <Icon name="shield" size={15} />
             <span>
-              {agent.pendingApprovals.length} 项审批待处理。返回工作区后可继续。
+              {agent.pendingApprovals.length} 项审批待处理。
             </span>
+            <button className="button subtle" onClick={revealApprovals}>
+              去处理
+            </button>
           </div>
         )}
       </>
@@ -253,6 +280,7 @@ export default function App() {
         }}
         onSettings={() => {
           closeOverlays();
+          setModelSetupTarget(null);
           setView("settings");
         }}
         onUser={() => setUtility("user")}
@@ -437,48 +465,9 @@ export default function App() {
         onTaskStatus={(id, status) => void agent.setTaskStatus(id, status)}
       />
 
-      <UtilityPanel
-        kind={utility}
-        health={agent.health}
-        session={agent.activeSession}
-        approvals={agent.detail?.approvals ?? []}
-        connection={agent.connection}
-        onClose={() => setUtility(null)}
-        onOpenSettings={() => {
-          setUtility(null);
-          openView("settings");
-        }}
-        onOpenInspector={() => agent.setInspectorOpen(true)}
-        onRefreshSession={() => {
-          if (agent.activeId) void agent.selectSession(agent.activeId);
-        }}
-      />
-
-      <SearchPalette
-        open={searchOpen}
-        projects={agent.projects}
-        sessions={agent.allSessions}
-        tasks={agent.tasks}
-        onClose={() => setSearchOpen(false)}
-        onProject={(id) => void agent.selectProject(id)}
-        onSession={(id) => {
-          setView("chat");
-          void agent.selectSession(id);
-        }}
-        onTask={() => setView("tasks")}
-      />
-
-      <CommandPalette
-        open={commandOpen}
-        hasSession={Boolean(agent.activeId)}
-        workspaceName={agent.currentWorkspace?.name ?? null}
-        shellEnabled={Boolean(agent.health?.shell?.enabled)}
-        onClose={() => setCommandOpen(false)}
-        onSend={(text) => {
-          setView("chat");
-          void agent.send(text, { permissionMode });
-        }}
-      />
+      {utilityPanelNode}
+      {searchPaletteNode}
+      {commandPaletteNode}
     </div>
   );
 }

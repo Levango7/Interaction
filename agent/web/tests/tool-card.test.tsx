@@ -53,6 +53,40 @@ describe("工具结果卡", () => {
     expect(screen.getByText("已更新 src/app.ts · 3 处")).toBeInTheDocument();
   });
 
+  it("complete_step / note_search / state_update 按真实 payload 显示摘要", () => {
+    const { unmount } = render(
+      <ToolCard
+        message={toolMessage("complete_step", {
+          ok: true,
+          step: { id: "step-2", title: "写文件", status: "done" },
+        })}
+      />,
+    );
+    expect(screen.getByText("完成计划步骤")).toBeInTheDocument();
+    expect(screen.getByText("步骤 step-2 已更新")).toBeInTheDocument();
+    unmount();
+
+    const second = render(
+      <ToolCard
+        message={toolMessage("note_search", {
+          ok: true,
+          count: 2,
+          hits: [{ id: "n-1" }, { id: "n-2" }],
+        })}
+      />,
+    );
+    expect(screen.getByText("找到 2 条笔记")).toBeInTheDocument();
+    second.unmount();
+
+    render(
+      <ToolCard
+        message={toolMessage("state_update", { ok: true, state: {} })}
+      />,
+    );
+    expect(screen.getByText("更新工作状态")).toBeInTheDocument();
+    expect(screen.getByText("工作状态已更新")).toBeInTheDocument();
+  });
+
   it("MCP 动态工具使用统一中文分组", () => {
     render(
       <ToolCard

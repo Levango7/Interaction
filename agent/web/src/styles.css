@@ -253,7 +253,7 @@ button:disabled {
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: 200;
+  z-index: 40;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2378,6 +2378,20 @@ kbd {
 
 .approval-command pre {
   margin: 5px 0 0;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.approval-preview {
+  margin: 9px 0 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(12, 15, 18, 0.58);
   color: var(--text);
   font-family: var(--mono);
   font-size: 11px;

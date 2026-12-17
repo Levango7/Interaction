@@ -80,6 +80,37 @@ describe("审批卡信息完整性", () => {
     ).toBeInTheDocument();
   });
 
+  it("workspace_move 正面显示 from → to，workspace_delete 明示不可撤销", () => {
+    const { unmount } = render(
+      <ApprovalCard
+        approval={approval("workspace_move", { from: "a.ts", to: "b.ts" })}
+        onDecision={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("a.ts → b.ts")).toBeInTheDocument();
+    unmount();
+    render(
+      <ApprovalCard
+        approval={approval("workspace_delete", {
+          path: "old",
+          recursive: true,
+        })}
+        onDecision={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("删除文件或目录")).toBeInTheDocument();
+    expect(screen.getByText(/删除不可撤销/)).toBeInTheDocument();
+  });
+
+  it("note_add 直接显示标题与正文，不只给原始 JSON", () => {
+    renderCard("note_add", {
+      title: "部署记录",
+      content: "生产发布前先跑 e2e。",
+    });
+    expect(screen.getByText("部署记录")).toBeInTheDocument();
+    expect(screen.getByText("生产发布前先跑 e2e。")).toBeInTheDocument();
+  });
+
   it("MCP 动态工具回退到统一中文分组，而不是暴露原始英文名", () => {
     renderCard("mcp_database_query", { query: "select 1" });
     expect(screen.getByText("MCP 外部工具")).toBeInTheDocument();

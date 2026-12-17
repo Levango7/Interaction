@@ -653,7 +653,7 @@ export function SettingsView({
         {
           id: "shortcuts",
           name: "键盘快捷键",
-          desc: "Ctrl K 搜索 · Ctrl N 新建会话 · Esc 关闭面板",
+          desc: "Ctrl K 搜索 · Ctrl N 新建会话（设置页除外） · Esc 关闭面板",
           icon: "terminal",
           status: "内置",
         },

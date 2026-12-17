@@ -63,6 +63,7 @@ export function Inspector({
   const doing = tasks.filter((task) => task.status === "doing").length;
   const webTool = tools.find((tool) => tool.name.includes("web"));
   const memoryTool = tools.find((tool) => tool.name.includes("remember"));
+  const mcpTool = tools.find((tool) => tool.name.startsWith("mcp_"));
   const runningSteps = (plan?.steps ?? [])
     .filter((step) => step.status === "running")
     .slice(0, 4);
@@ -199,13 +200,13 @@ export function Inspector({
             </div>
             <div>
               <Icon name="sparkles" size={14} />
-              <span>Skill</span>
-              <em>{tools.length} 个内置工具</em>
+              <span>Skill · 内置工具</span>
+              <em>{tools.length} 个工具</em>
             </div>
             <div>
               <Icon name="terminal" size={14} />
               <span>MCP</span>
-              <em>未配置</em>
+              <em>{mcpTool ? "可用" : "未配置"}</em>
             </div>
           </div>
         </InspectorSection>
