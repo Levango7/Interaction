@@ -497,6 +497,9 @@ export interface ToolResult {
   isError?: boolean;
 }
 
+/** 工具来源。内置工具可省略，发布到 `/api/tools` 时缺省归一为 `builtin`。 */
+export type ToolSource = "builtin" | "external" | "scene-pack" | "mcp" | "plugin";
+
 export interface ToolDefinition {
   name: string;
   description: string;
@@ -511,7 +514,7 @@ export interface ToolDefinition {
    * 因此在任何模式下都必批。默认拒绝，新增工具不会静默绕过审批。
    */
   autoApproveInAcceptEdits?: boolean;
-  source?: "builtin" | "external" | "scene-pack" | "mcp" | "plugin";
+  source?: ToolSource;
   parse(args: unknown): Record<string, unknown>;
   invoke(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
 }
@@ -522,13 +525,52 @@ export interface ToolDefinition {
  * 用途：宿主（例如桌面端里的工坊页面）自己实现了某项能力（工坊的 29 个场景工具
  * 就在页面里，操作的是页面自己的 localStorage），把它登记给内核，
  * 内核就能像调用内置工具一样调用它 —— **用户的数据不必迁移，工具也不必重写**。
+ *
+ * 契约与 `ToolDefinition` 对齐的范围（P0-B2）：
+ * - `requiresApproval` **必填**（与内置工具同口径：默认拒绝）。HTTP JSON 在运行期
+ *   若仍漏填，内核按「需要审批」处理（fail-closed），见 external-tools.ts；
+ * - `parallelSafe` / `autoApproveInAcceptEdits` 可由宿主声明；
+ * - `source` 固定由内核标为 `external`，不接受宿主自报（防伪造来源）。
+ * - `maxResultBytes` 内核尚无消费端（截断走 `truncateToolPayload`），不纳入契约。
  */
 export interface ExternalToolSpec {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
-  requiresApproval?: boolean;
+  requiresApproval: boolean;
   readOnly?: boolean;
+  /** 缺省由 `readOnly` 派生（只读 ⇒ 并行安全）；宿主可显式覆盖。 */
+  parallelSafe?: boolean;
+  /** 仅显式为 true 才在 `acceptEdits` 下免批；缺省 false（默认拒绝）。 */
+  autoApproveInAcceptEdits?: boolean;
+}
+
+/** 单个工具在某一权限模式下的**派生结果**（内核按 permission-policy 纯函数预计算）。 */
+export interface ToolModeFacts {
+  /** 模型在该模式下是否看得见该工具（plan / read-only 只留只读工具）。 */
+  visible: boolean;
+  /** 该模式下调用该工具是否需要审批（`approvalRequiredForMode` 的真值）。 */
+  approvalRequired: boolean;
+  /** 该模式下调用是否被禁止执行（非只读工具在 plan / read-only 下）。 */
+  blocked: boolean;
+}
+
+/**
+ * `GET /api/tools` 的发布形状（P0-B2）。
+ *
+ * 一半是工具自身事实（来源 / 只读 / 并行安全 / acceptEdits 免批位），
+ * 一半是内核**已导出的按模式生效结果**（`modes`）。前端只渲染这些事实，
+ * 不维护工具名表、不自行重算策略（`mcp_*` 与宿主上报的外部工具名是动态的）。
+ */
+export interface ToolCatalogEntry {
+  name: string;
+  description: string;
+  requiresApproval: boolean;
+  readOnly: boolean;
+  parallelSafe: boolean;
+  autoApproveInAcceptEdits: boolean;
+  source: ToolSource;
+  modes: Record<PermissionMode, ToolModeFacts>;
 }
 
 /** 外部工具的传输通道：列目录 + 执行。 */

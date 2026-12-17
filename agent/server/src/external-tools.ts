@@ -107,9 +107,15 @@ export function externalToolDefinitions(
     name: spec.name,
     description: spec.description,
     parameters: spec.parameters ?? { type: "object", properties: {} },
-    requiresApproval: spec.requiresApproval === true,
+    /*
+     * 默认拒绝（P0-B2'）：宿主漏填 `requiresApproval`（HTTP JSON 无类型约束）也按
+     * 「需要审批」处理 —— 与内置工具及 MCP 路径同一安全方向。只有显式 false 才免批；
+     * `readOnly` / `parallelSafe` 缺省为 false 本来就是安全方向，不要一起反向改。
+     */
+    requiresApproval: spec.requiresApproval !== false,
     readOnly: spec.readOnly === true,
-    parallelSafe: spec.readOnly === true,
+    parallelSafe: spec.parallelSafe ?? spec.readOnly === true,
+    autoApproveInAcceptEdits: spec.autoApproveInAcceptEdits === true,
     source: "external" as const,
     parse(input: unknown): Record<string, unknown> {
       return input && typeof input === "object" && !Array.isArray(input)

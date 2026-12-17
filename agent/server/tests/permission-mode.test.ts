@@ -634,4 +634,55 @@ describe("权限模式 — HTTP 会话接口", () => {
     assert.equal(done.json.data?.activeRunId, null);
     assert.equal(done.json.data?.activeRunPermissionMode, null);
   });
+
+  it("GET /api/tools 发布派生结果：工具事实 + 四档 visible/approvalRequired/blocked", async () => {
+    const result = await api("GET", "/api/tools");
+    assert.equal(result.status, 200);
+    const list = (result.json.data?.tools ?? []) as Array<{
+      name: string;
+      requiresApproval: boolean;
+      readOnly: boolean;
+      parallelSafe: boolean;
+      autoApproveInAcceptEdits: boolean;
+      source: string;
+      modes: Record<
+        PermissionMode,
+        { visible: boolean; approvalRequired: boolean; blocked: boolean }
+      >;
+    }>;
+
+    const write = list.find((tool) => tool.name === "workspace_write");
+    assert.ok(write, "/api/tools 应包含 workspace_write");
+    assert.equal(write.requiresApproval, true);
+    assert.equal(write.readOnly, false);
+    assert.equal(write.autoApproveInAcceptEdits, true);
+    assert.equal(write.source, "builtin", "未标 source 的内置工具缺省归一为 builtin");
+    assert.deepEqual(write.modes.ask, {
+      visible: true,
+      approvalRequired: true,
+      blocked: false,
+    });
+    assert.deepEqual(write.modes.acceptEdits, {
+      visible: true,
+      approvalRequired: false,
+      blocked: false,
+    }, "acceptEdits 下工作区写工具预导出为免批");
+    assert.deepEqual(write.modes.plan, {
+      visible: false,
+      approvalRequired: true,
+      blocked: true,
+    }, "plan 下写工具不可见且被禁止执行");
+    assert.equal(write.modes["read-only"].visible, false);
+    assert.equal(write.modes["read-only"].blocked, true);
+
+    const read = list.find((tool) => tool.name === "workspace_read");
+    assert.ok(read, "/api/tools 应包含 workspace_read");
+    assert.equal(read.readOnly, true);
+    assert.equal(read.autoApproveInAcceptEdits, false);
+    assert.equal(read.modes.plan.visible, true);
+    assert.equal(read.modes.plan.approvalRequired, false);
+    assert.equal(read.modes.plan.blocked, false);
+    assert.equal(read.modes.acceptEdits.approvalRequired, false);
+    assert.equal(read.source, "builtin");
+  });
 });

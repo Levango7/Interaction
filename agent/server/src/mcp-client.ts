@@ -96,6 +96,8 @@ export class McpClient {
       name: tool.name,
       description: tool.description ?? "",
       parameters: tool.inputSchema ?? { type: "object", properties: {} },
+      /* MCP 工具一律走审批（mcp-tool.ts 亦硬编码 true）；显式声明满足 ExternalToolSpec 必填。 */
+      requiresApproval: true,
     }));
   }
 
