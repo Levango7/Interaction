@@ -40,6 +40,19 @@ describe("工具结果卡", () => {
     expect(screen.getByText("退出码 0")).toBeInTheDocument();
   });
 
+  it("workspace_edit 用真实 replaced 字段显示替换处数", () => {
+    render(
+      <ToolCard
+        message={toolMessage("workspace_edit", {
+          path: "src/app.ts",
+          replaced: 3,
+          edited: true,
+        })}
+      />,
+    );
+    expect(screen.getByText("已更新 src/app.ts · 3 处")).toBeInTheDocument();
+  });
+
   it("MCP 动态工具使用统一中文分组", () => {
     render(
       <ToolCard

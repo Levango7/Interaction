@@ -56,7 +56,7 @@ function summaryOf(name: string, parsed: unknown): string {
     return String(matches) + " 个匹配" + (value.truncated ? " · 已截断" : "");
   }
   if (name === "workspace_edit") {
-    return "已更新 " + String(value.path ?? "") + " · " + String(value.replacements ?? 1) + " 处";
+    return "已更新 " + String(value.path ?? "") + " · " + String(value.replaced ?? value.replacements ?? 1) + " 处";
   }
   if (name === "workspace_move") {
     return String(value.from ?? "") + " → " + String(value.to ?? "");
