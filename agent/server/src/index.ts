@@ -19,7 +19,7 @@ import { GitRepository, isGitProvider } from "./git-providers.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
-import { isPermissionMode } from "./permission-policy.js";
+import { describeTools, isPermissionMode } from "./permission-policy.js";
 import { AUDIT_SESSION_ID } from "./types.js";
 import type { ContentPart, ModelClient, PermissionMode } from "./types.js";
 
@@ -521,13 +521,8 @@ async function route(
   }
 
   if (pathname === "/api/tools" && method === "GET") {
-    sendOk(response, {
-      tools: tools.list().map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        requiresApproval: tool.requiresApproval,
-      })),
-    });
+    /* P0-B2：发布工具事实 + 按模式预导出的派生结果，前端不重算策略。 */
+    sendOk(response, { tools: describeTools(tools.list()) });
     return;
   }
 

@@ -1,4 +1,10 @@
-import { PERMISSION_MODES, type PermissionMode, type ToolDefinition } from "./types.js";
+import {
+  PERMISSION_MODES,
+  type PermissionMode,
+  type ToolCatalogEntry,
+  type ToolDefinition,
+  type ToolModeFacts,
+} from "./types.js";
 
 /** 边界校验用：外部输入 / 持久化读取都走这里，非法值一律不当作有效模式。 */
 export function isPermissionMode(value: unknown): value is PermissionMode {
@@ -42,4 +48,41 @@ export function executionBlockedByMode(
   mode: PermissionMode,
 ): boolean {
   return (mode === "plan" || mode === "read-only") && tool.readOnly !== true;
+}
+
+/** 单个工具在某模式下的派生结果 —— 直接复用上面三条纯函数，不另造判据。 */
+export function toolFactsForMode(
+  tool: ToolDefinition,
+  mode: PermissionMode,
+): ToolModeFacts {
+  return {
+    visible: visibleToolsForMode([tool], mode).length === 1,
+    approvalRequired: approvalRequiredForMode(tool, mode),
+    blocked: executionBlockedByMode(tool, mode),
+  };
+}
+
+/**
+ * `/api/tools` 的发布形状（P0-B2）：工具事实 + 四种模式下的派生结果。
+ * 前端只渲染这里的 `modes`，不维护工具名表、不自行重算策略。
+ */
+export function describeTool(tool: ToolDefinition): ToolCatalogEntry {
+  const modes = {} as Record<PermissionMode, ToolModeFacts>;
+  for (const mode of PERMISSION_MODES) {
+    modes[mode] = toolFactsForMode(tool, mode);
+  }
+  return {
+    name: tool.name,
+    description: tool.description,
+    requiresApproval: tool.requiresApproval,
+    readOnly: tool.readOnly === true,
+    parallelSafe: tool.parallelSafe === true,
+    autoApproveInAcceptEdits: tool.autoApproveInAcceptEdits === true,
+    source: tool.source ?? "builtin",
+    modes,
+  };
+}
+
+export function describeTools(tools: ToolDefinition[]): ToolCatalogEntry[] {
+  return tools.map(describeTool);
 }
