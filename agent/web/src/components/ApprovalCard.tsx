@@ -1,3 +1,4 @@
+import { isPermissionMode, PERMISSION_NOTES } from "../lib/types.js";
 import type { Approval } from "../lib/types.js";
 import { prettyJson } from "../lib/format.js";
 import { Icon } from "./Icon.js";
@@ -17,6 +18,10 @@ const labels: Record<string, string> = {
 export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
   const args = approval.args as Record<string, unknown>;
   const path = typeof args.path === "string" ? args.path : null;
+  /* ask 就是「需要审批」的默认语义，不额外提示；其余三档说明为何仍停在审批。 */
+  const effectiveMode = isPermissionMode(approval.permissionMode)
+    ? approval.permissionMode
+    : null;
   return (
     <section className="approval-card">
       <header>
@@ -24,7 +29,14 @@ export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
           <Icon name="shield" size={16} />
         </span>
         <div>
-          <span className="eyebrow">需要审批</span>
+          <div className="approval-heading-row">
+            <span className="eyebrow">需要审批</span>
+            {effectiveMode && effectiveMode !== "ask" && (
+              <span className="approval-mode-note">
+                {"本次运行实际生效：" + PERMISSION_NOTES[effectiveMode]}
+              </span>
+            )}
+          </div>
           <h3>{labels[approval.toolName] ?? approval.toolName}</h3>
         </div>
       </header>

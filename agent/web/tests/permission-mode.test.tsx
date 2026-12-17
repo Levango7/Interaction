@@ -73,12 +73,40 @@ function jsonResponse(data: unknown, ok = true, status = 200): Response {
   } as unknown as Response;
 }
 
-/** SSE 保持 pending：让重连逻辑停在第一次连接，不在测试结束后继续 set state。 */
-const pendingEventStream = {
+/** 可控 SSE：入队的帧在下一次 read() 时发出；队列空时保持 pending，避免重连刷屏。 */
+interface TestEvent {
+  seq: number;
+  sessionId: string;
+  type: string;
+  payload: Record<string, unknown>;
+  createdAt: number;
+}
+
+let eventFrames: Uint8Array[] = [];
+const eventWaiters: Array<
+  (result: ReadableStreamReadResult<Uint8Array>) => void
+> = [];
+
+function pushEvent(frame: TestEvent): void {
+  const chunk = new TextEncoder().encode(
+    "data: " + JSON.stringify(frame) + "\n\n",
+  );
+  const waiter = eventWaiters.shift();
+  if (waiter) waiter({ done: false, value: chunk });
+  else eventFrames.push(chunk);
+}
+
+const injectableEventStream = {
   ok: true,
   body: {
     getReader: () => ({
-      read: () => new Promise<ReadableStreamReadResult<Uint8Array>>(() => {}),
+      read: () => {
+        const queued = eventFrames.shift();
+        if (queued) return Promise.resolve({ done: false, value: queued });
+        return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve) => {
+          eventWaiters.push(resolve);
+        });
+      },
     }),
   },
 } as unknown as Response;
@@ -86,6 +114,8 @@ const pendingEventStream = {
 let sessions: Session[];
 let patchCalls: Array<{ url: string; permissionMode: PermissionMode }>;
 let sendBodies: Array<Record<string, unknown>>;
+let activeRunIdBySession: Record<string, string | null>;
+let activeRunPermissionModeBySession: Record<string, PermissionMode | null>;
 
 function detailFor(id: string): SessionDetail {
   const session = sessions.find((item) => item.id === id) ?? sessions[0]!;
@@ -95,7 +125,8 @@ function detailFor(id: string): SessionDetail {
     plan: { sessionId: id, steps: [], updatedAt: 0 },
     approvals: [],
     lastSeq: 0,
-    activeRunId: null,
+    activeRunId: activeRunIdBySession[id] ?? null,
+    activeRunPermissionMode: activeRunPermissionModeBySession[id] ?? null,
   };
 }
 
@@ -160,7 +191,7 @@ function fetchRouter(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
     return Promise.resolve(jsonResponse({ ok: true, data: { context: usage } }));
   }
   if (url.includes("/events?")) {
-    return Promise.resolve(pendingEventStream);
+    return Promise.resolve(injectableEventStream);
   }
   return Promise.resolve(
     jsonResponse(
@@ -178,6 +209,13 @@ beforeEach(() => {
   ];
   patchCalls = [];
   sendBodies = [];
+  activeRunIdBySession = {};
+  activeRunPermissionModeBySession = {};
+  eventFrames = [];
+  // 上一测试残留的 pending reader 全部收尾，避免跨用例串帧。
+  for (const waiter of eventWaiters.splice(0)) {
+    waiter({ done: true, value: undefined });
+  }
   vi.stubGlobal("fetch", fetchRouter);
 });
 
@@ -282,5 +320,94 @@ describe("权限模式四档（PR-006）", () => {
     await waitFor(() => expect(sendBodies).toHaveLength(1));
     expect(sendBodies[0]?.permissionMode).toBe("plan");
     expect(sendBodies[0]?.content).toBe("给我一个计划");
+  });
+
+  it("run.started 的生效值与会话默认不同时显示对照，终态后清除", async () => {
+    render(<App />);
+    await screen.findByRole("button", { name: "审批策略" });
+    expect(screen.queryByText(/本次运行实际生效/)).toBeNull();
+
+    pushEvent({
+      seq: 1,
+      sessionId: "s-ask",
+      type: "run.started",
+      payload: { runId: "run-a", permissionMode: "acceptEdits" },
+      createdAt: 0,
+    });
+
+    expect(
+      await screen.findByText(
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作需审批",
+      ),
+    ).toBeInTheDocument();
+    // 本次覆盖绝不改写下拉：下拉仍显示会话持久值。
+    expect(
+      screen.getByRole("button", { name: "审批策略" }).textContent,
+    ).toContain("需审批");
+
+    pushEvent({
+      seq: 2,
+      sessionId: "s-ask",
+      type: "run.completed",
+      payload: { runId: "run-a" },
+      createdAt: 0,
+    });
+    await waitFor(() =>
+      expect(screen.queryByText(/本次运行实际生效/)).toBeNull(),
+    );
+  });
+
+  it("切会话后本次生效值重置，不沿用上一个会话", async () => {
+    activeRunIdBySession["s-ask"] = "run-persisted";
+    activeRunPermissionModeBySession["s-ask"] = "acceptEdits";
+    render(<App />);
+    expect(
+      await screen.findByText(
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作需审批",
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
+    const menu = await screen.findByRole("menu", { name: "会话列表" });
+    await userEvent.click(
+      within(menu).getByRole("menuitemradio", { name: /计划会话/ }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/本次运行实际生效/)).toBeNull(),
+    );
+  });
+
+  it("session.updated 只改会话持久值，不改本次 run 的生效值", async () => {
+    pushEvent({
+      seq: 1,
+      sessionId: "s-ask",
+      type: "run.started",
+      payload: { runId: "run-a", permissionMode: "acceptEdits" },
+      createdAt: 0,
+    });
+    render(<App />);
+    expect(
+      await screen.findByText(
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作需审批",
+      ),
+    ).toBeInTheDocument();
+
+    pushEvent({
+      seq: 2,
+      sessionId: "s-ask",
+      type: "session.updated",
+      payload: { session: { ...sessions[0]!, permissionMode: "read-only" } },
+      createdAt: 0,
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "审批策略" }).textContent,
+      ).toContain("只读"),
+    );
+    expect(
+      screen.getByText(
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作将被拒绝",
+      ),
+    ).toBeInTheDocument();
   });
 });

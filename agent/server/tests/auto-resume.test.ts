@@ -107,6 +107,36 @@ describe("控制面自动续跑", () => {
     assert.equal(store.getLatestRunCheckpoint(id), null);
   });
 
+  it("自动续跑的 run.started 也带生效模式（含单次覆盖值）", async () => {
+    const id = session();
+    let calls = 0;
+    const model: ModelClient = {
+      name: "flaky-mode",
+      isDemo: true,
+      async complete(): Promise<ModelResponse> {
+        calls += 1;
+        if (calls === 1) throw new Error("ECONNRESET while calling provider");
+        return { content: "done", toolCalls: [] };
+      },
+    };
+
+    await kernelFor(model, { maxAttempts: 1, delayMs: 10 }).startRun(
+      id,
+      "summarize",
+      { permissionMode: "acceptEdits" },
+    );
+    await waitFor(() =>
+      store.getSession(id)?.status === "idle" ? true : undefined,
+    );
+
+    const starts = startedPayloads(id);
+    assert.equal(starts.length, 2);
+    assert.equal(starts[0]?.permissionMode, "acceptEdits");
+    assert.equal(starts[1]?.autoResumed, true);
+    assert.equal(starts[1]?.permissionMode, "acceptEdits");
+    assert.equal(store.getSession(id)?.permissionMode, "ask");
+  });
+
   it("非瞬态错误不自动续跑", async () => {
     const id = session();
     let calls = 0;

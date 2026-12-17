@@ -35,6 +35,12 @@ export default function App() {
   const [rightCollapsed, setRightCollapsed] = useState(false);
   /* 审批策略按会话设定：下拉显示当前会话的值，切换会话自动跟随，不沿用上一个会话。 */
   const permissionMode: PermissionMode = agent.activeSession?.permissionMode ?? "ask";
+  /* 本次 run 的生效值只来自后端；与持久值不同时由 Composer 如实提示，不改写下拉。 */
+  const effectivePermissionMode = agent.activeRunPermissionMode;
+  const modeDiffers =
+    Boolean(agent.runId) &&
+    effectivePermissionMode !== null &&
+    effectivePermissionMode !== permissionMode;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -295,6 +301,8 @@ export default function App() {
               onSend={agent.send}
               onStop={() => void agent.stop()}
               permissionMode={permissionMode}
+              effectivePermissionMode={effectivePermissionMode}
+              modeDiffers={modeDiffers}
               onPermissionModeChange={(mode) => void agent.setPermissionMode(mode)}
               onLoadContext={agent.loadContextUsage}
             />

@@ -587,6 +587,18 @@
   white-space: nowrap;
 }
 
+/* 本次 run 的生效值与会话持久值不同时的只读提示（不改写下拉）。 */
+.permission-effective-note {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
 /* ---------- 侧栏：会话分组标题 / 项目·任务·会话同款头 ---------- */
 .side-scope-head {
   margin: 14px 0 6px;

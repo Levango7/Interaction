@@ -794,7 +794,10 @@ export class AgentKernel {
     this.runs.set(runId, run);
     this.store.updateWorkingState(sessionId, { goal: run.goal });
     this.setStatus(sessionId, "running");
-    this.emit(sessionId, runId, "run.started", { runId });
+    this.emit(sessionId, runId, "run.started", {
+      runId,
+      permissionMode: run.permissionMode,
+    });
     this.scheduler.submit({
       id: runId,
       priority: 0,
@@ -821,6 +824,7 @@ export class AgentKernel {
 
     let run = this.runs.get(approval.runId);
     if (run && run.status !== "waiting_approval") run = undefined;
+    let recoveredFromApproval = false;
 
     if (!run && decision === "approved") {
       /* 崩溃/重启后的旧卡片：只有「会话仍在等待审批」且「该审批对应的
@@ -858,7 +862,9 @@ export class AgentKernel {
         modelName,
         reasoningEffort: "medium",
         contextLimit: this.maxContextMessages,
-        permissionMode: session?.permissionMode ?? "ask",
+        /* B1'：崩溃/重启后按建卡时记下的生效模式恢复，而不是会话当前模式。
+           老审批没有该列 → 回退到原逻辑，行为不变。 */
+        permissionMode: approval.permissionMode ?? session?.permissionMode ?? "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
         gitDir: session?.gitDir,
         mode: this.inferModeForTool(approval.toolName),
@@ -879,6 +885,7 @@ export class AgentKernel {
         mutations: [],
       };
       this.runs.set(run.id, run);
+      recoveredFromApproval = true;
     }
 
     const resolved = this.store.resolveApproval(approvalId, decision, reason);
@@ -897,20 +904,38 @@ export class AgentKernel {
       run.waitingSince = null;
     }
     this.setStatus(approval.sessionId, "running");
+    if (recoveredFromApproval) {
+      /* 恢复出的 run 没走过 startRun：补发一条与 778 同款的 run.started，
+         让 approve() 的 SSE 监听当场拿到生效模式，无需重拉 detail。
+         autoResumed 只属于定时续跑，这里不带。 */
+      this.emit(approval.sessionId, approval.runId, "run.started", {
+        runId: approval.runId,
+        permissionMode: run.permissionMode,
+      });
+    }
     void this.loop(run).catch((error: unknown) => this.fail(run, error));
     return { runId: run.id };
   }
 
-  activeRunId(sessionId: string): string | null {
+  private activeRun(sessionId: string): RunState | null {
     for (const run of this.runs.values()) {
       if (
         run.sessionId === sessionId &&
         (run.status === "running" || run.status === "waiting_approval")
       ) {
-        return run.id;
+        return run;
       }
     }
     return null;
+  }
+
+  activeRunId(sessionId: string): string | null {
+    return this.activeRun(sessionId)?.id ?? null;
+  }
+
+  /** 活动 run 的生效模式；单次覆盖只存在 run 上，读会话拿不到。 */
+  activeRunPermissionMode(sessionId: string): PermissionMode | null {
+    return this.activeRun(sessionId)?.permissionMode ?? null;
   }
 
   /** 列出定时计划；可按会话过滤。 */
@@ -1534,6 +1559,7 @@ export class AgentKernel {
             toolName: call.name,
             args: parsedArgs,
             argsHash,
+            permissionMode: run.permissionMode,
           });
           this.emit(run.sessionId, run.id, "approval.requested", {
             approval: created,
@@ -3373,7 +3399,11 @@ export class AgentKernel {
     this.runs.set(runId, run);
     this.store.updateWorkingState(sessionId, { goal: run.goal });
     this.setStatus(sessionId, "running");
-    this.emit(sessionId, runId, "run.started", { runId, autoResumed: true });
+    this.emit(sessionId, runId, "run.started", {
+      runId,
+      autoResumed: true,
+      permissionMode: run.permissionMode,
+    });
     this.scheduler.submit({
       id: runId,
       priority: 0,

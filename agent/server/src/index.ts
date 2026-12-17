@@ -808,6 +808,7 @@ async function route(
       sendOk(response, {
         ...detail,
         activeRunId: kernel.activeRunId(sessionId),
+        activeRunPermissionMode: kernel.activeRunPermissionMode(sessionId),
       });
       return;
     }
