@@ -28,6 +28,14 @@ function envNumber(name: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
+/** 可选数字环境变量：未配置或非法返回 undefined（不启用）。 */
+function envNumberOrUndefined(name: string): number | undefined {
+  const raw = envString(name);
+  if (!raw) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 function envList(name: string, fallback: string[]): string[] {
   const raw = envString(name);
   if (!raw) return fallback;
@@ -141,6 +149,8 @@ export interface AppConfig {
   maxToolResultChars: number;
   /** 单次 run 的墙钟预算（毫秒）。 */
   maxRunDurationMs: number;
+  /** 单次 run 的估算金额上限（pricing 货币单位）；未配置不启用。 */
+  maxCost?: number;
   /** 独立验证器使用的模型名；缺省不启用（只跑确定性核验）。 */
   verifierModel?: string;
   /** 控制面调度：瞬态失败自动续跑；缺省关闭。 */
@@ -240,6 +250,9 @@ export function loadConfig(): AppConfig {
     contextTokenBudget: envNumber("AGENT_CONTEXT_TOKEN_BUDGET", 12_000),
     maxToolResultChars: envNumber("AGENT_MAX_TOOL_RESULT_CHARS", 40_000),
     maxRunDurationMs: envNumber("AGENT_MAX_RUN_MS", 30 * 60 * 1000),
+    ...(envNumberOrUndefined("AGENT_MAX_COST") !== undefined
+      ? { maxCost: envNumberOrUndefined("AGENT_MAX_COST") }
+      : {}),
     runCodeEnabled: envBoolean("AGENT_RUN_CODE", false),
     ...(envString("AGENT_VERIFIER_MODEL")
       ? { verifierModel: envString("AGENT_VERIFIER_MODEL") as string }

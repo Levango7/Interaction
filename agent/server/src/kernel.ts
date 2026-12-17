@@ -120,6 +120,10 @@ interface RunState {
   /** 进入等待审批的时间；续跑/恢复时把这部分时长从墙钟预算里扣掉。 */
   waitingSince: number | null;
   mutations: MutationRecord[];
+  /** 本次 run 的估算金额上限（pricing 货币单位）；未配置不启用。 */
+  costBudget?: number;
+  /** 本次 run 累计估算金额（pricing 货币单位）。 */
+  accumulatedCost?: number;
 }
 
 type VerificationState = {
@@ -136,6 +140,11 @@ export interface RunOptions {
   mode?: AgentMode;
   /** 用户消息的多模态部件（文本/图像）。传了即以部件为准。 */
   parts?: ContentPart[];
+  /**
+   * 单次 run 的估算金额上限（pricing 货币单位）。
+   * 传了即覆盖内核级 maxCost。
+   */
+  maxCost?: number;
 }
 
 const MAX_ASSISTANT_CHARS = 200_000;
@@ -505,6 +514,11 @@ export interface AgentKernelOptions {  store: AgentStore;
   /** 单次 run 的墙钟预算；缺省 30 分钟。 */
   maxRunDurationMs?: number;
   /**
+   * 单次 run 的估算金额上限（pricing 货币单位）。
+   * 缺省不启用；启用后累计估算金额超过上限即中止 run。
+   */
+  maxCost?: number;
+  /**
    * 独立验证器：完成前用另一个模型、最小上下文做任务级验收。
    * 缺省关闭——不配置时只跑确定性核验（磁盘事实 + 计划闭环）。
    */
@@ -550,6 +564,7 @@ export class AgentKernel {
   private readonly contextTokenBudget: number;
   private readonly maxToolResultChars: number;
   private readonly maxRunDurationMs: number;
+  private readonly maxCost?: number;
   private readonly verifier: ModelClient | null;
   private readonly verifierTimeoutMs: number;
   private readonly autoResume: { maxAttempts: number; delayMs: number } | null;
@@ -592,6 +607,7 @@ export class AgentKernel {
       1,
       options.maxRunDurationMs ?? 30 * 60 * 1000,
     );
+    this.maxCost = options.maxCost;
     this.verifier = options.verifier?.model ?? null;
     this.verifierTimeoutMs = Math.max(
       1000,
@@ -769,6 +785,9 @@ export class AgentKernel {
       lastVerification: null,
       waitingSince: null,
       mutations: [],
+      ...(options.maxCost ?? this.maxCost
+        ? { costBudget: options.maxCost ?? this.maxCost }
+        : {}),
     };
     const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
     if (checkpoint) run.resumeContext = this.buildResumeContext(checkpoint, run.mode);
@@ -1271,6 +1290,18 @@ export class AgentKernel {
             inputTokens: response.usage.inputTokens,
             outputTokens: response.usage.outputTokens,
           });
+          // 成本预算：累计本次模型回报的估算金额，超过上限即中止。
+          // 未配置单价或预算时不启用（不给假数、不误拦）。
+          if (run.costBudget !== undefined && cost) {
+            run.accumulatedCost = (run.accumulatedCost ?? 0) + cost.total;
+            if (run.accumulatedCost > run.costBudget) {
+              throw new KernelError(
+                "cost budget exceeded",
+                409,
+                "cost_budget",
+              );
+            }
+          }
         }
 
         if (assistantContent.trim() || toolCalls.length > 0) {

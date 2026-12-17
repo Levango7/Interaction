@@ -183,6 +183,15 @@
 - 提醒对方：（有则写，例如"我 10 分钟内要动 CHANGELOG 顶部"）
 ```
 
+### [2026-12-17 15:41 UTC+8] Qoder 主会话 —— **PR-023 调度层第二刀 成本预算 收工回执（认领暂缓 · 板面被占）**
+
+- 状态：**已收工（释放）**。本次**未预登记 ACTIVE 行**——开工时 `docs/agent-board.md` 被 ZCode 主会话（台账一致性复核，未提交 f:/wt/prism-ledger-consistency）与 WorkBuddy 主会话（run 级权限模式可观测，未提交 f:/wt/prism-perm-observe）占用，按 R13 不硬上，认领暂缓；代码 PR 零板面改动开门禁。本回执为追加条目，不改他人行。
+- 交付：`agent/server/src/config.ts`（`maxCost?` + `AGENT_MAX_COST` + `envNumberOrUndefined` 助手）、`agent/server/src/kernel.ts`（`AgentKernelOptions.maxCost` / `RunOptions.maxCost` 单次覆盖；`RunState.costBudget`/`accumulatedCost`；loop 内按 `estimateCost` 累计、超限抛 `KernelError("cost budget exceeded", 409, "cost_budget")`）、`agent/server/src/index.ts`（透传 `config.maxCost`）、`agent/server/tests/cost-budget.test.ts`（新，4 例：低于预算完成 / 超预算中止 cost_budget / 未配置不启用 / 单次覆盖）。PR #81 已 squash 合并 main（**7dd86f0e**），远程分支已删。
+- 语义：ROADMAP PR-023 调度层第二刀。第一刀调度器（并发 maxConcurrent / 优先级 high 先 / 队列 pending / cancelPending / release）已合 main，scheduler 明确保留「成本预算 + 重试熔断」给后续刀；本刀补**成本预算**。内核既已有墙钟预算（`time_budget`）、步数预算（`step_limit`）、工具失败熔断（`tool_failure_loop`）。单次 run 估算金额上限，超过即中止；`RunOptions.maxCost` 可单次覆盖内核级预算。未配置单价或预算时不启用（`estimateCost` 无单价返回 undefined，不给假数、不误拦，DL-O27 口径）。
+- 验证：本地 server 373/373（+4）；typecheck×4；lint 0 error / 8 warning = main 基线零新增；build；web 121/121；lint:agent-breakpoints 零新增。CI kernel×2 / server-verify / e2e / test ubuntu 19m39s / test windows 12m59s 全绿（Macroscope 既有 SKIPPED）。
+- 过程注记：claim-check-ci 门禁在旧 `ci.yml`/`deploy.yml`，`prism.yml` 不含——agent/ PR 不经该门禁，故代码 PR 零板面改动即绿。板面登记表行（ACTIVE→RELEASED）因板面被占暂缓推送，待释放后补登记。
+- 下一步：PR-023 调度层剩余「重试熔断」留后续刀；板面登记表行待板面释放后补。
+
 ### [2026-12-16 17:28 UTC+8] Qoder 主会话 —— **PR-022 第三刀后续 C 语义聚类驱动草稿生成 收工回执（R13 释放）**
 
 - 状态：**已收工（释放）**。登记表新增一行（RELEASED）。占用路径全部释放。

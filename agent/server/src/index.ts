@@ -131,6 +131,7 @@ const kernel = new AgentKernel({
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
   maxRunDurationMs: config.maxRunDurationMs,
+  ...(config.maxCost !== undefined ? { maxCost: config.maxCost } : {}),
   schedule: config.schedule,
   ...(verifierModel ? { verifier: { model: verifierModel } } : {}),
   ...(config.autoResume ? { autoResume: config.autoResume } : {}),
