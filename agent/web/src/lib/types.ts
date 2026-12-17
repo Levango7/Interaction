@@ -25,6 +25,14 @@ export function isPermissionMode(value: unknown): value is PermissionMode {
   );
 }
 
+/** 四档 mode 的说明文案：唯一出处，Composer 与审批卡共用，避免两处漂移。 */
+export const PERMISSION_NOTES: Record<PermissionMode, string> = {
+  ask: "写操作需审批",
+  "read-only": "写操作将被拒绝",
+  plan: "只出计划，不执行工具",
+  acceptEdits: "编辑免批，命令仍审批",
+};
+
 export interface Health {
   name: string;
   version: string;
@@ -199,6 +207,8 @@ export interface Approval {
   createdAt: number;
   resolvedAt?: number;
   reason?: string;
+  /** 建卡那次 run 的生效模式；老库/老行没有该字段，读取方需守卫。 */
+  permissionMode?: PermissionMode;
 }
 
 export interface SessionDetail {

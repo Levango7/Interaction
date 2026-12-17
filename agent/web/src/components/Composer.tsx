@@ -9,6 +9,7 @@ import {
 import { loadMode, modePlaceholder } from "../lib/mode.js";
 import { loadTheme } from "../lib/theme.js";
 import { desktopApi } from "../lib/desktop.js";
+import { PERMISSION_NOTES } from "../lib/types.js";
 import type {
   GitProviderId,
   GitProviderStatus,
@@ -59,14 +60,6 @@ const EFFORT_OPTIONS = [
   { value: "medium", label: "中" },
   { value: "high", label: "高" },
 ] as const;
-
-/** 紧挨下拉的一行如实说明当前档位；acceptEdits 明说命令仍要审批，不让人误以为全面放开。 */
-const PERMISSION_NOTES: Record<PermissionMode, string> = {
-  ask: "写操作需审批",
-  "read-only": "写操作将被拒绝",
-  plan: "只出计划，不执行工具",
-  acceptEdits: "编辑免批，命令仍审批",
-};
 
 function formatTokens(tokens: number): string {
   return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
