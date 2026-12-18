@@ -698,6 +698,20 @@ export function SettingsView({
       title: "Agent",
       hint: "模型、工具、记忆与扩展",
       items: [
+        {
+          id: "model",
+          name: "大模型",
+          desc: desktop
+            ? "桌面端可配置模型与密钥"
+            : "浏览器态只读；由内核启动配置决定",
+          icon: "zap",
+          status:
+            modelSetupHint && desktop
+              ? "待配置"
+              : desktopModel?.model || health?.model.name || "未配置",
+          ready: Boolean(desktop),
+          control: desktop ? "model-config" : undefined,
+        },
         { id: "subagent", name: "Subagent", desc: "多代理编排与并行执行", icon: "layers", status: "可用" },
         { id: "worktree", name: "Worktree", desc: "隔离工作树与并行修改", icon: "file", status: "未接入" },
         { id: "memory", name: "记忆", desc: "跨会话长期记忆", icon: "search", status: "可用" },
@@ -735,20 +749,6 @@ export function SettingsView({
         },
         { id: "hooks", name: "钩子", desc: "生命周期事件与拦截器", icon: "alert", status: "未接入" },
         { id: "vector", name: "向量搜索", desc: "语义检索与索引", icon: "search", status: "可用" },
-        {
-          id: "model",
-          name: "大模型",
-          desc: desktop
-            ? "桌面端可配置模型与密钥"
-            : "浏览器态只读；由内核启动配置决定",
-          icon: "zap",
-          status:
-            modelSetupHint && desktop
-              ? "待配置"
-              : desktopModel?.model || health?.model.name || "未配置",
-          ready: Boolean(desktop),
-          control: desktop ? "model-config" : undefined,
-        },
       ],
     },
     {
