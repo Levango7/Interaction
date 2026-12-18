@@ -151,6 +151,8 @@ export interface AppConfig {
   maxRunDurationMs: number;
   /** 单次 run 的估算金额上限（pricing 货币单位）；未配置不启用。 */
   maxCost?: number;
+  /** 重试熔断（连续瞬态失败达阈值开路，冷却后半开探针）；缺省关闭。 */
+  circuitBreaker?: { threshold: number; cooldownMs: number };
   /** 独立验证器使用的模型名；缺省不启用（只跑确定性核验）。 */
   verifierModel?: string;
   /** 控制面调度：瞬态失败自动续跑；缺省关闭。 */
@@ -252,6 +254,14 @@ export function loadConfig(): AppConfig {
     maxRunDurationMs: envNumber("AGENT_MAX_RUN_MS", 30 * 60 * 1000),
     ...(envNumberOrUndefined("AGENT_MAX_COST") !== undefined
       ? { maxCost: envNumberOrUndefined("AGENT_MAX_COST") }
+      : {}),
+    ...(envFlag("AGENT_CIRCUIT_BREAKER")
+      ? {
+          circuitBreaker: {
+            threshold: envNumber("AGENT_CIRCUIT_THRESHOLD", 3),
+            cooldownMs: envNumber("AGENT_CIRCUIT_COOLDOWN_MS", 30_000),
+          },
+        }
       : {}),
     runCodeEnabled: envBoolean("AGENT_RUN_CODE", false),
     ...(envString("AGENT_VERIFIER_MODEL")

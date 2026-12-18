@@ -7,7 +7,7 @@ import type { EventBus } from "./events.js";
 import type { ToolRegistry } from "./tool-registry.js";
 import type { ModelPricing } from "./pricing.js";
 import { estimateCost } from "./pricing.js";
-import { RunScheduler } from "./scheduler.js";
+import { RunScheduler, type CircuitBreakerOptions } from "./scheduler.js";
 import { ScheduleRunner, type ScheduleScanResult } from "./schedule.js";
 import { cronValidationError } from "./cron.js";
 import { proposeSkillDrafts, proposeClusterSkillDrafts } from "./skill-gen.js";
@@ -519,6 +519,12 @@ export interface AgentKernelOptions {  store: AgentStore;
    */
   maxCost?: number;
   /**
+   * 重试熔断：连续瞬态失败达 threshold 次即开路，
+   * 开路期间拒绝新 run，冷却 cooldownMs 后转半开放行一个探针。
+   * 缺省关闭。
+   */
+  circuitBreaker?: CircuitBreakerOptions;
+  /**
    * 独立验证器：完成前用另一个模型、最小上下文做任务级验收。
    * 缺省关闭——不配置时只跑确定性核验（磁盘事实 + 计划闭环）。
    */
@@ -565,6 +571,7 @@ export class AgentKernel {
   private readonly maxToolResultChars: number;
   private readonly maxRunDurationMs: number;
   private readonly maxCost?: number;
+  private readonly circuitBreaker: CircuitBreakerOptions | null;
   private readonly verifier: ModelClient | null;
   private readonly verifierTimeoutMs: number;
   private readonly autoResume: { maxAttempts: number; delayMs: number } | null;
@@ -608,6 +615,18 @@ export class AgentKernel {
       options.maxRunDurationMs ?? 30 * 60 * 1000,
     );
     this.maxCost = options.maxCost;
+    this.circuitBreaker = options.circuitBreaker
+      ? {
+          threshold: Math.max(
+            1,
+            Math.floor(options.circuitBreaker.threshold ?? 3),
+          ),
+          cooldownMs: Math.max(
+            0,
+            Math.floor(options.circuitBreaker.cooldownMs ?? 30_000),
+          ),
+        }
+      : null;
     this.verifier = options.verifier?.model ?? null;
     this.verifierTimeoutMs = Math.max(
       1000,
@@ -624,7 +643,10 @@ export class AgentKernel {
       : null;
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
-    this.scheduler = new RunScheduler(options.maxConcurrent ?? 4);
+    this.scheduler = new RunScheduler(
+      options.maxConcurrent ?? 4,
+      this.circuitBreaker ?? undefined,
+    );
     this.scheduleRunner = new ScheduleRunner({
       store: this.store,
       kernel: this,
@@ -728,6 +750,10 @@ export class AgentKernel {
       if (run.sessionId === sessionId && run.status !== "completed") {
         throw new KernelError("session already has an active run", 409, "busy");
       }
+    }
+    // 重试熔断：开路期间拒绝新 run（快速失败，不堆积注定失败的续跑）。
+    if (this.scheduler.isOpen()) {
+      throw new KernelError("circuit breaker open", 503, "circuit_open");
     }
     // 用户主动发消息时取消待执行的自动续跑，并重置该会话的续跑预算。
     const pendingResume = this.autoResumeTimers.get(sessionId);
@@ -1356,6 +1382,7 @@ export class AgentKernel {
             verification: run.lastVerification,
           });
           this.runs.delete(run.id);
+          this.scheduler.recordSuccess();
           this.scheduler.release(run.id);
           return;
         }
@@ -3293,6 +3320,7 @@ export class AgentKernel {
       ...(autoResume ? { autoResume } : {}),
     });
     this.runs.delete(run.id);
+    this.scheduler.recordFailure(TRANSIENT_RUN_ERROR.test(message));
     this.scheduler.release(run.id);
   }
 
@@ -3353,6 +3381,8 @@ export class AgentKernel {
     for (const run of this.runs.values()) {
       if (run.sessionId === sessionId && run.status !== "completed") return;
     }
+    // 重试熔断：开路期间跳过续跑（注定失败的瞬态重试不再安排）。
+    if (this.scheduler.isOpen()) return;
     this.closeOrphanedToolCalls(sessionId, undefined, "previous_run_interrupted");
     const modelName =
       options.model && this.models.has(options.model)

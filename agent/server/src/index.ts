@@ -132,6 +132,7 @@ const kernel = new AgentKernel({
   maxToolResultChars: config.maxToolResultChars,
   maxRunDurationMs: config.maxRunDurationMs,
   ...(config.maxCost !== undefined ? { maxCost: config.maxCost } : {}),
+  ...(config.circuitBreaker ? { circuitBreaker: config.circuitBreaker } : {}),
   schedule: config.schedule,
   ...(verifierModel ? { verifier: { model: verifierModel } } : {}),
   ...(config.autoResume ? { autoResume: config.autoResume } : {}),
