@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.js";
+import { formatCost } from "../lib/format.js";
 import { useUsageSummary } from "../lib/useUsageSummary.js";
 
 const CACHE_METRICS = [
@@ -13,13 +14,6 @@ const countFormat = new Intl.NumberFormat("zh-CN");
 
 function formatCount(value: number): string {
   return countFormat.format(value);
-}
-
-/* 与 Composer.formatCost 逐字同口径：金额是 #38 的估算，不是第二套计价。 */
-function formatAmount(amount: number, currency: string): string {
-  const digits = amount === 0 ? 2 : amount < 0.01 ? 6 : amount < 1 ? 4 : 2;
-  const text = amount.toFixed(digits).replace(/0+$/, "").replace(/\.$/, "");
-  return `${currency}${text}`;
 }
 
 function useNarrowLayout(): boolean {
@@ -148,7 +142,7 @@ export function UsageView({ demo = false }: { demo?: boolean }) {
           {cost && (
             <div className="usage-cost" data-testid="usage-cost-row">
               <strong aria-label={`估算金额 ${cost.total} ${cost.currency}，以供应商账单为准`}>
-                ≈ {formatAmount(cost.total, cost.currency)}
+                ≈ {formatCost(cost.total, cost.currency)}
               </strong>
               <span data-testid="usage-cost-note">估算，以供应商账单为准</span>
             </div>

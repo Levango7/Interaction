@@ -6,6 +6,7 @@ import {
   listGitRepos,
   type SendOptions,
 } from "../lib/api.js";
+import { formatCost, formatTokens } from "../lib/format.js";
 import { loadMode, modePlaceholder } from "../lib/mode.js";
 import { loadTheme } from "../lib/theme.js";
 import { desktopApi } from "../lib/desktop.js";
@@ -44,6 +45,11 @@ interface ComposerProps {
   effectivePermissionMode?: PermissionMode | null;
   modeDiffers?: boolean;
   onLoadContext: (limit: number) => Promise<UsageSnapshot | null>;
+  /** 演示内核（health.model.demo）：无真实模型，禁止发送并给出填 Key 引导。 */
+  demo?: boolean;
+  /** 桌面首启引导信号（仅桌面态有）；与 demo 一起决定是否强调「去配置」。 */
+  needsModelSetup?: boolean;
+  onOpenModelSetup?: () => void;
 }
 
 interface Attachment {
@@ -61,20 +67,6 @@ const EFFORT_OPTIONS = [
   { value: "high", label: "高" },
 ] as const;
 
-function formatTokens(tokens: number): string {
-  return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
-}
-
-/**
- * 单次小额调用可能只值零点几分钱，固定两位小数会显示成 ¥0.00（等于什么都没说）。
- * 按量级自适应精度，末尾去多余的 0，但不丢有效数字。
- */
-function formatCost(amount: number, currency: string): string {
-  const digits = amount === 0 ? 2 : amount < 0.01 ? 6 : amount < 1 ? 4 : 2;
-  const text = amount.toFixed(digits).replace(/0+$/, "").replace(/\.$/, "");
-  return `${currency}${text}`;
-}
-
 export function Composer({
   disabled,
   running,
@@ -91,6 +83,9 @@ export function Composer({
   effectivePermissionMode = null,
   modeDiffers = false,
   onLoadContext,
+  demo = false,
+  needsModelSetup = false,
+  onOpenModelSetup,
 }: ComposerProps) {
   const [value, setValue] = useState("");
   const [sending, setSending] = useState(false);
@@ -301,7 +296,7 @@ export function Composer({
 
   const submit = async () => {
     const text = value.trim();
-    if ((!text && attachments.length === 0) || disabled || running || sending) return;
+    if ((!text && attachments.length === 0) || disabled || running || sending || demo) return;
     setSending(true);
     const attachmentBlock = attachments.length
       ? "\n\n" +
@@ -372,6 +367,25 @@ export function Composer({
 
   return (
     <div className="composer-shell">
+      {demo && (
+        <div className="demo-banner demo-composer-hint" role="status">
+          <Icon name="sparkles" size={14} />
+          <span>
+            {needsModelSetup
+              ? "首次使用请先配置模型：设置 → Agent → 大模型 填好 Key 并重启。在此之前是演示内核，无法真实发送。"
+              : "当前是演示内核，无法真实发送。设置 → Agent → 大模型 填好 Key 并重启即可接自己的模型。"}
+          </span>
+          {onOpenModelSetup && (
+            <button
+              type="button"
+              className="model-setup-action demo-setup-action"
+              onClick={onOpenModelSetup}
+            >
+              去配置模型
+            </button>
+          )}
+        </div>
+      )}
       <div className={"composer" + (running ? " is-running" : "")}>
         <div className="composer-context">
           <div className="composer-scope-switch" role="group" aria-label="运行位置">
@@ -516,7 +530,7 @@ export function Composer({
           onChange={(event) => setValue(event.target.value)}
           placeholder={modePlaceholder(loadMode())}
           rows={1}
-          disabled={disabled}
+          disabled={disabled || demo}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key !== "Enter" || event.shiftKey) return;
@@ -842,7 +856,7 @@ export function Composer({
                 className="send-button"
                 onClick={() => void submit()}
                 disabled={
-                  disabled || sending || (!value.trim() && attachments.length === 0)
+                  disabled || sending || demo || (!value.trim() && attachments.length === 0)
                 }
                 aria-label="发送"
               >

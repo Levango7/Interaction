@@ -63,6 +63,9 @@ function renderComposer(overrides: Partial<ComposerProps> = {}) {
     permissionMode: "ask",
     onPermissionModeChange,
     onLoadContext,
+    demo: false,
+    needsModelSetup: false,
+    onOpenModelSetup: vi.fn(),
     ...overrides,
   };
   render(<Harness {...props} />);
@@ -341,5 +344,29 @@ describe("Composer 输入区", () => {
       modeDiffers,
     });
     expect(screen.queryByText(/本次运行实际生效/)).toBeNull();
+  });
+});
+
+describe("Composer 演示内核拦截（P0-U1）", () => {
+  it("demo 时输入框与发送按钮置灰，并显示填 Key 引导", async () => {
+    const onSend = vi.fn().mockResolvedValue(true);
+    const onOpenModelSetup = vi.fn();
+    renderComposer({ demo: true, onOpenModelSetup, onSend });
+
+    expect(input()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+    expect(screen.getByText(/当前是演示内核，无法真实发送/)).toBeInTheDocument();
+
+    // 即使绕过置灰直接触发提交，守卫也应拦下，不发消息。
+    await userEvent.click(screen.getByRole("button", { name: "去配置模型" }));
+    expect(onOpenModelSetup).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("非 demo 时输入可用，发送按钮按内容启用", async () => {
+    renderComposer({ demo: false });
+    expect(input()).not.toBeDisabled();
+    await userEvent.type(input(), "你好");
+    expect(screen.getByRole("button", { name: "发送" })).not.toBeDisabled();
   });
 });

@@ -77,6 +77,11 @@ export function useAgent() {
   /* 本次 run 实际生效的审批策略：只来自后端发布的事件/详情，绝不由前端推断。 */
   const [activeRunPermissionMode, setActiveRunPermissionMode] =
     useState<PermissionMode | null>(null);
+  /* 本次 run 的估算花费：累计 usage.updated 载荷里的 cost.total（每次模型调用发一次），
+     新 run 重置、run 结束定格；token 统计仍只走 /api/usage/summary，不做第二套口径。 */
+  const [runCost, setRunCost] = useState<{ total: number; currency: string } | null>(
+    null,
+  );
   const [connection, setConnection] = useState<Connection>("connecting");
   const [activity, setActivity] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -466,9 +471,27 @@ export function useAgent() {
       setActivity("工具 " + String(payload.name ?? "") + " 已完成");
       return;
     }
-    /* usage.updated 事件本身由内核继续 emit（Composer 的上下文面板依赖它），
-       但这里不再累计第二套 token 口径：完整统计只走 /api/usage/summary。 */
-    if (event.type === "usage.updated") return;
+    /* usage.updated 每次模型调用发一次。只累计金额（成本货币主单位）作为本次 run 的
+       花费落点；token 统计仍只走 /api/usage/summary，不在事件里重建第二套口径。 */
+    if (event.type === "usage.updated") {
+      const usage = payload.usage;
+      const cost =
+        usage && typeof usage === "object"
+          ? (usage as Record<string, unknown>).cost
+          : null;
+      if (cost && typeof cost === "object") {
+        const record = cost as Record<string, unknown>;
+        const total = typeof record.total === "number" ? record.total : null;
+        const currency = typeof record.currency === "string" ? record.currency : null;
+        if (total !== null && currency !== null) {
+          setRunCost((previous) => ({
+            total: (previous?.total ?? 0) + total,
+            currency,
+          }));
+        }
+      }
+      return;
+    }
     if (event.type === "run.started") {
       const id = typeof payload.runId === "string" ? payload.runId : null;
       if (id) setRunId(id);
@@ -476,6 +499,8 @@ export function useAgent() {
       setActiveRunPermissionMode(
         isPermissionMode(payload.permissionMode) ? payload.permissionMode : null,
       );
+      /* 新 run 从零累计花费；run 结束不清零，让结束后的花费落点留在界面上。 */
+      setRunCost(null);
       setActivity("Agent 正在思考");
       return;
     }
@@ -595,6 +620,8 @@ export function useAgent() {
       setActivity("Agent 正在思考");
       /* 新 run 的生效值要等后端 run.started 发布，先清掉上一次的残留。 */
       setActiveRunPermissionMode(null);
+      /* 花费同样从零开始；run.started 到达前先清掉上一次 run 的定格值。 */
+      setRunCost(null);
       try {
         const requestedSession = activeId;
         const result = await sendMessage(activeId, text, {
@@ -834,6 +861,7 @@ export function useAgent() {
     plan: detail?.plan ?? null,
     runId,
     activeRunPermissionMode,
+    runCost,
     connection,
     activity,
     error,
