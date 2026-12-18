@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApprovalCard } from "../src/components/ApprovalCard.js";
-import type { Approval, PermissionMode } from "../src/lib/types.js";
+import type { Approval, PermissionMode, ToolModeFacts } from "../src/lib/types.js";
 
 function makeApproval(overrides: Partial<Approval> = {}): Approval {
   return {
@@ -21,9 +21,19 @@ function approval(toolName: string, args: Record<string, unknown>): Approval {
   return makeApproval({ id: "ap-1", toolName, args });
 }
 
-function renderCard(value: Approval | string, args: Record<string, unknown> = {}) {
+function renderCard(
+  value: Approval | string,
+  args: Record<string, unknown> = {},
+  modeFacts?: ToolModeFacts,
+) {
   const item = typeof value === "string" ? approval(value, args) : value;
-  return render(<ApprovalCard approval={item} onDecision={vi.fn()} />);
+  return render(
+    <ApprovalCard approval={item} modeFacts={modeFacts} onDecision={vi.fn()} />,
+  );
+}
+
+function facts(overrides: Partial<ToolModeFacts> = {}): ToolModeFacts {
+  return { visible: true, approvalRequired: false, blocked: false, ...overrides };
 }
 
 describe("审批卡：本次 run 生效模式", () => {
@@ -66,10 +76,18 @@ describe("审批卡信息完整性", () => {
     expect(screen.getByText("shell_run")).toBeInTheDocument();
   });
 
-  it("forget 明确说明无法预览将删除的记忆内容", () => {
+  it("forget 无正文时保留「无法预览」降级警告", () => {
     renderCard("forget", { id: "mem-3f2a8c" });
     expect(screen.getByText("删除长期记忆")).toBeInTheDocument();
     expect(screen.getByText(/无法预览将删除的内容/)).toBeInTheDocument();
+  });
+
+  it("forget 有正文时展示将删除的记忆正文，不再显示降级警告", () => {
+    renderCard("forget", { id: "mem-3f2a8c", text: "用户偏好：用深色主题" });
+    expect(screen.getByText("删除长期记忆")).toBeInTheDocument();
+    expect(screen.getByText(/将删除这条记忆/)).toBeInTheDocument();
+    expect(screen.getByText("用户偏好：用深色主题")).toBeInTheDocument();
+    expect(screen.queryByText(/无法预览将删除的内容/)).toBeNull();
   });
 
   it("spawn_agent 如实说明子代理只读", () => {
@@ -115,5 +133,56 @@ describe("审批卡信息完整性", () => {
     renderCard("mcp_database_query", { query: "select 1" });
     expect(screen.getByText("MCP 外部工具")).toBeInTheDocument();
     expect(screen.getByText("mcp_database_query")).toBeInTheDocument();
+  });
+});
+
+describe("审批卡：四档 modes 风险分级（由内核派生事实驱动）", () => {
+  it("blocked 命中高风险档，徽标为「该模式禁止执行」", () => {
+    const { container } = renderCard(
+      "workspace_write",
+      { path: "a.ts" },
+      facts({ blocked: true, approvalRequired: true, visible: false }),
+    );
+    expect(container.querySelector(".approval-card")?.classList.contains("approval-risk-high")).toBe(true);
+    expect(screen.getByText("该模式禁止执行")).toBeInTheDocument();
+  });
+
+  it("仅 approvalRequired 命中高风险档，徽标为「该模式需审批」", () => {
+    const { container } = renderCard(
+      "workspace_write",
+      { path: "a.ts" },
+      facts({ approvalRequired: true, blocked: false, visible: true }),
+    );
+    expect(container.querySelector(".approval-card")?.classList.contains("approval-risk-high")).toBe(true);
+    expect(screen.getByText("该模式需审批")).toBeInTheDocument();
+  });
+
+  it("免审批且可见命中低风险档，徽标为「该模式免审批」", () => {
+    const { container } = renderCard(
+      "workspace_read",
+      { path: "a.ts" },
+      facts({ approvalRequired: false, visible: true, blocked: false }),
+    );
+    expect(container.querySelector(".approval-card")?.classList.contains("approval-risk-low")).toBe(true);
+    expect(screen.getByText("该模式免审批")).toBeInTheDocument();
+  });
+
+  it("modeFacts 缺省时降级为现状外观，无风险 class 与徽标", () => {
+    const { container } = renderCard("workspace_write", { path: "a.ts" });
+    const card = container.querySelector(".approval-card");
+    expect(card?.classList.contains("approval-risk-high")).toBe(false);
+    expect(card?.classList.contains("approval-risk-low")).toBe(false);
+    expect(screen.queryByText(/该模式(禁止执行|需审批|免审批)/)).toBeNull();
+  });
+
+  it("免审批但不可见（既非 blocked 也非需审批）不定档，降级现状", () => {
+    const { container } = renderCard(
+      "workspace_write",
+      { path: "a.ts" },
+      facts({ approvalRequired: false, visible: false, blocked: false }),
+    );
+    const card = container.querySelector(".approval-card");
+    expect(card?.classList.contains("approval-risk-high")).toBe(false);
+    expect(card?.classList.contains("approval-risk-low")).toBe(false);
   });
 });

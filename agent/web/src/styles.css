@@ -2308,6 +2308,42 @@ kbd {
   padding: 12px;
 }
 
+/* 风险分级由内核 modes 派生事实驱动（见 ApprovalCard.riskTierOf）：
+   低风险=中性弱化，高风险=--bad 强调；两套主题各自保证正文 ≥4.5:1。 */
+.approval-risk-low {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--muted) 6%, transparent);
+}
+
+.approval-risk-high {
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line));
+  background: color-mix(in srgb, var(--bad) 9%, transparent);
+}
+
+.approval-risk-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.approval-risk-high .approval-risk-badge {
+  border-color: color-mix(in srgb, var(--bad) 45%, var(--line));
+  background: color-mix(in srgb, var(--bad) 18%, transparent);
+  color: var(--bad);
+}
+
+.approval-risk-low .approval-risk-badge {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--good) 12%, transparent);
+  color: var(--good);
+}
+
 .approval-card + .approval-card {
   margin-top: 9px;
 }

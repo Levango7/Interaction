@@ -4,8 +4,11 @@ import type {
   Plan,
   Session,
   Task,
+  ToolCatalogEntry,
+  ToolModeFacts,
   Workspace,
 } from "../lib/types.js";
+import { isPermissionMode } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { compactPath, statusLabel } from "../lib/format.js";
 import { ApprovalCard } from "./ApprovalCard.js";
@@ -22,7 +25,7 @@ interface InspectorProps {
   projectName?: string | null;
   workspace: Workspace | null;
   tasks: Task[];
-  tools: Array<{ name: string; description: string; requiresApproval: boolean }>;
+  tools: ToolCatalogEntry[];
   activity: string | null;
   mode: "workbench" | "functions";
   onOpenView: (view: AppView) => void;
@@ -39,6 +42,20 @@ function EmptyBlock({ icon, text }: { icon: IconName; text: string }) {
       <span>{text}</span>
     </div>
   );
+}
+
+/**
+ * 按工具名查内核发布的四档派生事实；索引键用建卡那次的生效模式，
+ * 与 ApprovalCard 的 effectiveMode 同源。查不到 / 老行缺字段 → undefined，
+ * ApprovalCard 降级为现状外观，不自行重算策略。
+ */
+function modeFactsForApproval(
+  approval: Approval,
+  tools: ToolCatalogEntry[],
+): ToolModeFacts | undefined {
+  if (!isPermissionMode(approval.permissionMode)) return undefined;
+  const tool = tools.find((item) => item.name === approval.toolName);
+  return tool?.modes[approval.permissionMode];
 }
 
 export function Inspector({
@@ -125,6 +142,7 @@ export function Inspector({
               <ApprovalCard
                 key={approval.id}
                 approval={approval}
+                modeFacts={modeFactsForApproval(approval, tools)}
                 onDecision={onDecision}
               />
             ))}

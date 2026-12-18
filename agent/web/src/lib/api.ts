@@ -11,6 +11,7 @@ import type {
   Session,
   SessionDetail,
   Task,
+  ToolCatalogEntry,
   UsageSnapshot,
   UsageSummary,
   Workspace,
@@ -171,9 +172,7 @@ export function deleteTask(taskId: string): Promise<{ deleted: true }> {
   });
 }
 
-export function getTools(): Promise<{
-  tools: Array<{ name: string; description: string; requiresApproval: boolean }>;
-}> {
+export function getTools(): Promise<{ tools: ToolCatalogEntry[] }> {
   return request("/api/tools");
 }
 

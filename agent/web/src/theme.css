@@ -163,6 +163,35 @@ body {
   color: #7d2b22;
 }
 
+/* 亮色下的风险分级：低风险中性弱化、高风险用压深的红，正文对比度 ≥4.5:1。 */
+:root[data-theme="light"] .approval-risk-low {
+  border-color: var(--line-strong);
+  background: #f7f2e9;
+}
+
+:root[data-theme="light"] .approval-risk-high {
+  border-color: rgba(173, 63, 50, 0.38);
+  background: rgba(173, 63, 50, 0.07);
+}
+
+:root[data-theme="light"] .approval-risk-badge {
+  border-color: var(--line-strong);
+  background: var(--accent-soft);
+  color: #2a2118;
+}
+
+:root[data-theme="light"] .approval-risk-high .approval-risk-badge {
+  border-color: rgba(173, 63, 50, 0.38);
+  background: rgba(173, 63, 50, 0.12);
+  color: #7d2b22;
+}
+
+:root[data-theme="light"] .approval-risk-low .approval-risk-badge {
+  border-color: rgba(47, 111, 168, 0.28);
+  background: rgba(47, 111, 168, 0.1);
+  color: #1d5a3c;
+}
+
 /* 亮色下这些文案原本是浅色字（深底专用），必须压深 */
 :root[data-theme="light"] .demo-banner {
   color: #6b5638;
