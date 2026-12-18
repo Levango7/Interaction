@@ -137,7 +137,7 @@ const PLACEHOLDER_CATEGORY_IDS = [
   "vector",
   "sync",
   "archive",
-  "worktrees",
+  "worktree",
 ] as const;
 
 function SettingsPlaceholderNote({
@@ -834,93 +834,57 @@ export function SettingsView({
           desc: "内核与界面版本",
           icon: "refresh",
           status: health ? "v" + health.version : "未连接",
+          action: () => {
+            setActiveCategoryId("version");
+            setQuery("");
+          },
         },
       ],
     },
   ];
 
-  /* 26 个设置项按「基础设置 / Agent 能力 / 数据与统计 / 其他」重组为 21 个分类页；
-     分组标题与分类名对齐主流桌面应用的设置结构，而不是只给四个大分组。 */
-  const catalog: SettingsCategory[] = [
-    { id: "general", section: "基础设置", title: "常规", itemIds: ["user"] },
-    {
-      id: "appearance",
-      section: "基础设置",
-      title: "外观",
-      itemIds: [
-        "appearance",
-        "theme",
-        "wallpaper",
-        "layout",
-        "font-cjk",
-        "font-latin",
-        "font-size",
-        "code-font",
-        "code-size",
-        "motion",
-      ],
-    },
-    {
-      id: "workspaces",
-      section: "基础设置",
-      title: "工作空间",
-      itemIds: [
-        "workspace-current",
-        "workspace-switch",
-        "workspace-create",
-        "project-create",
-        "workspace-root",
-      ],
-    },
-    { id: "chat", section: "基础设置", title: "对话", itemIds: ["send-key"] },
-    { id: "model", section: "基础设置", title: "模型设置", itemIds: ["model"] },
-    { id: "browser", section: "基础设置", title: "浏览器控制", itemIds: ["browser"] },
-    { id: "device", section: "基础设置", title: "电脑控制", itemIds: ["device"] },
-    { id: "remote", section: "基础设置", title: "远程设备", itemIds: ["remote"] },
-    { id: "automation", section: "基础设置", title: "自动化", itemIds: ["schedules"] },
-    {
-      id: "shortcuts",
-      section: "基础设置",
-      title: "键盘快捷键",
-      itemIds: ["shortcuts"],
-    },
-    { id: "persona", section: "Agent 能力", title: "个性化", itemIds: ["mode"] },
-    {
-      id: "behavior",
-      section: "Agent 能力",
-      title: "行为与工具",
-      itemIds: ["tools"],
-    },
-    { id: "memory", section: "Agent 能力", title: "记忆", itemIds: ["memory"] },
-    { id: "subagent", section: "Agent 能力", title: "子智能体", itemIds: ["subagent"] },
-    { id: "plugins", section: "Agent 能力", title: "插件", itemIds: ["plugins"] },
-    { id: "mcp", section: "Agent 能力", title: "MCP 服务器", itemIds: ["mcp"] },
-    { id: "skills", section: "Agent 能力", title: "技能", itemIds: ["skills"] },
-    { id: "command", section: "Agent 能力", title: "命令", itemIds: ["command"] },
-    { id: "hooks", section: "Agent 能力", title: "钩子", itemIds: ["hooks"] },
-    { id: "vector", section: "Agent 能力", title: "向量搜索", itemIds: ["vector"] },
-    { id: "sync", section: "数据与统计", title: "数据同步", itemIds: ["sync"] },
-    { id: "usage", section: "数据与统计", title: "使用统计", itemIds: ["usage"] },
-    { id: "projects", section: "数据与统计", title: "项目管理", itemIds: ["local"] },
-    { id: "worktrees", section: "数据与统计", title: "Worktrees", itemIds: ["worktree"] },
-    { id: "archive", section: "数据与统计", title: "归档", itemIds: ["archive"] },
-    { id: "version", section: "其他", title: "版本", itemIds: ["version"] },
-  ];
+  /* 设置项按 groups 的 5 个分组合并为 5 个分类页（审查决策 4）：
+     原来 26 页里 24 页只有单条，用户要点击 26 次才能看完 39 项；合并后单页承载整组，
+     那 12 个「整页只有一条占位/只读信息」的空页自然消失。catalog 由 groups 生成，
+     与 groups 单一真相源 —— 新增 item 只需进 groups，不再两头维护 itemIds。
+     usage / version 是面板态虚拟 id（不在导航里，由 data 分组内的 item action 进入）。 */
+  const PANEL_SECTION = "数据与统计" as const;
+  const catalog: SettingsCategory[] = groups.map((group) => ({
+    id: group.id,
+    section:
+      group.id === "agent"
+        ? "Agent 能力"
+        : group.id === "data"
+          ? PANEL_SECTION
+          : "基础设置",
+    title: group.title,
+    itemIds: group.items.map((item) => item.id),
+  }));
   const sections: SettingsCategory["section"][] = [
     "基础设置",
     "Agent 能力",
     "数据与统计",
-    "其他",
   ];
   const itemIndex = new Map<string, SettingsItem>(
     groups.flatMap((group) =>
       group.items.map((item) => [item.id, item] as const),
     ),
   );
-  const activeCategory = (catalog.find((item) => item.id === activeCategoryId) ??
-    catalog[0])!;
-  /* 用量不是主导航视图：仅在设置页「使用统计」分类内承载同一个 UsageView。 */
+  /* 深链兼容：模型引导仍传 item id "model"（不是分组 id），把它解析到所属分组；
+     usage / version 是面板态虚拟 id，不落到分组。 */
+  const categoryFor = (id: string): SettingsCategory | undefined => {
+    const direct = catalog.find((item) => item.id === id);
+    if (direct) return direct;
+    if (id === "usage" || id === "version") return undefined;
+    const owner = groups.find((group) =>
+      group.items.some((item) => item.id === id),
+    );
+    return owner ? catalog.find((item) => item.id === owner.id) : undefined;
+  };
+  const activeCategory = categoryFor(activeCategoryId) ?? catalog[0]!;
+  /* 用量 / 版本不是主导航视图：由分组内的 item action 进入面板态。 */
   const showUsagePanel = !query.trim() && activeCategoryId === "usage";
+  const showVersionPanel = !query.trim() && activeCategoryId === "version";
 
   const renderControl = (control: NonNullable<SettingsItem["control"]>) => {
     if (control === "mode") {
@@ -1404,15 +1368,19 @@ export function SettingsView({
               <div className="settings-nav-section" key={section}>
                 <span className="settings-nav-title">{section}</span>
                 {list.map((category) => {
-                  const pending = modelSetupHint && category.id === "model";
+                  const pending =
+                    modelSetupHint && category.itemIds.includes("model");
+                  const current =
+                    !query &&
+                    !showUsagePanel &&
+                    !showVersionPanel &&
+                    activeCategory.id === category.id;
                   return (
                     <button
                       key={category.id}
                       type="button"
                       className={pending ? "model-setup-pending" : ""}
-                      aria-current={
-                        !query && activeCategoryId === category.id ? "page" : undefined
-                      }
+                      aria-current={current ? "page" : undefined}
                       onClick={() => {
                         setActiveCategoryId(category.id);
                         setQuery("");
@@ -1456,23 +1424,21 @@ export function SettingsView({
         <div className="settings-groups">
           {showUsagePanel ? (
             <UsageView demo={Boolean(health?.model.demo)} />
+          ) : showVersionPanel ? (
+            <VersionPanel health={health} />
           ) : (
             matched.map(({ category, items: categoryItems }) => {
-          /* 非搜索态：usage 整块换成 UsageView；version 整块换成真面板。
-             9 个无能力分类保留灰显行 + 说明卡；搜索态一律走普通 item 行。 */
+          /* 非搜索态：每项无能力设置保留灰显行 + 说明卡；搜索态一律走普通 item 行。 */
           const isSearching = Boolean(query.trim());
-          const isVersion = !isSearching && category.id === "version";
-          const placeholderItem =
-            !isSearching && PLACEHOLDER_CATEGORY_IDS.includes(category.id as (typeof PLACEHOLDER_CATEGORY_IDS)[number])
-              ? categoryItems[0]
-              : undefined;
+          const placeholderItems = isSearching
+            ? []
+            : categoryItems.filter((item) =>
+                PLACEHOLDER_CATEGORY_IDS.includes(
+                  item.id as (typeof PLACEHOLDER_CATEGORY_IDS)[number],
+                ),
+              );
           return (
-          <section
-            className={
-              "settings-group" + (isVersion ? " settings-group-panel" : "")
-            }
-            key={category.id}
-          >
+          <section className="settings-group" key={category.id}>
             {isSearching && (
               <header className="settings-group-head">
                 <div>
@@ -1481,9 +1447,6 @@ export function SettingsView({
                 <span className="settings-group-count">{categoryItems.length}</span>
               </header>
             )}
-            {isVersion ? (
-              <VersionPanel health={health} />
-            ) : (
             <div className="settings-items">
               {categoryItems.map((item) => {
                 /* 三种行：action = 真入口；control = 行内主题控件；其余 = 只读展示。
@@ -1561,16 +1524,16 @@ export function SettingsView({
                   </div>
                 );
               })}
-              {placeholderItem && (
+              {placeholderItems.map((item) => (
                 <SettingsPlaceholderNote
-                  icon={placeholderItem.icon}
-                  title={placeholderItem.name}
-                  reason={placeholderReason(placeholderItem.desc)}
-                  categoryId={category.id}
+                  key={item.id}
+                  icon={item.icon}
+                  title={item.name}
+                  reason={placeholderReason(item.desc)}
+                  categoryId={item.id}
                 />
-              )}
+              ))}
             </div>
-            )}
           </section>
           );
             })
