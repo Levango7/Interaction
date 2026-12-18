@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { formatCost } from "../lib/format.js";
 import type { ChatMessage } from "../lib/types.js";
 import { EmptyState } from "./EmptyState.js";
 import { MessageView } from "./MessageView.js";
@@ -10,7 +11,20 @@ interface ChatTimelineProps {
   workspaceName: string | null;
   projectName: string | null;
   taskCount: number;
+  /** 本次 run 的估算花费；结束后定格保留，与 token 预算估算语义不同。 */
+  runCost?: { total: number; currency: string } | null;
   onSuggestion: (prompt: string) => void;
+}
+
+/** 花费落点独立于 agent-activity：run 结束后 activity 清空，但花费要留在界面上。 */
+function RunCostLine({ runCost }: { runCost: { total: number; currency: string } | null }) {
+  if (!runCost) return null;
+  return (
+    <div className="permission-effective-note run-cost-line" data-testid="run-cost">
+      <span>本次花费（估算，以账单为准）</span>
+      <strong>{formatCost(runCost.total, runCost.currency)}</strong>
+    </div>
+  );
 }
 
 export function ChatTimeline({
@@ -20,6 +34,7 @@ export function ChatTimeline({
   workspaceName,
   projectName,
   taskCount,
+  runCost = null,
   onSuggestion,
 }: ChatTimelineProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -44,6 +59,7 @@ export function ChatTimeline({
           taskCount={taskCount}
           onPick={onSuggestion}
         />
+        <RunCostLine runCost={runCost} />
       </div>
     );
   }
@@ -60,6 +76,7 @@ export function ChatTimeline({
             <span>{activity ?? "Agent 正在处理"}</span>
           </div>
         )}
+        <RunCostLine runCost={runCost} />
         <div ref={endRef} />
       </div>
     </div>

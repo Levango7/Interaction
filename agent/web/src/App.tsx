@@ -342,6 +342,9 @@ export default function App() {
               <span>
                 当前是演示内核。设置 <code>AGENT_MODEL_API_KEY</code> 后重启即可接真实模型。
               </span>
+              <button type="button" className="model-setup-action" onClick={goToModelSetup}>
+                去配置模型
+              </button>
             </div>
           )
         )}
@@ -374,6 +377,7 @@ export default function App() {
               workspaceName={agent.currentWorkspace?.name ?? null}
               projectName={agent.currentProject?.name ?? null}
               taskCount={agent.tasks.length}
+              runCost={agent.runCost}
               onSuggestion={(prompt) => void agent.send(prompt, { permissionMode })}
             />
             {agent.pendingApprovals.length > 0 && (
@@ -403,6 +407,9 @@ export default function App() {
               modeDiffers={modeDiffers}
               onPermissionModeChange={(mode) => void agent.setPermissionMode(mode)}
               onLoadContext={agent.loadContextUsage}
+              demo={Boolean(agent.health?.model.demo)}
+              needsModelSetup={needsModelSetup}
+              onOpenModelSetup={goToModelSetup}
             />
           </>
         ) : view === "projects" ? (

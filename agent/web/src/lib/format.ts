@@ -35,3 +35,22 @@ export function prettyJson(value: unknown): string {
     return String(value);
   }
 }
+
+export function formatTokens(tokens: number): string {
+  return tokens >= 1000 ? (tokens / 1000).toFixed(1) + "k" : String(tokens);
+}
+
+/**
+ * 单次调用金额格式化，金额主单位（非分）。
+ * - 0 原样显示 `${currency}0`，不伪装成「< 0.000001」；
+ * - 大于 0 但小于最小可显示精度 1e-6：显示上界 `< ${currency}0.000001`，
+ *   避免 toFixed(6) 四舍五入成 0 后谎报「没花钱」（原 ¥0 bug）；
+ * - 其余按量级自适应精度（<0.01 六位 / <1 四位 / 否则两位），末尾去多余的 0。
+ */
+export function formatCost(amount: number, currency: string): string {
+  if (amount === 0) return `${currency}0`;
+  if (amount > 0 && amount < 1e-6) return `< ${currency}0.000001`;
+  const digits = amount < 0.01 ? 6 : amount < 1 ? 4 : 2;
+  const text = amount.toFixed(digits).replace(/0+$/, "").replace(/\.$/, "");
+  return `${currency}${text}`;
+}
