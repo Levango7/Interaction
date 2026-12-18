@@ -7,6 +7,7 @@ import type {
 import { desktopApi } from "../lib/desktop.js";
 import { compactPath, statusLabel } from "../lib/format.js";
 import { BrandMark } from "./BrandMark.js";
+import { toolLabel } from "./ApprovalCard.js";
 import { Icon } from "./Icon.js";
 
 export type UtilityPanelKind = "user" | "notifications" | "settings";
@@ -180,8 +181,8 @@ export function UtilityPanel({
                       <Icon name="shield" size={15} />
                     </span>
                     <span className="notice-copy">
-                      <strong>待审批：{approval.toolName}</strong>
-                      <span>点击打开任务控制台处理</span>
+                      <strong>待审批：{toolLabel(approval.toolName)}</strong>
+                      <span>{approval.toolName} · 点击打开审批卡</span>
                     </span>
                     <Icon name="chevron" size={14} />
                   </button>

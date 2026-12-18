@@ -70,6 +70,14 @@ describe("侧栏 IA", () => {
     expect(screen.queryByRole("button", { name: "用量" })).toBeNull();
   });
 
+  it("主导航第一项是对话，点击回到聊天视图", async () => {
+    const { onView } = renderSidebar();
+    const chat = screen.getByRole("button", { name: "对话" });
+    expect(chat).toBeInTheDocument();
+    await userEvent.click(chat);
+    expect(onView).toHaveBeenCalledWith("chat");
+  });
+
   it("不再渲染会话列表与「新建会话」行", () => {
     renderSidebar();
     expect(screen.queryByText("新建会话")).toBeNull();

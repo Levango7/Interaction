@@ -63,6 +63,7 @@ export function Inspector({
   const doing = tasks.filter((task) => task.status === "doing").length;
   const webTool = tools.find((tool) => tool.name.includes("web"));
   const memoryTool = tools.find((tool) => tool.name.includes("remember"));
+  const mcpTool = tools.find((tool) => tool.name.startsWith("mcp_"));
   const runningSteps = (plan?.steps ?? [])
     .filter((step) => step.status === "running")
     .slice(0, 4);
@@ -178,13 +179,8 @@ export function Inspector({
 
         <PlanPanel plan={plan} />
 
-        <InspectorSection id="subagents" title="子代理" count={0}>
-          <EmptyBlock icon="layers" text="多代理编排尚未启用。" />
-        </InspectorSection>
-
-        <InspectorSection id="deliverables" title="交付物" count={0}>
-          <EmptyBlock icon="file" text="暂无产物；工具写入后会出现在这里。" />
-        </InspectorSection>
+        {/* 子代理与交付物尚无内核事件接线：不在这里渲染固定 0 的假空态。
+            等 /api 事件提供可消费的列表后再恢复这两组卡片。 */}
 
         <InspectorSection
           id="capabilities"
@@ -204,13 +200,13 @@ export function Inspector({
             </div>
             <div>
               <Icon name="sparkles" size={14} />
-              <span>Skill</span>
-              <em>{tools.length} 个内置工具</em>
+              <span>Skill · 内置工具</span>
+              <em>{tools.length} 个工具</em>
             </div>
             <div>
               <Icon name="terminal" size={14} />
               <span>MCP</span>
-              <em>未配置</em>
+              <em>{mcpTool ? "可用" : "未配置"}</em>
             </div>
           </div>
         </InspectorSection>
@@ -235,10 +231,12 @@ export function Inspector({
               <dt>模型</dt>
               <dd>{health?.model.name ?? "—"}</dd>
             </div>
-            <div>
-              <dt>审批</dt>
-              <dd>{pending.length === 0 ? "无待处理" : pending.length + " 项待处理"}</dd>
-            </div>
+            {pending.length > 0 && (
+              <div>
+                <dt>审批</dt>
+                <dd>{pending.length + " 项待处理"}</dd>
+              </div>
+            )}
           </dl>
         </InspectorSection>
 

@@ -710,6 +710,26 @@ export function useAgent() {
   const approve = useCallback(
     async (approvalId: string, decision: "approve" | "reject") => {
       setError(null);
+      /* SSE 断流时也要立刻从待审批列表里移除：服务端已处理后再点一次只会 409。
+         失败则把原状态放回去，不把网络错误伪装成已处理。 */
+      const previous =
+        detail?.approvals.find((item) => item.id === approvalId)?.status ?? null;
+      setDetail((current) =>
+        current
+          ? {
+              ...current,
+              approvals: current.approvals.map((item) =>
+                item.id === approvalId
+                  ? {
+                      ...item,
+                      status: decision === "approve" ? "approved" : "rejected",
+                      resolvedAt: Date.now(),
+                    }
+                  : item,
+              ),
+            }
+          : current,
+      );
       try {
         const owner = activeIdRef.current;
         const result = await resolveApproval(approvalId, decision);
@@ -717,10 +737,24 @@ export function useAgent() {
           setRunId(result.runId);
         }
       } catch (cause) {
+        if (previous) {
+          setDetail((current) =>
+            current
+              ? {
+                  ...current,
+                  approvals: current.approvals.map((item) =>
+                    item.id === approvalId
+                      ? { ...item, status: previous as Approval["status"] }
+                      : item,
+                  ),
+                }
+              : current,
+          );
+        }
         setError(cause instanceof Error ? cause.message : String(cause));
       }
     },
-    [],
+    [detail],
   );
 
   const stop = useCallback(async () => {
