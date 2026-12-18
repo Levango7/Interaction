@@ -51,29 +51,62 @@ function authHeaders(): Record<string, string> {
   return authToken ? { authorization: "Bearer " + authToken } : {};
 }
 
+/**
+ * 普通请求的默认超时。SSE 长连接（streamEvents）不套这个上限，
+ * 它由调用方自己持有 AbortSignal 管生命周期。
+ */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: {
-      "content-type": "application/json",
-      ...authHeaders(),
-      ...(init?.headers ?? {}),
-    },
-    credentials: "same-origin",
-  });
-  const contentType = response.headers.get("content-type") ?? "";
-  const body = contentType.includes("application/json")
-    ? ((await response.json()) as Record<string, unknown>)
-    : null;
-  if (!response.ok || !body || body.ok !== true) {
-    const error = (body?.error ?? {}) as Record<string, unknown>;
-    throw new ApiError(
-      response.status,
-      typeof error.code === "string" ? error.code : "request_failed",
-      typeof error.message === "string" ? error.message : "request failed",
-    );
+  /* 默认超时：没有外部 signal 时自建 AbortController 到点 abort；
+     外部传了 signal（如 getUsageSummary 的切页取消）则把它并进来，两边都能停。 */
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const outerSignal = init?.signal;
+  const onOuterAbort = () => controller.abort();
+  if (outerSignal) {
+    if (outerSignal.aborted) controller.abort();
+    else outerSignal.addEventListener("abort", onOuterAbort, { once: true });
   }
-  return body.data as T;
+
+  try {
+    const response = await fetch(path, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        "content-type": "application/json",
+        ...authHeaders(),
+        ...(init?.headers ?? {}),
+      },
+      credentials: "same-origin",
+    });
+    const contentType = response.headers.get("content-type") ?? "";
+    const body = contentType.includes("application/json")
+      ? ((await response.json()) as Record<string, unknown>)
+      : null;
+    if (!response.ok || !body || body.ok !== true) {
+      const error = (body?.error ?? {}) as Record<string, unknown>;
+      throw new ApiError(
+        response.status,
+        typeof error.code === "string" ? error.code : "request_failed",
+        typeof error.message === "string" ? error.message : "request failed",
+      );
+    }
+    return body.data as T;
+  } catch (cause) {
+    /* 超时与外部取消都会 abort；只有「我们自己的计时器先到」才判超时。 */
+    if (timedOut) {
+      throw new ApiError(408, "request_timeout", "request timed out");
+    }
+    throw cause;
+  } finally {
+    clearTimeout(timer);
+    outerSignal?.removeEventListener("abort", onOuterAbort);
+  }
 }
 
 export function getHealth(): Promise<Health> {

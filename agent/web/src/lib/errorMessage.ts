@@ -1,0 +1,49 @@
+import { ApiError } from "./api.js";
+
+/**
+ * 错误文案中文映射。
+ *
+ * 错误码来源：后端 HTTP envelope 的 `error.code`（由 ApiError 携带）与前端本地码
+ * （request_failed / request_timeout / stream_failed）。界面上不该把英文原样丢给用户，
+ * 统一经这里转成可读中文；未知码再退回原始 message，仍不可读时给兜底文案。
+ */
+const ERROR_MESSAGES: Record<string, string> = {
+  request_failed: "请求失败，请稍后重试",
+  request_timeout: "请求超时，请检查网络后重试",
+  stream_failed: "事件流已中断，正在尝试重新连接",
+  approval_rejected: "审批被拒绝",
+  approval_already_consumed: "该审批已被处理，无需重复操作",
+  approval_arguments_changed: "审批参数已变化，请重新发起",
+  unknown_tool: "未知工具",
+  tool_not_allowed: "该工具在当前场景下不可用",
+  tool_not_available_in_mode: "该工具在当前权限模式下不可用",
+  bad_request: "请求参数有误",
+  not_found: "请求的资源不存在",
+  unauthorized: "登录状态已失效，请重新连接",
+  forbidden: "没有权限执行此操作",
+  internal_error: "服务内部错误，请稍后重试",
+  read_only_mode: "当前处于只读模式，只能读取，不能修改",
+  plan_mode_write_blocked: "当前为计划模式，只出计划，不执行写入",
+};
+
+const NETWORK_ERROR_MESSAGE = "网络连接失败，请检查网络后重试";
+const FALLBACK_MESSAGE = "发生未知错误，请稍后重试";
+
+/** fetch 网络层失败在各引擎下的典型措辞（Chrome/Node/WebKit）。 */
+const NETWORK_ERROR_PATTERN =
+  /failed to fetch|networkerror|network request failed|load failed|err_network/i;
+
+/** 把任意异常/错误码转成给用户看的中文文案（不抛错、总有返回）。 */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return ERROR_MESSAGES[error.code] ?? (error.message || "请求失败，请稍后重试");
+  }
+  if (error instanceof Error) {
+    if (NETWORK_ERROR_PATTERN.test(error.message)) return NETWORK_ERROR_MESSAGE;
+    return error.message || FALLBACK_MESSAGE;
+  }
+  if (typeof error === "string") {
+    return ERROR_MESSAGES[error] ?? (error || FALLBACK_MESSAGE);
+  }
+  return FALLBACK_MESSAGE;
+}
