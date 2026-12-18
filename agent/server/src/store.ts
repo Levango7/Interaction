@@ -1202,6 +1202,14 @@ export class AgentStore {
       .sort((a, b) => b.score - a.score || b.updatedAt - a.updatedAt);
   }
 
+  /** 按 id 读单条记忆：供 forget 审批载荷预览正文；未命中返回 undefined。 */
+  getMemory(id: string): Memory | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM memories WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapMemory(row) : undefined;
+  }
+
   deleteMemory(id: string): boolean {
     const result = this.db
       .prepare(`DELETE FROM memories WHERE id = ?`)
