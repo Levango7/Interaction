@@ -1,10 +1,12 @@
 import { isPermissionMode, PERMISSION_NOTES } from "../lib/types.js";
-import type { Approval } from "../lib/types.js";
+import type { Approval, ToolModeFacts } from "../lib/types.js";
 import { prettyJson } from "../lib/format.js";
 import { Icon } from "./Icon.js";
 
 interface ApprovalCardProps {
   approval: Approval;
+  /** 内核发布的四档派生事实（按建卡模式索引）；缺省时降级为现状外观。 */
+  modeFacts?: ToolModeFacts;
   onDecision: (id: string, decision: "approve" | "reject") => void;
 }
 
@@ -30,7 +32,23 @@ export function toolLabel(name: string): string {
   return labels[name] ?? name;
 }
 
-export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
+/**
+ * 风险档由内核发布的 modes 派生事实决定，前端不维护工具名白名单、不重算策略。
+ * - 高风险：该模式下被禁止执行（blocked）或仍需审批（approvalRequired）；
+ *   blocked 更醒目——它表示该模式根本不允许执行却仍出现待审批卡。
+ * - 低风险：该模式下免审批且对模型可见（approvalRequired===false && visible）。
+ * - 其余（含 modeFacts 缺失）：不定档，降级为现状外观。
+ */
+export type RiskTier = "high" | "low" | null;
+
+export function riskTierOf(modeFacts: ToolModeFacts | undefined): RiskTier {
+  if (!modeFacts) return null;
+  if (modeFacts.blocked || modeFacts.approvalRequired) return "high";
+  if (!modeFacts.approvalRequired && modeFacts.visible) return "low";
+  return null;
+}
+
+export function ApprovalCard({ approval, onDecision, modeFacts }: ApprovalCardProps) {
   const args =
     approval.args && typeof approval.args === "object" && !Array.isArray(approval.args)
       ? (approval.args as Record<string, unknown>)
@@ -53,8 +71,15 @@ export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
   const effectiveMode = isPermissionMode(approval.permissionMode)
     ? approval.permissionMode
     : null;
+  const riskTier = riskTierOf(modeFacts);
+  const riskClass =
+    riskTier === "high"
+      ? " approval-risk-high"
+      : riskTier === "low"
+        ? " approval-risk-low"
+        : "";
   return (
-    <section className="approval-card">
+    <section className={"approval-card" + riskClass}>
       <header>
         <span className="approval-icon">
           <Icon name="shield" size={16} />
@@ -62,6 +87,16 @@ export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
         <div>
           <div className="approval-heading-row">
             <span className="eyebrow">需要审批</span>
+            {riskTier === "high" && (
+              <span className="approval-risk-badge" data-risk="high">
+                {modeFacts?.blocked ? "该模式禁止执行" : "该模式需审批"}
+              </span>
+            )}
+            {riskTier === "low" && (
+              <span className="approval-risk-badge" data-risk="low">
+                该模式免审批
+              </span>
+            )}
             {effectiveMode && effectiveMode !== "ask" && (
               <span className="approval-mode-note">
                 {"本次运行实际生效：" + PERMISSION_NOTES[effectiveMode]}
@@ -103,13 +138,19 @@ export function ApprovalCard({ approval, onDecision }: ApprovalCardProps) {
         </div>
       )}
       {noteContent && <pre className="approval-preview">{previewText(noteContent)}</pre>}
+      {isForget && memoryText && (
+        <div className="approval-target">
+          <Icon name="trash" size={14} />
+          <span>将删除这条记忆{memoryId ? "（" + memoryId + "）" : ""}</span>
+        </div>
+      )}
       {memoryText && <pre className="approval-preview">{previewText(memoryText)}</pre>}
       {isDelete && (
         <div className="approval-warning" role="note">
           删除不可撤销，且没有回收站；目录删除会连同其内容一起删除。
         </div>
       )}
-      {isForget && memoryId && (
+      {isForget && !memoryText && memoryId && (
         <div className="approval-warning" role="note">
           当前审批只拿到记忆 ID，无法预览将删除的内容。拒绝是更安全的默认操作。
         </div>

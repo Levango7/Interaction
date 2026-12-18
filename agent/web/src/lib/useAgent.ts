@@ -37,6 +37,7 @@ import type {
   Session,
   SessionDetail,
   Task,
+  ToolCatalogEntry,
   UsageSnapshot,
 } from "./types.js";
 
@@ -68,9 +69,7 @@ export function useAgent() {
   );
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tasksFor, setTasksFor] = useState<string | null>(null);
-  const [tools, setTools] = useState<
-    Array<{ name: string; description: string; requiresApproval: boolean }>
-  >([]);
+  const [tools, setTools] = useState<ToolCatalogEntry[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [streaming, setStreaming] = useState<Record<string, string>>({});

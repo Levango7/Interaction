@@ -33,6 +33,34 @@ export const PERMISSION_NOTES: Record<PermissionMode, string> = {
   acceptEdits: "编辑免批，命令仍审批",
 };
 
+/** 工具来源；镜像 server/src/types.ts 的 ToolSource，字段逐一对齐。 */
+export type ToolSource = "builtin" | "external" | "scene-pack" | "mcp" | "plugin";
+
+/**
+ * 某工具在某一权限模式下的派生事实（由内核 permission-policy 预计算并发布）。
+ * 前端只渲染，不自行重算策略；镜像 server/src/types.ts 的 ToolModeFacts。
+ */
+export interface ToolModeFacts {
+  visible: boolean;
+  approvalRequired: boolean;
+  blocked: boolean;
+}
+
+/**
+ * GET /api/tools 发布的工具目录条目。镜像 server/src/types.ts 的 ToolCatalogEntry。
+ * modes 用 Partial：老内核/半配响应可能缺档，读取方守卫后降级为现状外观。
+ */
+export interface ToolCatalogEntry {
+  name: string;
+  description: string;
+  requiresApproval: boolean;
+  readOnly: boolean;
+  parallelSafe: boolean;
+  autoApproveInAcceptEdits: boolean;
+  source: ToolSource;
+  modes: Partial<Record<PermissionMode, ToolModeFacts>>;
+}
+
 export interface Health {
   name: string;
   version: string;
