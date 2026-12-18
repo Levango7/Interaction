@@ -26,6 +26,7 @@ import {
   type SendOptions,
 } from "./api.js";
 import { desktopApi, type DesktopBootstrap } from "./desktop.js";
+import { errorMessage } from "./errorMessage.js";
 import type {
   AgentEvent,
   Approval,
@@ -57,6 +58,18 @@ function upsertApproval(approvals: Approval[], approval: Approval): Approval[] {
   const next = approvals.slice();
   next[index] = approval;
   return next;
+}
+
+/**
+ * 统一错误出口：把异常经 errorMessage 转成中文再写入 error 状态。
+ * 放在模块作用域（而非 hook 内的 useCallback），这样各 catch 处引用它不会触发
+ * react-hooks/exhaustive-deps 的新警告（agent lint 的 warning 数有硬上限）。
+ */
+function reportError(
+  setError: (message: string | null) => void,
+  cause: unknown,
+): void {
+  setError(errorMessage(cause));
 }
 
 export function useAgent() {
@@ -129,7 +142,7 @@ export function useAgent() {
       );
     } catch (cause) {
       if (activeIdRef.current !== id) return;
-      setError(cause instanceof Error ? cause.message : String(cause));
+      reportError(setError, cause);
     }
   }, []);
 
@@ -159,7 +172,7 @@ export function useAgent() {
       await selectSession(session.id);
       return session;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      reportError(setError, cause);
       return null;
     } finally {
       creatingRef.current = false;
@@ -234,7 +247,7 @@ export function useAgent() {
         await selectSession(session.session.id);
         return created.project;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
         return null;
       }
     },
@@ -257,7 +270,7 @@ export function useAgent() {
         await refreshTasks(currentProjectId);
         return created.workspace;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
         return null;
       }
     },
@@ -277,7 +290,7 @@ export function useAgent() {
         setTasks((current) => [created.task, ...current]);
         return created.task;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
         return null;
       }
     },
@@ -292,7 +305,7 @@ export function useAgent() {
           current.map((task) => (task.id === taskId ? updated.task : task)),
         );
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
       }
     },
     [],
@@ -303,7 +316,7 @@ export function useAgent() {
       await deleteTask(taskId);
       setTasks((current) => current.filter((task) => task.id !== taskId));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      reportError(setError, cause);
     }
   }, []);
 
@@ -371,7 +384,7 @@ export function useAgent() {
         }
       } catch (cause) {
         if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : String(cause));
+          reportError(setError, cause);
           setConnection("offline");
         }
       } finally {
@@ -514,7 +527,7 @@ export function useAgent() {
       setActivity(null);
       setStreaming({});
       if (event.type === "run.failed") {
-        setError(String(payload.message ?? "Agent run failed"));
+        setError(errorMessage(payload.message ?? "Agent run failed"));
       }
       return;
     }
@@ -545,7 +558,7 @@ export function useAgent() {
       } catch (cause) {
         if (closed || controller.signal.aborted) return;
         setConnection("offline");
-        if (cause instanceof ApiError) setError(cause.message);
+        if (cause instanceof ApiError) setError(errorMessage(cause));
         retryTimer = setTimeout(connect, 1800);
       }
     };
@@ -604,7 +617,7 @@ export function useAgent() {
             ? { ...current, session: revert(current.session) }
             : current,
         );
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
         return false;
       }
     },
@@ -633,7 +646,7 @@ export function useAgent() {
         }
         return true;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
         setActivity(null);
         return false;
       }
@@ -686,7 +699,7 @@ export function useAgent() {
         }
         return true;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
         setActivity(null);
         return false;
       } finally {
@@ -726,7 +739,7 @@ export function useAgent() {
         );
         return true;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
         return false;
       }
     },
@@ -777,7 +790,7 @@ export function useAgent() {
               : current,
           );
         }
-        setError(cause instanceof Error ? cause.message : String(cause));
+        reportError(setError, cause);
       }
     },
     [detail],
@@ -791,7 +804,7 @@ export function useAgent() {
       setActiveRunPermissionMode(null);
       setActivity(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      reportError(setError, cause);
     }
   }, [runId]);
 
