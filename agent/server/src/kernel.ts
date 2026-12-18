@@ -1578,13 +1578,23 @@ export class AgentKernel {
 
       if (approvalRequiredForMode(tool, run.permissionMode)) {
         if (!approval) {
+          /* forget 的审批卡要展示待删记忆正文：把 text 塞进展示用 args。
+             关键不变量：argsHash 仍基于原始 parsedArgs（只含 id），重入一致性
+             校验不变；dispatch 仍用 parsedArgs，执行行为零变化——text 只进审批展示。 */
+          const displayArgs =
+            call.name === "forget"
+              ? {
+                  ...parsedArgs,
+                  text: this.store.getMemory(String(parsedArgs.id))?.text ?? "",
+                }
+              : parsedArgs;
           const created = this.store.createApproval({
             sessionId: run.sessionId,
             runId: run.id,
             messageId: assistant.id,
             toolCallId: call.id,
             toolName: call.name,
-            args: parsedArgs,
+            args: displayArgs,
             argsHash,
             permissionMode: run.permissionMode,
           });

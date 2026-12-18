@@ -631,7 +631,6 @@ export const workspaceTools: ToolDefinition[] = [
     },
     requiresApproval: true,
     readOnly: false,
-    autoApproveInAcceptEdits: true,
     parse(input) {
       return deleteSchema.parse(input);
     },

@@ -208,6 +208,22 @@ describe("权限模式 — 内核判定", () => {
     await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
   });
 
+  it("acceptEdits: workspace_delete 不再免批（决策2）", async () => {
+    const kernel = kernelFor(
+      scriptedModel([
+        { name: "workspace_delete", arguments: JSON.stringify({ path: "notes.txt" }) },
+      ]),
+    );
+    const id = newSession();
+    await kernel.startRun(id, "delete a file", { permissionMode: "acceptEdits" });
+    const approval = await waitFor(() => store.listApprovals(id)[0]);
+    assert.equal(approval.toolName, "workspace_delete");
+    assert.equal(approval.permissionMode, "acceptEdits");
+    assert.equal(store.getSession(id)?.status, "waiting_approval");
+    await kernel.resolveApproval(approval.id, "rejected");
+    await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+  });
+
   it("read-only: 非只读工具仍被拒且不建审批（回归）", async () => {
     const kernel = kernelFor(new FakeModel());
     const id = newSession();
@@ -674,6 +690,12 @@ describe("权限模式 — HTTP 会话接口", () => {
     }, "plan 下写工具不可见且被禁止执行");
     assert.equal(write.modes["read-only"].visible, false);
     assert.equal(write.modes["read-only"].blocked, true);
+
+    const del = list.find((tool) => tool.name === "workspace_delete");
+    assert.ok(del, "/api/tools 应包含 workspace_delete");
+    assert.equal(del.requiresApproval, true);
+    assert.equal(del.autoApproveInAcceptEdits, false, "决策2：delete 不再声明 acceptEdits 免批");
+    assert.equal(del.modes.acceptEdits.approvalRequired, true, "acceptEdits 下删除仍必批");
 
     const read = list.find((tool) => tool.name === "workspace_read");
     assert.ok(read, "/api/tools 应包含 workspace_read");
