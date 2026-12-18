@@ -318,14 +318,14 @@ export default function App() {
           <div className="demo-banner model-setup-banner">
             <Icon name="sparkles" size={14} />
             <span>
-              当前尚未配置模型 Key，先用演示内核试试。要接自己的模型，去 设置 → 模型设置 填一下。
+              当前尚未配置模型 Key，先用演示内核试试。要接自己的模型，去 设置 → Agent → 大模型 填一下。
             </span>
             <button
               type="button"
               className="model-setup-action"
               onClick={goToModelSetup}
             >
-              去模型设置
+              去配置模型
             </button>
             <button
               type="button"

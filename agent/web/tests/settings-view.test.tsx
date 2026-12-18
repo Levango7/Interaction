@@ -56,13 +56,54 @@ function renderSettings(overrides: Partial<SettingsProps> = {}) {
   return props;
 }
 
+/* 26 个单项目分类按 groups 合并成 5 组后，旧用例里的分类名映射到所属分组；
+   usage / version 仍是面板态，由分组内 item action 进入。 */
+const GROUP_FOR: Record<string, string> = {
+  "常规": "通用",
+  "外观": "通用",
+  "对话": "通用",
+  "键盘快捷键": "通用",
+  "浏览器控制": "功能",
+  "电脑控制": "功能",
+  "远程设备": "功能",
+  "自动化": "功能",
+  "命令": "功能",
+  "个性化": "通用",
+  "模型设置": "Agent",
+  "行为与工具": "Agent",
+  "记忆": "Agent",
+  "子智能体": "Agent",
+  "插件": "Agent",
+  "MCP 服务器": "Agent",
+  "技能": "Agent",
+  "钩子": "Agent",
+  "向量搜索": "Agent",
+  "数据同步": "数据",
+  "使用统计": "数据",
+  "项目管理": "工作空间",
+  "Worktrees": "Agent",
+  "归档": "数据",
+  "版本": "数据",
+};
+
 async function openGroup(title: string): Promise<void> {
   const nav = screen.getByRole("navigation", { name: "设置分类" });
+  const groupTitle = GROUP_FOR[title] ?? title;
   const button = Array.from(nav.querySelectorAll("button")).find(
-    (item) => item.querySelector("span")?.textContent === title,
+    (item) => item.querySelector("span")?.textContent === groupTitle,
   );
-  if (!button) throw new Error("settings nav not found: " + title);
+  if (!button) throw new Error("settings nav not found: " + groupTitle);
   await userEvent.click(button);
+}
+
+async function openUsagePanel(): Promise<void> {
+  await openGroup("数据");
+  await userEvent.click(findItem("用量统计"));
+}
+
+async function openVersionPanel(): Promise<void> {
+  await openGroup("数据");
+  await userEvent.click(findItem("版本更新"));
 }
 
 function groups(): HTMLElement[] {
@@ -146,35 +187,72 @@ afterEach(() => {
 });
 
 describe("设置独立页面", () => {
-  it("是全屏独立页：左栏按四段分组，默认显示常规", async () => {
+  it("是全屏独立页：左栏按三段分组、五个分组页，默认显示通用", async () => {
     renderSettings();
     const nav = screen.getByRole("navigation", { name: "设置分类" });
     expect(
       Array.from(nav.querySelectorAll(".settings-nav-title")).map(
         (item) => item.textContent,
       ),
-    ).toEqual(["基础设置", "Agent 能力", "数据与统计", "其他"]);
+    ).toEqual(["基础设置", "Agent 能力", "数据与统计"]);
+    expect(
+      Array.from(nav.querySelectorAll("button > span")).map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["通用", "功能", "工作空间", "Agent", "数据"]);
+    expect(nav.querySelectorAll("button")).toHaveLength(5);
+    const generalButton = Array.from(nav.querySelectorAll("button")).find(
+      (item) => item.querySelector("span")?.textContent === "通用",
+    );
+    expect(generalButton?.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("heading", { name: "通用", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /返回工作区/ })).toBeInTheDocument();
     expect(groups()).toHaveLength(1);
     expect(document.querySelector(".settings-group h2")).toBeNull();
-    expect(items()).toHaveLength(1);
+    expect(items()).toHaveLength(14);
 
-    await openGroup("外观");
-    expect(items()).toHaveLength(10);
-
-    await openGroup("版本");
+    await openVersionPanel();
     /* 页面形态变了：版本行改成真面板，不再是单行 item（功能未退化）。 */
     expect(items()).toHaveLength(0);
     expect(screen.getByTestId("version-panel")).toBeInTheDocument();
   });
 
+  it("model 深链落到 Agent 分组，模型项置顶且导航高亮正确", () => {
+    renderSettings({ initialCategoryId: "model" });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Agent");
+    expect(items()[0]?.querySelector("strong")?.textContent).toBe("大模型");
+    const nav = screen.getByRole("navigation", { name: "设置分类" });
+    const agentButton = Array.from(nav.querySelectorAll("button")).find(
+      (item) => item.querySelector("span")?.textContent === "Agent",
+    );
+    expect(agentButton?.getAttribute("aria-current")).toBe("page");
+    expect(
+      Array.from(nav.querySelectorAll("button")).filter(
+        (item) => item.getAttribute("aria-current") === "page",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("initialCategoryId=usage 直接进入用量面板", async () => {
+    renderSettings({ initialCategoryId: "usage", health: onlineHealth });
+    expect(await screen.findByTestId("usage-page")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "用量统计", level: 1 })).toBeInTheDocument();
+  });
+
+  it("initialCategoryId=version 直接进入版本面板且主标题正确", () => {
+    renderSettings({ initialCategoryId: "version" });
+    expect(screen.getByTestId("version-panel")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("版本更新");
+    expect(screen.queryByRole("heading", { name: "通用", level: 1 })).toBeNull();
+  });
+
   it("搜索跨分组过滤，并显示结果计数", async () => {
     renderSettings();
-    await userEvent.type(screen.getByLabelText("搜索设置"), "壁纸");
+    await userEvent.type(screen.getByLabelText("搜索设置"), "工作");
     expect(screen.getByRole("heading", { name: "搜索结果" })).toBeInTheDocument();
-    expect(screen.getByText("1 项匹配")).toBeInTheDocument();
-    expect(items()).toHaveLength(1);
-    expect(items()[0]?.textContent).toContain("壁纸");
+    expect(document.querySelectorAll(".settings-group").length).toBeGreaterThan(1);
+    expect(screen.getByText(/\d+ 项匹配/)).toBeInTheDocument();
+    expect(items().length).toBeGreaterThan(1);
   });
 
   it("返回工作区回调上层；页面上没有多余的偏好/分组副标题", async () => {
@@ -215,7 +293,7 @@ describe("设置独立页面", () => {
 
   it("用量统计是设置分类：进入后在主区承载用量页，不再跳主导航", async () => {
     const props = renderSettings({ health: onlineHealth });
-    await openGroup("使用统计");
+    await openUsagePanel();
     expect(await screen.findByTestId("usage-page")).toBeInTheDocument();
     expect(await screen.findByTestId("usage-total")).toHaveTextContent("1,500");
     expect(
@@ -228,7 +306,7 @@ describe("设置独立页面", () => {
 
   it("没有动作的设置项明确标为只读，不再像可点的按钮", async () => {
     renderSettings();
-    await openGroup("版本");
+    await openVersionPanel();
     /* 版本页已改成只读事实面板：无 button / role=button / 「只读」字样。 */
     const panel = screen.getByTestId("version-panel");
     expect(panel.textContent).toMatch(/应用版本\s*v0\.1\.0/);
@@ -418,14 +496,14 @@ describe("设置独立页面", () => {
 
   it("版本取自内核健康检查", async () => {
     renderSettings();
-    await openGroup("版本");
+    await openVersionPanel();
     expect(screen.getByTestId("version-app").textContent).toBe("v0.1.0");
     expect(document.body.textContent).toContain("版本 0.1.0");
   });
 
   it("内核未连接时版本显示为未连接", async () => {
     renderSettings({ health: null });
-    await openGroup("版本");
+    await openVersionPanel();
     expect(screen.getByTestId("version-offline")).toHaveTextContent(
       "未连接内核，无法读取环境信息",
     );
@@ -454,6 +532,25 @@ describe("设置独立页面", () => {
     const props = renderSettings();
     await userEvent.click(findItem("用户"));
     expect(props.onOpenUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("工作区与项目表单的提示按 scope 隔离，不串台", async () => {
+    renderSettings({
+      onCreateWorkspace: vi.fn(async () => null),
+      onCreateProject: vi.fn(async () => null),
+    });
+    await openGroup("工作空间");
+    const workspaceForm = screen.getByLabelText("工作区名称").closest("form")!;
+    const projectForm = screen.getByLabelText("项目名称").closest("form")!;
+
+    await userEvent.click(within(workspaceForm).getByRole("button", { name: "新建" }));
+    expect(within(workspaceForm).getByText("名称与路径都要填写")).toBeInTheDocument();
+    expect(within(projectForm).queryByText("名称与路径都要填写")).toBeNull();
+
+    await userEvent.click(within(projectForm).getByRole("button", { name: "创建" }));
+    expect(within(projectForm).getByText("项目名称不能为空")).toBeInTheDocument();
+    expect(within(workspaceForm).queryByText("项目名称不能为空")).toBeNull();
+    expect(within(workspaceForm).getByText("名称与路径都要填写")).toBeInTheDocument();
   });
 });
 
@@ -581,10 +678,10 @@ describe("模型设置就地字段组", () => {
   it("未配 Key 时分类以圆点 + 待配置弱强调", async () => {
     installDesktop();
     renderSettings({ initialCategoryId: "model", modelSetupHint: true });
-    expect(screen.getByRole("heading", { name: "模型设置" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Agent" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "设置分类" });
     const button = Array.from(nav.querySelectorAll("button")).find(
-      (item) => item.querySelector("span")?.textContent === "模型设置",
+      (item) => item.querySelector("span")?.textContent === "Agent",
     );
     expect(button?.className).toContain("model-setup-pending");
     expect(button?.querySelector(".model-setup-dot")).not.toBeNull();
@@ -592,7 +689,26 @@ describe("模型设置就地字段组", () => {
   });
 
   it("关闭引导后圆点与待配置文案撤销", () => {
+    installDesktop();
     renderSettings({ initialCategoryId: "model", modelSetupHint: false });
+    expect(document.querySelector(".model-setup-dot")).toBeNull();
+    expect(findItem("大模型").textContent).toContain("prism-demo");
+    expect(screen.queryByText("待配置")).toBeNull();
+  });
+
+  it("保存 Key 成功后待配置圆点与文案撤销", async () => {
+    installDesktop();
+    renderSettings({ initialCategoryId: "model", modelSetupHint: true });
+    await waitFor(() =>
+      expect(screen.getByText("未配置 API Key")).toBeInTheDocument(),
+    );
+    expect(document.querySelector(".model-setup-dot")).not.toBeNull();
+    expect(screen.getByText("待配置")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "保存并生效" }));
+    await waitFor(() =>
+      expect(screen.getByText("已配置 API Key")).toBeInTheDocument(),
+    );
     expect(document.querySelector(".model-setup-dot")).toBeNull();
     expect(screen.queryByText("待配置")).toBeNull();
   });
@@ -619,7 +735,7 @@ describe("用量页归位设置页", () => {
       },
     });
     const props = renderSettings({ health: onlineHealth });
-    await openGroup("使用统计");
+    await openUsagePanel();
     expect(await screen.findByTestId("usage-total")).toHaveTextContent("40,000");
     expect(screen.getByTestId("usage-cost-row")).toHaveTextContent("≈ ¥0.0608");
     expect(screen.getByTestId("usage-cost-note")).toHaveTextContent(
@@ -633,7 +749,7 @@ describe("用量页归位设置页", () => {
   it("离线仍显示用量页自身错误态，不再回到设置页重复一套统计口径", async () => {
     mockGetUsageSummary.mockRejectedValueOnce(new Error("kernel down"));
     renderSettings({ health });
-    await openGroup("使用统计");
+    await openUsagePanel();
     expect(await screen.findByTestId("usage-error")).toHaveTextContent(
       "无法连接内核，暂不显示用量",
     );
@@ -664,7 +780,9 @@ describe("版本真面板", () => {
       uptimeMs: 9_000_000,
     };
     renderSettings({ health: rich });
-    await openGroup("版本");
+    await openVersionPanel();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("版本更新");
+    expect(screen.queryByRole("heading", { name: "通用", level: 1 })).toBeNull();
     const panel = screen.getByTestId("version-panel");
     expect(screen.getByTestId("version-app")).toHaveTextContent("v2.3.4");
     expect(screen.getByTestId("version-kernel")).toHaveTextContent("prism-kernel");
@@ -681,7 +799,7 @@ describe("版本真面板", () => {
 
   it("demo 模型追加演示内核标记，provider 缺失显示未配置", async () => {
     renderSettings({ health });
-    await openGroup("版本");
+    await openVersionPanel();
     expect(screen.getByTestId("version-model")).toHaveTextContent("prism-demo（演示内核）");
     expect(screen.getByTestId("version-models")).toHaveTextContent("prism-demo（演示内核）");
     expect(screen.getByTestId("version-provider")).toHaveTextContent("未配置");
@@ -691,7 +809,7 @@ describe("版本真面板", () => {
     renderSettings({
       health: { ...onlineHealth, models: [], provider: undefined },
     });
-    await openGroup("版本");
+    await openVersionPanel();
     expect(screen.getByTestId("version-models")).toHaveTextContent("暂无模型");
     expect(screen.getByTestId("version-provider")).toHaveTextContent("未配置");
   });
@@ -703,7 +821,7 @@ describe("版本真面板", () => {
     [26 * 3_600_000, "1 天 2 小时"],
   ])("运行时长 %i ms 显示为 %s", async (ms, label) => {
     renderSettings({ health: { ...onlineHealth, uptimeMs: ms } });
-    await openGroup("版本");
+    await openVersionPanel();
     expect(screen.getByTestId("version-uptime")).toHaveTextContent(label);
   });
 });
@@ -712,18 +830,17 @@ describe("诚实占位说明卡", () => {
   it.each([
     ["浏览器控制", "browser", "内置网页浏览与页面操作"],
     ["电脑控制", "device", "本机设备与系统级操作"],
-    ["记忆", "memory", "跨会话长期记忆"],
-    ["子智能体", "subagent", "多代理编排与并行执行"],
     ["钩子", "hooks", "生命周期事件与拦截器"],
-    ["向量搜索", "vector", "语义检索与索引"],
     ["数据同步", "sync", "跨设备同步会话与设置"],
     ["归档", "archive", "历史会话与交付物归档"],
-    ["Worktrees", "worktrees", "隔离工作树与并行修改"],
+    ["Worktrees", "worktree", "隔离工作树与并行修改"],
   ])("%s 分类有说明卡且文案来自 desc", async (title, categoryId, desc) => {
     renderSettings();
     await openGroup(title);
-    const note = screen.getByTestId("placeholder-note");
-    expect(note.getAttribute("data-category")).toBe(categoryId);
+    const note = document.querySelector(
+      `[data-testid="placeholder-note"][data-category="${categoryId}"]`,
+    ) as HTMLElement;
+    expect(note).not.toBeNull();
     expect(note.querySelector("p")).toHaveTextContent(
       `当前版本尚未接入${desc}，属于后续规划。`,
     );
@@ -732,18 +849,29 @@ describe("诚实占位说明卡", () => {
     expect(note.querySelectorAll("button")).toHaveLength(0);
     expect(note.getAttribute("role")).toBeNull();
     expect(note.textContent).not.toMatch(/可用|即将|敬请期待|\d{4}年/);
-    /* 灰显行数量跟随该项真实 status：memory/subagent/vector 的内核能力已落地
-       （PR-007/011/012），status 升为「可用」不再灰显；其余仍「未接入」。
-       从 DOM 实况推导期望，避免对方再改 status 时本断言假红。 */
     const row = Array.from(document.querySelectorAll(".settings-item")).find((el) =>
       el.textContent?.includes(desc),
     );
     expect(row).toBeDefined();
-    const statusText = row?.querySelector("em")?.textContent ?? "";
-    const expectedUnavailable = /未接入|未配置/.test(statusText) ? 1 : 0;
-    expect(document.querySelectorAll(".settings-item.is-unavailable")).toHaveLength(
-      expectedUnavailable,
-    );
+    expect(row?.className).toContain("is-unavailable");
+    expect(row?.querySelector("em")?.textContent ?? "").toContain("未接入");
+  });
+
+  it("状态已可用的记忆 / 子智能体 / 向量搜索不渲染未接入说明卡", async () => {
+    renderSettings();
+    await openGroup("Agent");
+    for (const [id, name] of [
+      ["memory", "记忆"],
+      ["subagent", "Subagent"],
+      ["vector", "向量搜索"],
+    ] as const) {
+      expect(
+        document.querySelector(
+          `[data-testid="placeholder-note"][data-category="${id}"]`,
+        ),
+      ).toBeNull();
+      expect(findItem(name).className).not.toContain("is-unavailable");
+    }
   });
 });
 
@@ -763,8 +891,8 @@ describe("跳转文案统一", () => {
     expect(item.querySelector("svg")).not.toBeNull();
     await userEvent.click(item);
     expect(props.onOpenView).toHaveBeenCalledWith("extensions");
-    const groupText = item.closest(".settings-group")?.textContent ?? "";
-    expect(groupText).not.toContain("未接入");
-    expect(groupText).not.toContain("未配置");
+    const rowText = item.textContent ?? "";
+    expect(rowText).not.toContain("未接入");
+    expect(rowText).not.toContain("未配置");
   });
 });

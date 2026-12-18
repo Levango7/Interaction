@@ -62,9 +62,9 @@ interface SettingsViewProps {
   onOpenCommand: () => void;
   onOpenUser: () => void;
   onBack: () => void;
-  /** 引导条「去模型设置」带入的初始分类；不传则打开常规。 */
+  /** 引导条「去配置模型」带入的初始分类；不传则打开通用。 */
   initialCategoryId?: string;
-  /** bootstrap.needsModelSetup 且引导条未关闭：高亮「模型设置」分类。 */
+  /** bootstrap.needsModelSetup 且引导条未关闭：高亮 Agent 分组（模型项置顶）。 */
   modelSetupHint?: boolean;
 }
 
@@ -128,18 +128,7 @@ function placeholderReason(desc: string): string {
   return "当前版本尚未接入" + desc.replace(/[。.]$/, "") + "，属于后续规划。";
 }
 
-const PLACEHOLDER_CATEGORY_IDS = [
-  "browser",
-  "device",
-  "memory",
-  "subagent",
-  "hooks",
-  "vector",
-  "sync",
-  "archive",
-  "worktrees",
-] as const;
-
+/* 未接入项说明卡由 item.status === "未接入" 派生，避免可用项仍挂「尚未接入」文案。 */
 function SettingsPlaceholderNote({
   icon,
   title,
@@ -310,11 +299,16 @@ export function SettingsView({
   const [wsDefault, setWsDefault] = useState(false);
   const [projName, setProjName] = useState("");
   const [projRoot, setProjRoot] = useState("");
-  const [formNote, setFormNote] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-  const [formBusy, setFormBusy] = useState(false);
+  type FormScope = "workspace" | "project" | "model";
+  type FormNote = { kind: "ok" | "error"; text: string };
+  /* 5 组合并后工作区、项目、模型表单可能同页：按 scope 独立保存提示与 busy，互不覆盖。 */
+  const [formNotes, setFormNotes] = useState<
+    Record<FormScope, FormNote | null>
+  >({ workspace: null, project: null, model: null });
+  const [formBusy, setFormBusy] = useState<FormScope | null>(null);
+  const setFormNoteFor = (scope: FormScope, note: FormNote | null) => {
+    setFormNotes((current) => ({ ...current, [scope]: note }));
+  };
 
   const updateTheme = (patch: Partial<ThemePrefs>) => {
     const next = { ...theme, ...patch };
@@ -330,53 +324,53 @@ export function SettingsView({
 
   const submitWorkspace = async () => {
     if (!onCreateWorkspace) {
-      setFormNote({ kind: "error", text: "需要连接内核后才能创建工作区" });
+      setFormNoteFor("workspace", { kind: "error", text: "需要连接内核后才能创建工作区" });
       return;
     }
     const name = wsName.trim();
     const root = wsRoot.trim();
     if (!name || !root) {
-      setFormNote({ kind: "error", text: "名称与路径都要填写" });
+      setFormNoteFor("workspace", { kind: "error", text: "名称与路径都要填写" });
       return;
     }
-    setFormBusy(true);
+    setFormBusy("workspace");
     try {
       const created = await onCreateWorkspace(name, root, wsDefault);
       if (created) {
         setWsName("");
         setWsRoot("");
         setWsDefault(false);
-        setFormNote({ kind: "ok", text: "已创建工作区：" + created.name });
+        setFormNoteFor("workspace", { kind: "ok", text: "已创建工作区：" + created.name });
       } else {
-        setFormNote({ kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
+        setFormNoteFor("workspace", { kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
       }
     } finally {
-      setFormBusy(false);
+      setFormBusy(null);
     }
   };
 
   const submitProject = async () => {
     if (!onCreateProject) {
-      setFormNote({ kind: "error", text: "需要连接内核后才能创建项目" });
+      setFormNoteFor("project", { kind: "error", text: "需要连接内核后才能创建项目" });
       return;
     }
     const name = projName.trim();
     if (!name) {
-      setFormNote({ kind: "error", text: "项目名称不能为空" });
+      setFormNoteFor("project", { kind: "error", text: "项目名称不能为空" });
       return;
     }
-    setFormBusy(true);
+    setFormBusy("project");
     try {
       const created = await onCreateProject(name, projRoot.trim() || undefined);
       if (created) {
         setProjName("");
         setProjRoot("");
-        setFormNote({ kind: "ok", text: "已创建项目：" + created.name });
+        setFormNoteFor("project", { kind: "ok", text: "已创建项目：" + created.name });
       } else {
-        setFormNote({ kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
+        setFormNoteFor("project", { kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
       }
     } finally {
-      setFormBusy(false);
+      setFormBusy(null);
     }
   };
 
@@ -407,7 +401,7 @@ export function SettingsView({
 
   const setBusy = (action: "save" | "test" | "clear" | null) => {
     setBusyAction(action);
-    setFormBusy(action !== null);
+    setFormBusy(action !== null ? "model" : null);
   };
 
   const priceIncomplete =
@@ -420,8 +414,10 @@ export function SettingsView({
     if (side === "input") setModelPriceInput(value);
     else setModelPriceOutput(value);
     const incomplete = Boolean(nextInput.trim()) !== Boolean(nextOutput.trim());
-    if (incomplete) setFormNote({ kind: "error", text: priceNote });
-    else if (formNote?.text === priceNote) setFormNote(null);
+    if (incomplete) setFormNoteFor("model", { kind: "error", text: priceNote });
+    else if (formNotes.model?.text === priceNote) {
+      setFormNoteFor("model", null);
+    }
   };
 
   const saveModel = async (cfg: Parameters<
@@ -430,7 +426,7 @@ export function SettingsView({
     if (!desktop) return;
     modelRetryRef.current = cfg;
     setEncryptionUnavailable(false);
-    setFormNote(null);
+    setFormNoteFor("model", null);
     setBusy("save");
     try {
       const result = await desktop.setModelConfig(cfg);
@@ -438,7 +434,7 @@ export function SettingsView({
         if (result.code === "encryption_unavailable") {
           setEncryptionUnavailable(true);
         }
-        setFormNote({
+        setFormNoteFor("model", {
           kind: "error",
           text: result.message || "保存失败，请重试",
         });
@@ -454,12 +450,12 @@ export function SettingsView({
         currency: cfg.currency ?? "¥",
       }));
       setModelKey("");
-      setFormNote({
+      setFormNoteFor("model", {
         kind: "ok",
         text: "已保存并生效；内核在后台重启。",
       });
     } catch (error) {
-      setFormNote({
+      setFormNoteFor("model", {
         kind: "error",
         text: error instanceof Error ? error.message : "保存失败，请重试",
       });
@@ -469,9 +465,9 @@ export function SettingsView({
   };
 
   const submitModel = () => {
-    if (!desktop || formBusy || encryptionUnavailable) return;
+    if (!desktop || formBusy === "model" || encryptionUnavailable) return;
     if (priceIncomplete) {
-      setFormNote({ kind: "error", text: priceNote });
+      setFormNoteFor("model", { kind: "error", text: priceNote });
       return;
     }
     const key = modelKey.trim();
@@ -486,8 +482,8 @@ export function SettingsView({
   };
 
   const testModel = async () => {
-    if (!desktop || formBusy) return;
-    setFormNote(null);
+    if (!desktop || formBusy === "model") return;
+    setFormNoteFor("model", null);
     setBusy("test");
     try {
       const result = await desktop.testModelConnection({
@@ -495,12 +491,12 @@ export function SettingsView({
         model: modelName.trim(),
         key: modelKey.trim() || undefined,
       });
-      setFormNote({
+      setFormNoteFor("model", {
         kind: result.ok ? "ok" : "error",
         text: result.message || (result.ok ? "连接成功" : "连接失败"),
       });
     } catch (error) {
-      setFormNote({
+      setFormNoteFor("model", {
         kind: "error",
         text: error instanceof Error ? error.message : "连接失败",
       });
@@ -510,9 +506,9 @@ export function SettingsView({
   };
 
   const clearModelKey = () => {
-    if (!desktop || formBusy || encryptionUnavailable) return;
+    if (!desktop || formBusy === "model" || encryptionUnavailable) return;
     setBusy("clear");
-    setFormNote(null);
+    setFormNoteFor("model", null);
     void desktop
       .setModelConfig({ key: null })
       .then((result) => {
@@ -520,7 +516,7 @@ export function SettingsView({
           if (result.code === "encryption_unavailable") {
             setEncryptionUnavailable(true);
           }
-          setFormNote({
+          setFormNoteFor("model", {
             kind: "error",
             text: result.message || "清除失败，请重试",
           });
@@ -538,13 +534,13 @@ export function SettingsView({
           hasKey: false,
         }));
         setModelKey("");
-        setFormNote({
+        setFormNoteFor("model", {
           kind: "ok",
           text: "已清除密钥，正在使用演示内核；内核在后台重启。",
         });
       })
       .catch((error: unknown) => {
-        setFormNote({
+        setFormNoteFor("model", {
           kind: "error",
           text: error instanceof Error ? error.message : "清除失败，请重试",
         });
@@ -698,6 +694,20 @@ export function SettingsView({
       title: "Agent",
       hint: "模型、工具、记忆与扩展",
       items: [
+        {
+          id: "model",
+          name: "大模型",
+          desc: desktop
+            ? "桌面端可配置模型与密钥"
+            : "浏览器态只读；由内核启动配置决定",
+          icon: "zap",
+          status:
+            modelSetupHint && desktop && !desktopModel?.hasKey
+              ? "待配置"
+              : desktopModel?.model || health?.model.name || "未配置",
+          ready: Boolean(desktop),
+          control: desktop ? "model-config" : undefined,
+        },
         { id: "subagent", name: "Subagent", desc: "多代理编排与并行执行", icon: "layers", status: "可用" },
         { id: "worktree", name: "Worktree", desc: "隔离工作树与并行修改", icon: "file", status: "未接入" },
         { id: "memory", name: "记忆", desc: "跨会话长期记忆", icon: "search", status: "可用" },
@@ -735,20 +745,6 @@ export function SettingsView({
         },
         { id: "hooks", name: "钩子", desc: "生命周期事件与拦截器", icon: "alert", status: "未接入" },
         { id: "vector", name: "向量搜索", desc: "语义检索与索引", icon: "search", status: "可用" },
-        {
-          id: "model",
-          name: "大模型",
-          desc: desktop
-            ? "桌面端可配置模型与密钥"
-            : "浏览器态只读；由内核启动配置决定",
-          icon: "zap",
-          status:
-            modelSetupHint && desktop
-              ? "待配置"
-              : desktopModel?.model || health?.model.name || "未配置",
-          ready: Boolean(desktop),
-          control: desktop ? "model-config" : undefined,
-        },
       ],
     },
     {
@@ -834,93 +830,57 @@ export function SettingsView({
           desc: "内核与界面版本",
           icon: "refresh",
           status: health ? "v" + health.version : "未连接",
+          action: () => {
+            setActiveCategoryId("version");
+            setQuery("");
+          },
         },
       ],
     },
   ];
 
-  /* 26 个设置项按「基础设置 / Agent 能力 / 数据与统计 / 其他」重组为 21 个分类页；
-     分组标题与分类名对齐主流桌面应用的设置结构，而不是只给四个大分组。 */
-  const catalog: SettingsCategory[] = [
-    { id: "general", section: "基础设置", title: "常规", itemIds: ["user"] },
-    {
-      id: "appearance",
-      section: "基础设置",
-      title: "外观",
-      itemIds: [
-        "appearance",
-        "theme",
-        "wallpaper",
-        "layout",
-        "font-cjk",
-        "font-latin",
-        "font-size",
-        "code-font",
-        "code-size",
-        "motion",
-      ],
-    },
-    {
-      id: "workspaces",
-      section: "基础设置",
-      title: "工作空间",
-      itemIds: [
-        "workspace-current",
-        "workspace-switch",
-        "workspace-create",
-        "project-create",
-        "workspace-root",
-      ],
-    },
-    { id: "chat", section: "基础设置", title: "对话", itemIds: ["send-key"] },
-    { id: "model", section: "基础设置", title: "模型设置", itemIds: ["model"] },
-    { id: "browser", section: "基础设置", title: "浏览器控制", itemIds: ["browser"] },
-    { id: "device", section: "基础设置", title: "电脑控制", itemIds: ["device"] },
-    { id: "remote", section: "基础设置", title: "远程设备", itemIds: ["remote"] },
-    { id: "automation", section: "基础设置", title: "自动化", itemIds: ["schedules"] },
-    {
-      id: "shortcuts",
-      section: "基础设置",
-      title: "键盘快捷键",
-      itemIds: ["shortcuts"],
-    },
-    { id: "persona", section: "Agent 能力", title: "个性化", itemIds: ["mode"] },
-    {
-      id: "behavior",
-      section: "Agent 能力",
-      title: "行为与工具",
-      itemIds: ["tools"],
-    },
-    { id: "memory", section: "Agent 能力", title: "记忆", itemIds: ["memory"] },
-    { id: "subagent", section: "Agent 能力", title: "子智能体", itemIds: ["subagent"] },
-    { id: "plugins", section: "Agent 能力", title: "插件", itemIds: ["plugins"] },
-    { id: "mcp", section: "Agent 能力", title: "MCP 服务器", itemIds: ["mcp"] },
-    { id: "skills", section: "Agent 能力", title: "技能", itemIds: ["skills"] },
-    { id: "command", section: "Agent 能力", title: "命令", itemIds: ["command"] },
-    { id: "hooks", section: "Agent 能力", title: "钩子", itemIds: ["hooks"] },
-    { id: "vector", section: "Agent 能力", title: "向量搜索", itemIds: ["vector"] },
-    { id: "sync", section: "数据与统计", title: "数据同步", itemIds: ["sync"] },
-    { id: "usage", section: "数据与统计", title: "使用统计", itemIds: ["usage"] },
-    { id: "projects", section: "数据与统计", title: "项目管理", itemIds: ["local"] },
-    { id: "worktrees", section: "数据与统计", title: "Worktrees", itemIds: ["worktree"] },
-    { id: "archive", section: "数据与统计", title: "归档", itemIds: ["archive"] },
-    { id: "version", section: "其他", title: "版本", itemIds: ["version"] },
-  ];
+  /* 设置项按 groups 的 5 个分组合并为 5 个分类页（审查决策 4）：
+     原来 26 页里 24 页只有单条，用户要点击 26 次才能看完 39 项；合并后单页承载整组，
+     那 12 个「整页只有一条占位/只读信息」的空页自然消失。catalog 由 groups 生成，
+     与 groups 单一真相源 —— 新增 item 只需进 groups，不再两头维护 itemIds。
+     usage / version 是面板态虚拟 id（不在导航里，由 data 分组内的 item action 进入）。 */
+  const PANEL_SECTION = "数据与统计" as const;
+  const catalog: SettingsCategory[] = groups.map((group) => ({
+    id: group.id,
+    section:
+      group.id === "agent"
+        ? "Agent 能力"
+        : group.id === "data"
+          ? PANEL_SECTION
+          : "基础设置",
+    title: group.title,
+    itemIds: group.items.map((item) => item.id),
+  }));
   const sections: SettingsCategory["section"][] = [
     "基础设置",
     "Agent 能力",
     "数据与统计",
-    "其他",
   ];
   const itemIndex = new Map<string, SettingsItem>(
     groups.flatMap((group) =>
       group.items.map((item) => [item.id, item] as const),
     ),
   );
-  const activeCategory = (catalog.find((item) => item.id === activeCategoryId) ??
-    catalog[0])!;
-  /* 用量不是主导航视图：仅在设置页「使用统计」分类内承载同一个 UsageView。 */
+  /* 深链兼容：模型引导仍传 item id "model"（不是分组 id），把它解析到所属分组；
+     usage / version 是面板态虚拟 id，不落到分组。 */
+  const categoryFor = (id: string): SettingsCategory | undefined => {
+    const direct = catalog.find((item) => item.id === id);
+    if (direct) return direct;
+    if (id === "usage" || id === "version") return undefined;
+    const owner = groups.find((group) =>
+      group.items.some((item) => item.id === id),
+    );
+    return owner ? catalog.find((item) => item.id === owner.id) : undefined;
+  };
+  const activeCategory = categoryFor(activeCategoryId) ?? catalog[0]!;
+  /* 用量 / 版本不是主导航视图：由分组内的 item action 进入面板态。 */
   const showUsagePanel = !query.trim() && activeCategoryId === "usage";
+  const showVersionPanel = !query.trim() && activeCategoryId === "version";
 
   const renderControl = (control: NonNullable<SettingsItem["control"]>) => {
     if (control === "mode") {
@@ -1074,6 +1034,7 @@ export function SettingsView({
       );
     }
     if (control === "workspace-create") {
+      const note = formNotes.workspace;
       return (
         <form
           className="settings-form"
@@ -1086,42 +1047,43 @@ export function SettingsView({
             aria-label="工作区名称"
             placeholder="名称"
             value={wsName}
-            disabled={formBusy}
+            disabled={formBusy === "workspace"}
             onChange={(event) => setWsName(event.target.value)}
           />
           <input
             aria-label="工作区路径"
             placeholder={"F:\\work\\project"}
             value={wsRoot}
-            disabled={formBusy}
+            disabled={formBusy === "workspace"}
             onChange={(event) => setWsRoot(event.target.value)}
           />
           <label className="settings-form-check">
             <input
               type="checkbox"
               checked={wsDefault}
-              disabled={formBusy}
+              disabled={formBusy === "workspace"}
               onChange={(event) => setWsDefault(event.target.checked)}
             />
             设为默认
           </label>
-          <button type="submit" disabled={formBusy}>
+          <button type="submit" disabled={formBusy === "workspace"}>
             新建
           </button>
-          {formNote && (
+          {note && (
             <span
               className={
                 "settings-form-note " +
-                (formNote.kind === "ok" ? "is-ok" : "is-error")
+                (note.kind === "ok" ? "is-ok" : "is-error")
               }
             >
-              {formNote.text}
+              {note.text}
             </span>
           )}
         </form>
       );
     }
     if (control === "project-create") {
+      const note = formNotes.project;
       return (
         <form
           className="settings-form"
@@ -1134,27 +1096,27 @@ export function SettingsView({
             aria-label="项目名称"
             placeholder="项目名称"
             value={projName}
-            disabled={formBusy}
+            disabled={formBusy === "project"}
             onChange={(event) => setProjName(event.target.value)}
           />
           <input
             aria-label="项目路径"
             placeholder="路径可留空"
             value={projRoot}
-            disabled={formBusy}
+            disabled={formBusy === "project"}
             onChange={(event) => setProjRoot(event.target.value)}
           />
-          <button type="submit" disabled={formBusy}>
+          <button type="submit" disabled={formBusy === "project"}>
             创建
           </button>
-          {formNote && (
+          {note && (
             <span
               className={
                 "settings-form-note " +
-                (formNote.kind === "ok" ? "is-ok" : "is-error")
+                (note.kind === "ok" ? "is-ok" : "is-error")
               }
             >
-              {formNote.text}
+              {note.text}
             </span>
           )}
         </form>
@@ -1162,18 +1124,19 @@ export function SettingsView({
     }
     if (control === "model-config") {
       const configured = Boolean(desktopModel?.hasKey);
-      const note =
-        formNote && !encryptionUnavailable ? (
+      const modelNoteValue = formNotes.model;
+      const modelNote =
+        modelNoteValue && !encryptionUnavailable ? (
           <span
             className={
               "settings-form-note " +
-              (formNote.kind === "ok" ? "is-ok" : "is-error")
+              (modelNoteValue.kind === "ok" ? "is-ok" : "is-error")
             }
           >
-            {formNote.text}
+            {modelNoteValue.text}
           </span>
         ) : null;
-      const progressText = formBusy
+      const progressText = formBusy === "model"
         ? busyAction === "test"
           ? "正在连接…"
           : busyAction === "clear"
@@ -1185,7 +1148,7 @@ export function SettingsView({
           {showProgress && progressText ? (
             <span className="model-setup-progress">{progressText}</span>
           ) : show ? (
-            note
+            modelNote
           ) : null}
         </div>
       );
@@ -1303,7 +1266,9 @@ export function SettingsView({
             <span className="model-setup-hint">
               每百万 token，两档都填才显示估算金额
             </span>
-            {noteSlot(formNote?.text === priceNote)}
+            {noteSlot(
+              formNotes.model?.text === priceNote,
+            )}
           </section>
 
           {encryptionUnavailable && (
@@ -1328,29 +1293,32 @@ export function SettingsView({
             <button
               type="button"
               className="button primary"
-              disabled={formBusy || encryptionUnavailable}
+              disabled={formBusy === "model" || encryptionUnavailable}
               onClick={submitModel}
             >
-              {formBusy && busyAction === "save" ? "保存中…" : "保存并生效"}
+              {formBusy === "model" && busyAction === "save" ? "保存中…" : "保存并生效"}
             </button>
             <button
               type="button"
               className="button"
-              disabled={formBusy}
+              disabled={formBusy === "model"}
               onClick={() => void testModel()}
             >
-              {formBusy && busyAction === "test" ? "测试中…" : "测试连接"}
+              {formBusy === "model" && busyAction === "test" ? "测试中…" : "测试连接"}
             </button>
             <button
               type="button"
               className="button subtle"
-              disabled={formBusy}
+              disabled={formBusy === "model"}
               onClick={clearModelKey}
             >
               清除密钥，用演示内核
             </button>
           </div>
-          {noteSlot(formNote?.text !== priceNote, true)}
+          {noteSlot(
+            formNotes.model?.text !== priceNote,
+            true,
+          )}
         </div>
       );
     }
@@ -1379,7 +1347,7 @@ export function SettingsView({
             .filter((item): item is SettingsItem => Boolean(item)),
         },
       ];
-  const activeTitle = activeCategory.title;
+  const activeTitle = showVersionPanel ? "版本更新" : activeCategory.title;
 
   return (
     <div className="settings-page">
@@ -1404,15 +1372,21 @@ export function SettingsView({
               <div className="settings-nav-section" key={section}>
                 <span className="settings-nav-title">{section}</span>
                 {list.map((category) => {
-                  const pending = modelSetupHint && category.id === "model";
+                  const pending =
+                    modelSetupHint &&
+                    !desktopModel?.hasKey &&
+                    category.itemIds.includes("model");
+                  const current =
+                    !query &&
+                    !showUsagePanel &&
+                    !showVersionPanel &&
+                    activeCategory.id === category.id;
                   return (
                     <button
                       key={category.id}
                       type="button"
                       className={pending ? "model-setup-pending" : ""}
-                      aria-current={
-                        !query && activeCategoryId === category.id ? "page" : undefined
-                      }
+                      aria-current={current ? "page" : undefined}
                       onClick={() => {
                         setActiveCategoryId(category.id);
                         setQuery("");
@@ -1456,23 +1430,17 @@ export function SettingsView({
         <div className="settings-groups">
           {showUsagePanel ? (
             <UsageView demo={Boolean(health?.model.demo)} />
+          ) : showVersionPanel ? (
+            <VersionPanel health={health} />
           ) : (
             matched.map(({ category, items: categoryItems }) => {
-          /* 非搜索态：usage 整块换成 UsageView；version 整块换成真面板。
-             9 个无能力分类保留灰显行 + 说明卡；搜索态一律走普通 item 行。 */
+          /* 非搜索态：每项无能力设置保留灰显行 + 说明卡；搜索态一律走普通 item 行。 */
           const isSearching = Boolean(query.trim());
-          const isVersion = !isSearching && category.id === "version";
-          const placeholderItem =
-            !isSearching && PLACEHOLDER_CATEGORY_IDS.includes(category.id as (typeof PLACEHOLDER_CATEGORY_IDS)[number])
-              ? categoryItems[0]
-              : undefined;
+          const placeholderItems = isSearching
+            ? []
+            : categoryItems.filter((item) => item.status === "未接入");
           return (
-          <section
-            className={
-              "settings-group" + (isVersion ? " settings-group-panel" : "")
-            }
-            key={category.id}
-          >
+          <section className="settings-group" key={category.id}>
             {isSearching && (
               <header className="settings-group-head">
                 <div>
@@ -1481,9 +1449,6 @@ export function SettingsView({
                 <span className="settings-group-count">{categoryItems.length}</span>
               </header>
             )}
-            {isVersion ? (
-              <VersionPanel health={health} />
-            ) : (
             <div className="settings-items">
               {categoryItems.map((item) => {
                 /* 三种行：action = 真入口；control = 行内主题控件；其余 = 只读展示。
@@ -1561,16 +1526,16 @@ export function SettingsView({
                   </div>
                 );
               })}
-              {placeholderItem && (
+              {placeholderItems.map((item) => (
                 <SettingsPlaceholderNote
-                  icon={placeholderItem.icon}
-                  title={placeholderItem.name}
-                  reason={placeholderReason(placeholderItem.desc)}
-                  categoryId={category.id}
+                  key={item.id}
+                  icon={item.icon}
+                  title={item.name}
+                  reason={placeholderReason(item.desc)}
+                  categoryId={item.id}
                 />
-              )}
+              ))}
             </div>
-            )}
           </section>
           );
             })
