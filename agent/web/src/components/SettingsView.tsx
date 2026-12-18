@@ -62,9 +62,9 @@ interface SettingsViewProps {
   onOpenCommand: () => void;
   onOpenUser: () => void;
   onBack: () => void;
-  /** 引导条「去模型设置」带入的初始分类；不传则打开常规。 */
+  /** 引导条「去配置模型」带入的初始分类；不传则打开通用。 */
   initialCategoryId?: string;
-  /** bootstrap.needsModelSetup 且引导条未关闭：高亮「模型设置」分类。 */
+  /** bootstrap.needsModelSetup 且引导条未关闭：高亮 Agent 分组（模型项置顶）。 */
   modelSetupHint?: boolean;
 }
 
@@ -128,18 +128,7 @@ function placeholderReason(desc: string): string {
   return "当前版本尚未接入" + desc.replace(/[。.]$/, "") + "，属于后续规划。";
 }
 
-const PLACEHOLDER_CATEGORY_IDS = [
-  "browser",
-  "device",
-  "memory",
-  "subagent",
-  "hooks",
-  "vector",
-  "sync",
-  "archive",
-  "worktree",
-] as const;
-
+/* 未接入项说明卡由 item.status === "未接入" 派生，避免可用项仍挂「尚未接入」文案。 */
 function SettingsPlaceholderNote({
   icon,
   title,
@@ -310,11 +299,16 @@ export function SettingsView({
   const [wsDefault, setWsDefault] = useState(false);
   const [projName, setProjName] = useState("");
   const [projRoot, setProjRoot] = useState("");
-  const [formNote, setFormNote] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-  const [formBusy, setFormBusy] = useState(false);
+  type FormScope = "workspace" | "project" | "model";
+  type FormNote = { kind: "ok" | "error"; text: string };
+  /* 5 组合并后工作区、项目、模型表单可能同页：按 scope 独立保存提示与 busy，互不覆盖。 */
+  const [formNotes, setFormNotes] = useState<
+    Record<FormScope, FormNote | null>
+  >({ workspace: null, project: null, model: null });
+  const [formBusy, setFormBusy] = useState<FormScope | null>(null);
+  const setFormNoteFor = (scope: FormScope, note: FormNote | null) => {
+    setFormNotes((current) => ({ ...current, [scope]: note }));
+  };
 
   const updateTheme = (patch: Partial<ThemePrefs>) => {
     const next = { ...theme, ...patch };
@@ -330,53 +324,53 @@ export function SettingsView({
 
   const submitWorkspace = async () => {
     if (!onCreateWorkspace) {
-      setFormNote({ kind: "error", text: "需要连接内核后才能创建工作区" });
+      setFormNoteFor("workspace", { kind: "error", text: "需要连接内核后才能创建工作区" });
       return;
     }
     const name = wsName.trim();
     const root = wsRoot.trim();
     if (!name || !root) {
-      setFormNote({ kind: "error", text: "名称与路径都要填写" });
+      setFormNoteFor("workspace", { kind: "error", text: "名称与路径都要填写" });
       return;
     }
-    setFormBusy(true);
+    setFormBusy("workspace");
     try {
       const created = await onCreateWorkspace(name, root, wsDefault);
       if (created) {
         setWsName("");
         setWsRoot("");
         setWsDefault(false);
-        setFormNote({ kind: "ok", text: "已创建工作区：" + created.name });
+        setFormNoteFor("workspace", { kind: "ok", text: "已创建工作区：" + created.name });
       } else {
-        setFormNote({ kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
+        setFormNoteFor("workspace", { kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
       }
     } finally {
-      setFormBusy(false);
+      setFormBusy(null);
     }
   };
 
   const submitProject = async () => {
     if (!onCreateProject) {
-      setFormNote({ kind: "error", text: "需要连接内核后才能创建项目" });
+      setFormNoteFor("project", { kind: "error", text: "需要连接内核后才能创建项目" });
       return;
     }
     const name = projName.trim();
     if (!name) {
-      setFormNote({ kind: "error", text: "项目名称不能为空" });
+      setFormNoteFor("project", { kind: "error", text: "项目名称不能为空" });
       return;
     }
-    setFormBusy(true);
+    setFormBusy("project");
     try {
       const created = await onCreateProject(name, projRoot.trim() || undefined);
       if (created) {
         setProjName("");
         setProjRoot("");
-        setFormNote({ kind: "ok", text: "已创建项目：" + created.name });
+        setFormNoteFor("project", { kind: "ok", text: "已创建项目：" + created.name });
       } else {
-        setFormNote({ kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
+        setFormNoteFor("project", { kind: "error", text: "创建失败：检查路径是否在内核允许的范围内" });
       }
     } finally {
-      setFormBusy(false);
+      setFormBusy(null);
     }
   };
 
@@ -407,7 +401,7 @@ export function SettingsView({
 
   const setBusy = (action: "save" | "test" | "clear" | null) => {
     setBusyAction(action);
-    setFormBusy(action !== null);
+    setFormBusy(action !== null ? "model" : null);
   };
 
   const priceIncomplete =
@@ -420,8 +414,10 @@ export function SettingsView({
     if (side === "input") setModelPriceInput(value);
     else setModelPriceOutput(value);
     const incomplete = Boolean(nextInput.trim()) !== Boolean(nextOutput.trim());
-    if (incomplete) setFormNote({ kind: "error", text: priceNote });
-    else if (formNote?.text === priceNote) setFormNote(null);
+    if (incomplete) setFormNoteFor("model", { kind: "error", text: priceNote });
+    else if (formNotes.model?.text === priceNote) {
+      setFormNoteFor("model", null);
+    }
   };
 
   const saveModel = async (cfg: Parameters<
@@ -430,7 +426,7 @@ export function SettingsView({
     if (!desktop) return;
     modelRetryRef.current = cfg;
     setEncryptionUnavailable(false);
-    setFormNote(null);
+    setFormNoteFor("model", null);
     setBusy("save");
     try {
       const result = await desktop.setModelConfig(cfg);
@@ -438,7 +434,7 @@ export function SettingsView({
         if (result.code === "encryption_unavailable") {
           setEncryptionUnavailable(true);
         }
-        setFormNote({
+        setFormNoteFor("model", {
           kind: "error",
           text: result.message || "保存失败，请重试",
         });
@@ -454,12 +450,12 @@ export function SettingsView({
         currency: cfg.currency ?? "¥",
       }));
       setModelKey("");
-      setFormNote({
+      setFormNoteFor("model", {
         kind: "ok",
         text: "已保存并生效；内核在后台重启。",
       });
     } catch (error) {
-      setFormNote({
+      setFormNoteFor("model", {
         kind: "error",
         text: error instanceof Error ? error.message : "保存失败，请重试",
       });
@@ -469,9 +465,9 @@ export function SettingsView({
   };
 
   const submitModel = () => {
-    if (!desktop || formBusy || encryptionUnavailable) return;
+    if (!desktop || formBusy === "model" || encryptionUnavailable) return;
     if (priceIncomplete) {
-      setFormNote({ kind: "error", text: priceNote });
+      setFormNoteFor("model", { kind: "error", text: priceNote });
       return;
     }
     const key = modelKey.trim();
@@ -486,8 +482,8 @@ export function SettingsView({
   };
 
   const testModel = async () => {
-    if (!desktop || formBusy) return;
-    setFormNote(null);
+    if (!desktop || formBusy === "model") return;
+    setFormNoteFor("model", null);
     setBusy("test");
     try {
       const result = await desktop.testModelConnection({
@@ -495,12 +491,12 @@ export function SettingsView({
         model: modelName.trim(),
         key: modelKey.trim() || undefined,
       });
-      setFormNote({
+      setFormNoteFor("model", {
         kind: result.ok ? "ok" : "error",
         text: result.message || (result.ok ? "连接成功" : "连接失败"),
       });
     } catch (error) {
-      setFormNote({
+      setFormNoteFor("model", {
         kind: "error",
         text: error instanceof Error ? error.message : "连接失败",
       });
@@ -510,9 +506,9 @@ export function SettingsView({
   };
 
   const clearModelKey = () => {
-    if (!desktop || formBusy || encryptionUnavailable) return;
+    if (!desktop || formBusy === "model" || encryptionUnavailable) return;
     setBusy("clear");
-    setFormNote(null);
+    setFormNoteFor("model", null);
     void desktop
       .setModelConfig({ key: null })
       .then((result) => {
@@ -520,7 +516,7 @@ export function SettingsView({
           if (result.code === "encryption_unavailable") {
             setEncryptionUnavailable(true);
           }
-          setFormNote({
+          setFormNoteFor("model", {
             kind: "error",
             text: result.message || "清除失败，请重试",
           });
@@ -538,13 +534,13 @@ export function SettingsView({
           hasKey: false,
         }));
         setModelKey("");
-        setFormNote({
+        setFormNoteFor("model", {
           kind: "ok",
           text: "已清除密钥，正在使用演示内核；内核在后台重启。",
         });
       })
       .catch((error: unknown) => {
-        setFormNote({
+        setFormNoteFor("model", {
           kind: "error",
           text: error instanceof Error ? error.message : "清除失败，请重试",
         });
@@ -706,7 +702,7 @@ export function SettingsView({
             : "浏览器态只读；由内核启动配置决定",
           icon: "zap",
           status:
-            modelSetupHint && desktop
+            modelSetupHint && desktop && !desktopModel?.hasKey
               ? "待配置"
               : desktopModel?.model || health?.model.name || "未配置",
           ready: Boolean(desktop),
@@ -1038,6 +1034,7 @@ export function SettingsView({
       );
     }
     if (control === "workspace-create") {
+      const note = formNotes.workspace;
       return (
         <form
           className="settings-form"
@@ -1050,42 +1047,43 @@ export function SettingsView({
             aria-label="工作区名称"
             placeholder="名称"
             value={wsName}
-            disabled={formBusy}
+            disabled={formBusy === "workspace"}
             onChange={(event) => setWsName(event.target.value)}
           />
           <input
             aria-label="工作区路径"
             placeholder={"F:\\work\\project"}
             value={wsRoot}
-            disabled={formBusy}
+            disabled={formBusy === "workspace"}
             onChange={(event) => setWsRoot(event.target.value)}
           />
           <label className="settings-form-check">
             <input
               type="checkbox"
               checked={wsDefault}
-              disabled={formBusy}
+              disabled={formBusy === "workspace"}
               onChange={(event) => setWsDefault(event.target.checked)}
             />
             设为默认
           </label>
-          <button type="submit" disabled={formBusy}>
+          <button type="submit" disabled={formBusy === "workspace"}>
             新建
           </button>
-          {formNote && (
+          {note && (
             <span
               className={
                 "settings-form-note " +
-                (formNote.kind === "ok" ? "is-ok" : "is-error")
+                (note.kind === "ok" ? "is-ok" : "is-error")
               }
             >
-              {formNote.text}
+              {note.text}
             </span>
           )}
         </form>
       );
     }
     if (control === "project-create") {
+      const note = formNotes.project;
       return (
         <form
           className="settings-form"
@@ -1098,27 +1096,27 @@ export function SettingsView({
             aria-label="项目名称"
             placeholder="项目名称"
             value={projName}
-            disabled={formBusy}
+            disabled={formBusy === "project"}
             onChange={(event) => setProjName(event.target.value)}
           />
           <input
             aria-label="项目路径"
             placeholder="路径可留空"
             value={projRoot}
-            disabled={formBusy}
+            disabled={formBusy === "project"}
             onChange={(event) => setProjRoot(event.target.value)}
           />
-          <button type="submit" disabled={formBusy}>
+          <button type="submit" disabled={formBusy === "project"}>
             创建
           </button>
-          {formNote && (
+          {note && (
             <span
               className={
                 "settings-form-note " +
-                (formNote.kind === "ok" ? "is-ok" : "is-error")
+                (note.kind === "ok" ? "is-ok" : "is-error")
               }
             >
-              {formNote.text}
+              {note.text}
             </span>
           )}
         </form>
@@ -1126,18 +1124,19 @@ export function SettingsView({
     }
     if (control === "model-config") {
       const configured = Boolean(desktopModel?.hasKey);
-      const note =
-        formNote && !encryptionUnavailable ? (
+      const modelNoteValue = formNotes.model;
+      const modelNote =
+        modelNoteValue && !encryptionUnavailable ? (
           <span
             className={
               "settings-form-note " +
-              (formNote.kind === "ok" ? "is-ok" : "is-error")
+              (modelNoteValue.kind === "ok" ? "is-ok" : "is-error")
             }
           >
-            {formNote.text}
+            {modelNoteValue.text}
           </span>
         ) : null;
-      const progressText = formBusy
+      const progressText = formBusy === "model"
         ? busyAction === "test"
           ? "正在连接…"
           : busyAction === "clear"
@@ -1149,7 +1148,7 @@ export function SettingsView({
           {showProgress && progressText ? (
             <span className="model-setup-progress">{progressText}</span>
           ) : show ? (
-            note
+            modelNote
           ) : null}
         </div>
       );
@@ -1267,7 +1266,9 @@ export function SettingsView({
             <span className="model-setup-hint">
               每百万 token，两档都填才显示估算金额
             </span>
-            {noteSlot(formNote?.text === priceNote)}
+            {noteSlot(
+              formNotes.model?.text === priceNote,
+            )}
           </section>
 
           {encryptionUnavailable && (
@@ -1292,29 +1293,32 @@ export function SettingsView({
             <button
               type="button"
               className="button primary"
-              disabled={formBusy || encryptionUnavailable}
+              disabled={formBusy === "model" || encryptionUnavailable}
               onClick={submitModel}
             >
-              {formBusy && busyAction === "save" ? "保存中…" : "保存并生效"}
+              {formBusy === "model" && busyAction === "save" ? "保存中…" : "保存并生效"}
             </button>
             <button
               type="button"
               className="button"
-              disabled={formBusy}
+              disabled={formBusy === "model"}
               onClick={() => void testModel()}
             >
-              {formBusy && busyAction === "test" ? "测试中…" : "测试连接"}
+              {formBusy === "model" && busyAction === "test" ? "测试中…" : "测试连接"}
             </button>
             <button
               type="button"
               className="button subtle"
-              disabled={formBusy}
+              disabled={formBusy === "model"}
               onClick={clearModelKey}
             >
               清除密钥，用演示内核
             </button>
           </div>
-          {noteSlot(formNote?.text !== priceNote, true)}
+          {noteSlot(
+            formNotes.model?.text !== priceNote,
+            true,
+          )}
         </div>
       );
     }
@@ -1343,7 +1347,7 @@ export function SettingsView({
             .filter((item): item is SettingsItem => Boolean(item)),
         },
       ];
-  const activeTitle = activeCategory.title;
+  const activeTitle = showVersionPanel ? "版本更新" : activeCategory.title;
 
   return (
     <div className="settings-page">
@@ -1369,7 +1373,9 @@ export function SettingsView({
                 <span className="settings-nav-title">{section}</span>
                 {list.map((category) => {
                   const pending =
-                    modelSetupHint && category.itemIds.includes("model");
+                    modelSetupHint &&
+                    !desktopModel?.hasKey &&
+                    category.itemIds.includes("model");
                   const current =
                     !query &&
                     !showUsagePanel &&
@@ -1432,11 +1438,7 @@ export function SettingsView({
           const isSearching = Boolean(query.trim());
           const placeholderItems = isSearching
             ? []
-            : categoryItems.filter((item) =>
-                PLACEHOLDER_CATEGORY_IDS.includes(
-                  item.id as (typeof PLACEHOLDER_CATEGORY_IDS)[number],
-                ),
-              );
+            : categoryItems.filter((item) => item.status === "未接入");
           return (
           <section className="settings-group" key={category.id}>
             {isSearching && (
