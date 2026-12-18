@@ -47,6 +47,8 @@ export interface ScheduleRunnerOptions {
   kernel: ScheduleRunnerKernel;
   /** 扫描间隔（毫秒）；缺省 30s。 */
   intervalMs?: number;
+  /** 当前时间来源；缺省 Date.now。测试注入固定时钟，避免跨分钟边界 flake。 */
+  now?: () => number;
 }
 
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -55,6 +57,7 @@ export class ScheduleRunner {
   private readonly store: ScheduleRunnerStore;
   private readonly kernel: ScheduleRunnerKernel;
   private readonly intervalMs: number;
+  private readonly now: () => number;
   private timer: NodeJS.Timeout | null = null;
 
   constructor(options: ScheduleRunnerOptions) {
@@ -64,6 +67,7 @@ export class ScheduleRunner {
       1_000,
       options.intervalMs ?? DEFAULT_INTERVAL_MS,
     );
+    this.now = options.now ?? (() => Date.now());
   }
 
   /** 是否正在扫描。 */
@@ -88,7 +92,7 @@ export class ScheduleRunner {
    */
   async scan(): Promise<ScheduleScanResult[]> {
     const results: ScheduleScanResult[] = [];
-    const now = Date.now();
+    const now = this.now();
     for (const schedule of this.store.enabledSchedules()) {
       const anchor = schedule.lastFiredAt ?? schedule.createdAt;
       let next: number | null;
