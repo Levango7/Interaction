@@ -41,6 +41,7 @@
 
 | 路径（可通配） | 会话 | 认领时间(UTC+8) | 计划释放 | 状态 |
 |---|---|---|---|---|
+| `agent/server/src/web-tools.ts`, `agent/server/tests/web-tools.test.ts`, `docs/agent-board.md`（本行） | Levango7 | 2026-12-20 02:14 | **P0-B3：web_search 禁止模型自选任意公网端点**：移除 `engine` 接受 http(s) URL 的路径；模型只能传 duckduckgo/ddg，自定义端点由宿主 `AGENT_WEB_SEARCH_ENDPOINT` 配置；避免 prompt injection 把工作区内容塞进 {q} 外泄。测试覆盖内外网 URL 一律 unknown_engine。边界：仅收紧 web_search 输入；不改 SSRF/DNS 规则、不改 web_fetch。 | ACTIVE |
 | `docs/demand-ledger.md`, `docs/agent-board.md`（本行） | Levango7 | 2026-12-20 00:21 | **DL-O02 按用户裁定关闭**：用户 2026-12-20 明确不需要坚果云、不再连接 WebDAV；取消剩余真机 8 步回归，按范围关闭（非验收通过）。docs-only。 | **RELEASED**：docs-only 同笔收工。 |
 | `agent/server/src/schedule.ts`, `agent/server/tests/schedule.test.ts`, `docs/agent-board.md`（本行） | Levango7 | 2026-12-19 07:27 | **ScheduleRunner 注入时钟，根治 schedule.test 分钟边界 flake**：`ScheduleRunnerOptions` 增可选 `now?: () => number`（缺省 `Date.now`），`scan()` 用注入时钟；测试统一传固定 `NOW`，避免模块加载在 :59、扫描跨到下一分钟导致「未到点」用例偶发失败。边界：只改调度器时间来源与测试，不改 cron 语义、审批/执行路径。 | **RELEASED**：收工 2026-12-19，PR #95 squash 合并 main `1a2c4da8`。CI 全绿（kernel ×2 / server-verify / test ubuntu+windows / e2e；Macroscope 既有 skipping）；本地 server 398/398、typecheck、lint 0e/7w、build 全绿。远端分支已删。 |
 | `docs/demand-ledger.md`, `docs/agent-board.md`（本行） | Levango7 | 2026-12-19 06:43 | **台账一致性复核（收工即释放）**：① DL-O26 按已核 main 祖先链的 `8270f5ac` + `abcf0bd9` 翻 DONE，仅关闭 PR-001 范围；② DL-O02 剩余项校准为 DL-O24 修复后的坚果云真机 8 步回归，未重跑前保持未关闭；docs-only，不改源码、不调用模型。 | **RELEASED**：docs-only 同笔收工，释放 docs/agent-board.md 占用（PR #93 可继续）。 |

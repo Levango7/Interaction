@@ -71,9 +71,6 @@ function buildSearchUrl(
   engine: string | undefined,
   configuredEndpoint: string | undefined,
 ): { url?: string; error?: string } {
-  if (engine && engine.startsWith("http")) {
-    return { url: engine.replace("{q}", encodeURIComponent(query)) };
-  }
   if (!engine || engine === "duckduckgo" || engine === "ddg") {
     const endpoint = configuredEndpoint || "https://api.duckduckgo.com/";
     const sep = endpoint.includes("?") ? "&" : "?";
@@ -239,7 +236,7 @@ export function createWebTools(config: WebToolsConfig): ToolDefinition[] {
         engine: {
           type: "string",
           description:
-            "Search engine id (duckduckgo/ddg, default) or a full http(s) endpoint URL with a {q} placeholder",
+            "Search engine id: duckduckgo/ddg (default). Custom endpoints are configured by the host, not by the model.",
         },
         limit: {
           type: "number",
