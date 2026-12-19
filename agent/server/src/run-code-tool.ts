@@ -100,6 +100,8 @@ async function runSandbox(
   let childCalls = 0;
   const deferredHandles: Array<{ dispose(): void }> = [];
   let evaluatedHandle: QuickJSHandle | undefined;
+  let disposed = false;
+  let timeoutHandle: NodeJS.Timeout | undefined;
 
   const safeDump = (handle: Parameters<typeof vm.dump>[0]): unknown => {
     try {
@@ -129,12 +131,15 @@ async function runSandbox(
     deferredHandles.push(deferred);
     promise.then(
       (value) => {
+        /* 超时返回后 runtime/vm 已释放；迟到的子调用结果不能再碰 QuickJS 句柄。 */
+        if (disposed) return;
         const handle = vm.newString(value);
         deferred.resolve(handle);
         handle.dispose();
         vm.runtime.executePendingJobs();
       },
       (error) => {
+        if (disposed) return;
         const handle = vm.newString(
           JSON.stringify({ error: errorMessage(error) }),
         );
@@ -220,7 +225,7 @@ async function runSandbox(
     const settled = await Promise.race([
       nativePromise,
       new Promise<never>((_, reject) => {
-        setTimeout(
+        timeoutHandle = setTimeout(
           () => reject(new Error("run_code timed out in host bridge")),
           timeoutMs + 500,
         );
@@ -255,6 +260,8 @@ async function runSandbox(
       }),
     };
   } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+    disposed = true;
     if (evaluatedHandle?.alive) evaluatedHandle.dispose();
     // 先回收 guest 里创建的 deferred 句柄，再释放 context/runtime；
     // 否则 QuickJS 会因 gc_obj_list 非空直接断言失败。
