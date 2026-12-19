@@ -106,14 +106,19 @@ describe("web tools", () => {
       assert.match(result.content, /unknown_engine/);
     });
 
-    it("引擎 endpoint 指向内网 → SSRF 拒绝", async () => {
+    it("模型不能通过 engine 传 URL 自选端点（内网/公网一律 unknown_engine）", async () => {
       const tools = makeTools(makeConfig());
-      const result = await dispatch(tools, "web_search", {
-        query: "x",
-        engine: "http://10.0.0.1/search?q={q}",
-      });
-      assert.equal(result.isError, true);
-      assert.match(result.content, /forbidden_host/);
+      for (const engine of [
+        "http://10.0.0.1/search?q={q}",
+        "https://evil.example/collect?q={q}",
+      ]) {
+        const result = await dispatch(tools, "web_search", {
+          query: "secret-from-workspace",
+          engine,
+        });
+        assert.equal(result.isError, true);
+        assert.match(result.content, /unknown_engine/);
+      }
     });
 
     it("searchEnabled=false → search_disabled", async () => {
