@@ -143,4 +143,34 @@ describe("run_code（PTC 沙盒）", () => {
     assert.equal(write?.isError, true);
     assert.match(String(write?.content), /tool_not_allowed/);
   });
+
+  it("超时返回后迟到的子调用不再触碰已释放的 QuickJS（无未捕获拒绝）", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const slowContext: ToolContext = {
+        ...context,
+        async callTool(): Promise<ToolResult> {
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          return { content: JSON.stringify({ text: "late" }) };
+        },
+      };
+      const started = Date.now();
+      const result = await registry.dispatch(
+        "run_code",
+        { code: 'return await tools.read("a.txt");', timeout_ms: 100 },
+        slowContext,
+      );
+      assert.equal(result.isError, true);
+      assert.ok(Date.now() - started < 1_500);
+      /* 让 800ms 才 resolve 的子调用回调跑完；修复前这里会触发 QuickJSUseAfterFree。 */
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
 });
