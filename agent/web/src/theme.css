@@ -14,6 +14,8 @@
     radial-gradient(900px 700px at 88% 8%, rgba(127, 185, 232, 0.08), transparent 58%),
     linear-gradient(160deg, #19130f 0%, #15110e 55%, #120f0c 100%);
   --prism-wallpaper: none;
+  /* 默认与 accent 同色；亮色模式再按 data-accent 覆写为可读深色 */
+  --accent-text: var(--accent);
 }
 
 body {
@@ -70,11 +72,19 @@ body {
   --muted: #5f4d3b;
   --muted-2: #7b6a57;
   --shadow: 0 18px 44px rgba(80, 60, 40, 0.12);
+  --accent-text: #8a5a00;
   --prism-bg:
     radial-gradient(1000px 640px at 14% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
     radial-gradient(900px 700px at 90% 2%, rgba(127, 185, 232, 0.1), transparent 60%),
     linear-gradient(160deg, #f7f1e7 0%, #efe7da 55%, #e9dfd0 100%);
 }
+
+/* 亮色下 accent 文字需压深才能达到可读对比度（WCAG AA ≥ 4.5:1 on #f2ece2） */
+:root[data-theme="light"] { --accent-text: #8a5a00; }
+:root[data-theme="light"][data-accent="sky"] { --accent-text: #1f6fa3; }
+:root[data-theme="light"][data-accent="celadon"] { --accent-text: #23795b; }
+:root[data-theme="light"][data-accent="rose"] { --accent-text: #b23a50; }
+:root[data-theme="light"][data-accent="violet"] { --accent-text: #6b48b8; }
 
 /* 亮色下这些块在 styles.css 里是硬编码深色，必须逐个覆写 */
 :root[data-theme="light"] .topbar {
@@ -1164,4 +1174,15 @@ pre,
   border-radius: 12px;
   color: var(--muted-2);
   font-size: 12px;
+}
+
+/* 触屏设备保证主要点击目标达到 44px；桌面密度不变 */
+@media (pointer: coarse) {
+  .icon-button,
+  .composer-tool,
+  .send-button,
+  .side-block-icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
