@@ -299,6 +299,27 @@ agent/eval/
 
 ---
 
+## 7.1 真实模型任务基准（opt-in，不在 CI）
+
+`real-bench.mjs` + `real-cases.mjs` 是 P0 的真实模型基准：**12 道本仓维护任务 × 3 组**
+（`baseline` / `verifier`（开启独立验证模型）/ `compression`（低上下文预算）），
+记录成功率、步数、工具调用、tokens、耗时、审批次数。与 `run.mjs` 不同，它**故意不 import
+no-egress**，会真实调用 OpenAI-compatible 端点；只从环境变量读密钥、不落盘、不打印。
+
+```bash
+PRISM_REAL_BENCH_CONFIRM=1 \
+AGENT_MODEL_BASE_URL=https://<host>/v1 \
+AGENT_MODEL_API_KEY=... \
+AGENT_MODEL_NAME=<model> \
+AGENT_VERIFIER_MODEL_NAME=<another model> \
+node agent/eval/real-bench.mjs --repeat 1
+```
+
+选项：`--arms baseline,verifier,compression`、`--only <substr>`、`--no-write`。
+结果写入 `agent/eval/real-baseline/report.{json,md}`。
+
+---
+
 ## 8. 边界
 
 本目录**只新增文件**。以下一律不改（违反即作废）：
