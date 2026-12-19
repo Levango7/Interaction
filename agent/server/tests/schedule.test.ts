@@ -67,7 +67,7 @@ describe("ScheduleRunner.scan", () => {
   it("到期计划触发 run 并标记 lastFiredAt", async () => {
     const schedule = makeSchedule({ cron: "* * * * *" });
 
-    const runner = new ScheduleRunner({ store, kernel });
+    const runner = new ScheduleRunner({ store, kernel, now: () => NOW });
     const results = await runner.scan();
 
     assert.equal(results.length, 1);
@@ -84,7 +84,7 @@ describe("ScheduleRunner.scan", () => {
   it("未到点的计划不触发（锚点为当下，下一分钟在未来）", async () => {
     makeSchedule({ cron: "* * * * *" }, NOW);
 
-    const runner = new ScheduleRunner({ store, kernel });
+    const runner = new ScheduleRunner({ store, kernel, now: () => NOW });
     const results = await runner.scan();
 
     assert.equal(results.length, 0);
@@ -94,7 +94,7 @@ describe("ScheduleRunner.scan", () => {
   it("已触发过的计划按锚点判断，本窗口内不重复触发", async () => {
     makeSchedule({ cron: "* * * * *" }, NOW);
 
-    const runner = new ScheduleRunner({ store, kernel });
+    const runner = new ScheduleRunner({ store, kernel, now: () => NOW });
     const results = await runner.scan();
 
     assert.equal(results.length, 0);
@@ -104,7 +104,7 @@ describe("ScheduleRunner.scan", () => {
   it("禁用的计划不参与扫描", async () => {
     makeSchedule({ cron: "* * * * *", enabled: false });
 
-    const runner = new ScheduleRunner({ store, kernel });
+    const runner = new ScheduleRunner({ store, kernel, now: () => NOW });
     const results = await runner.scan();
 
     assert.equal(results.length, 0);
@@ -114,7 +114,7 @@ describe("ScheduleRunner.scan", () => {
   it("会话不存在时如实跳过", async () => {
     makeSchedule({ cron: "* * * * *", sessionId: "missing-session" });
 
-    const runner = new ScheduleRunner({ store, kernel });
+    const runner = new ScheduleRunner({ store, kernel, now: () => NOW });
     const results = await runner.scan();
 
     assert.equal(results.length, 1);
@@ -127,7 +127,7 @@ describe("ScheduleRunner.scan", () => {
     makeSchedule({ cron: "* * * * *" });
     kernel.busy.add(sessionId);
 
-    const runner = new ScheduleRunner({ store, kernel });
+    const runner = new ScheduleRunner({ store, kernel, now: () => NOW });
     const results = await runner.scan();
 
     assert.equal(results.length, 1);
@@ -145,7 +145,7 @@ describe("ScheduleRunner.scan", () => {
     store.markScheduleFired(bad.id, NOW - 120_000);
     const good = makeSchedule({ cron: "* * * * *" });
 
-    const runner = new ScheduleRunner({ store, kernel });
+    const runner = new ScheduleRunner({ store, kernel, now: () => NOW });
     const results = await runner.scan();
 
     assert.equal(results.length, 2);
@@ -162,7 +162,7 @@ describe("ScheduleRunner.scan", () => {
     const busy = makeSchedule({ cron: "* * * * *" });
     kernel.busy.add(sessionId);
 
-    const runner = new ScheduleRunner({ store, kernel });
+    const runner = new ScheduleRunner({ store, kernel, now: () => NOW });
     const results = await runner.scan();
 
     assert.deepEqual(
@@ -253,6 +253,7 @@ describe("ScheduleRunner 生命周期", () => {
       store,
       kernel,
       intervalMs: 60_000,
+      now: () => NOW,
     });
     assert.equal(runner.isRunning(), false);
     runner.start();
@@ -263,7 +264,12 @@ describe("ScheduleRunner 生命周期", () => {
   });
 
   it("start 幂等（重复 start 不叠加定时器）", () => {
-    const runner = new ScheduleRunner({ store, kernel, intervalMs: 60_000 });
+    const runner = new ScheduleRunner({
+      store,
+      kernel,
+      intervalMs: 60_000,
+      now: () => NOW,
+    });
     runner.start();
     runner.start();
     runner.stop();
