@@ -59,35 +59,55 @@ function parseEventBlock(block) {
   }
 }
 
-async function streamEvents(sessionId, after, onEvent, signal) {
-  const response = await fetch(
-    baseUrl() +
-      "/api/sessions/" +
-      encodeURIComponent(sessionId) +
-      "/events?after=" +
-      encodeURIComponent(String(after)),
-    { signal, headers: authHeaders() },
-  );
-  if (!response.ok) {
-    throw new ApiError(response.status, "stream_failed", "event stream failed");
-  }
-  if (!response.body) throw new Error("event stream had no body");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const read = await reader.read();
-    if (read.done) return;
-    buffer += decoder.decode(read.value, { stream: true });
-    buffer = buffer.replace(/\r\n/g, "\n");
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary >= 0) {
-      const block = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      const event = parseEventBlock(block);
-      if (event) onEvent(event);
-      boundary = buffer.indexOf("\n\n");
+async function streamEvents(sessionId, after, onEvent, signal, options = {}) {
+  const stopWhen = options.stopWhen;
+
+  try {
+    const response = await fetch(
+      baseUrl() +
+        "/api/sessions/" +
+        encodeURIComponent(sessionId) +
+        "/events?after=" +
+        encodeURIComponent(String(after)),
+      { signal, headers: authHeaders() },
+    );
+    if (!response.ok) {
+      throw new ApiError(response.status, "stream_failed", "event stream failed");
     }
+    if (!response.body) throw new Error("event stream had no body");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const read = await reader.read();
+      if (read.done) return;
+      buffer += decoder.decode(read.value, { stream: true });
+      buffer = buffer.replace(/\r\n/g, "\n");
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary >= 0) {
+        const block = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const event = parseEventBlock(block);
+        if (event) {
+          // `chat` 的交互审批要等 stdin；必须 await 才能让同一事件在请求
+          // 审批后再继续读流。同步回调（打印/记录）不受影响。
+          await onEvent(event);
+          if (stopWhen && stopWhen(event)) {
+            try {
+              await reader.cancel();
+            } catch {
+              /* 流可能已被服务端关闭 */
+            }
+            return;
+          }
+        }
+        boundary = buffer.indexOf("\n\n");
+      }
+    }
+  } catch (error) {
+    // Ctrl+C / 调用方 abort 是正常的结束方式，不打印错误、不设失败退出码。
+    if (signal && signal.aborted && error && error.name === "AbortError") return;
+    throw error;
   }
 }
 

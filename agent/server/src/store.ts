@@ -818,13 +818,35 @@ export class AgentStore {
   }
 
   deleteSession(id: string): void {
-    this.db.prepare(`DELETE FROM messages WHERE session_id = ?`).run(id);
-    this.db.prepare(`DELETE FROM events WHERE session_id = ?`).run(id);
-    this.db.prepare(`DELETE FROM approvals WHERE session_id = ?`).run(id);
-    this.db.prepare(`DELETE FROM plans WHERE session_id = ?`).run(id);
-    this.db.prepare(`DELETE FROM run_checkpoints WHERE session_id = ?`).run(id);
-    this.db.prepare(`DELETE FROM working_states WHERE session_id = ?`).run(id);
-    this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
+    /* 一次“删除会话”必须是原子的：任何一张表删到一半失败，不能留下
+       半删的会话和孤儿数据。会话级记忆、调度、usage/outcome 都带 session 归属，
+       一并删除（否则 session:<id> 记忆永久落盘，scheduler 还会每 30s 扫描死会话）。 */
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.prepare(`DELETE FROM messages WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM events WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM approvals WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM plans WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM run_checkpoints WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM working_states WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM memories WHERE scope = ?`).run(
+        "session:" + id,
+      );
+      this.db.prepare(`DELETE FROM schedules WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM usage_records WHERE session_id = ?`).run(id);
+      this.db
+        .prepare(`DELETE FROM tool_call_outcomes WHERE session_id = ?`)
+        .run(id);
+      this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+        /* 原始错误更有价值 */
+      }
+      throw error;
+    }
   }
 
   recoverInterruptedRuns(): { running: number; waiting: number } {

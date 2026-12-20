@@ -1,5 +1,7 @@
 # docs/README.md · 文档索引（三级）
 
+> **Prism Agent 读者（2026-12-20 起）**：本页下面的 PRODUCT / ARCHITECTURE / DESIGN-SYSTEM / three-mode-spec 等只描述**旧 Agent 工坊**，其“唯一裁决依据”不适用于 Prism。新线请先读 [Prism 定位](prism/POSITIONING-toC.md)、[G1 决策](prism/DECISIONS-toC-G1.md)、[Prism 契约](prism/CONTRACT.md)（以及同目录 ROADMAP）。遇到冲突时，Prism 线以 `prism/` 下的文档与最新代码为准。
+
 > **先看这张表再翻具体文档。** 30+ 份文档混着"活的契约"与"某天的快照"；按下面三级区分，
 > 别把历史评估当现状，也别在历史文档里找现行规则。
 

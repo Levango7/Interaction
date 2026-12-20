@@ -1198,7 +1198,13 @@ export class AgentKernel {
     this.setStatus(run.sessionId, "cancelled");
     this.emit(run.sessionId, run.id, "run.cancelled", { runId: run.id });
     this.runs.delete(runId);
-    this.scheduler.release(runId);
+    /* 排队中的 run 不在 scheduler.active：release() 对它恒 false，若只调
+       release，被取消的 run 仍留在 pending，之后 pump 会把它当活跃项取出并在
+       aborted 循环里提前 return，永久占掉一个并发 slot。先尝试 cancelPending，
+       只有 active run 才走 release。 */
+    if (!this.scheduler.cancelPending(runId)) {
+      this.scheduler.release(runId);
+    }
     return true;
   }
 

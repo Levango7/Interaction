@@ -5,22 +5,13 @@
 
 import process from "node:process";
 import { ApiError, request, streamEvents } from "./lib/client.mjs";
+import {
+  buildSendPayload,
+  parseCliArgs,
+  parseNonNegativeInt,
+} from "./lib/args.mjs";
 
 const PRISM_VERSION = "0.1.0";
-
-function argValue(name) {
-  const index = process.argv.indexOf("--" + name);
-  if (index === -1) return undefined;
-  return process.argv[index + 1];
-}
-
-function flag(name) {
-  return process.argv.includes("--" + name);
-}
-
-function positional(start) {
-  return process.argv.slice(start).filter((item) => !item.startsWith("--"));
-}
 
 function print(data) {
   process.stdout.write(data + "\n");
@@ -58,8 +49,8 @@ async function cmdSessions() {
   }
 }
 
-async function cmdNew() {
-  const title = argValue("title");
+async function cmdNew(args) {
+  const title = args.options.title;
   const data = await request("/api/sessions", {
     method: "POST",
     body: JSON.stringify(title ? { title } : {}),
@@ -67,26 +58,18 @@ async function cmdNew() {
   print(data.session.id);
 }
 
-async function cmdSend() {
-  const [sessionId, ...rest] = positional(2);
+async function cmdSend(args) {
+  const [sessionId, ...rest] = args.positionals;
   const message = rest.join(" ");
   if (!sessionId || !message) {
     die(
       new Error(
-        "usage: prism send <sessionId> <message> [--model M] [--permission-mode ask|read-only] [--mode code|work|design]",
+        "usage: prism send <sessionId> <message> [--model M] [--permission-mode ask|read-only|plan|acceptEdits] [--mode code|work|design]",
       ),
     );
     return;
   }
-  const payload = { content: message };
-  const model = argValue("model");
-  if (model) payload.model = model;
-  const permissionMode = argValue("permission-mode");
-  if (permissionMode) payload.permissionMode = permissionMode;
-  const mode = argValue("mode");
-  if (mode) payload.mode = mode;
-  const contextLimit = argValue("context-limit");
-  if (contextLimit) payload.contextLimit = Number(contextLimit);
+  const payload = buildSendPayload(message, args.options);
   const data = await request(
     "/api/sessions/" + encodeURIComponent(sessionId) + "/messages",
     { method: "POST", body: JSON.stringify(payload) },
@@ -94,27 +77,30 @@ async function cmdSend() {
   print(data.runId);
 }
 
-async function cmdStream() {
-  const [sessionId] = positional(2);
+async function cmdStream(args) {
+  const [sessionId] = args.positionals;
   if (!sessionId) {
     die(new Error("usage: prism stream <sessionId> [--after N]"));
     return;
   }
-  const after = Number(argValue("after") ?? 0);
+  const after =
+    args.options.after === undefined
+      ? 0
+      : parseNonNegativeInt(args.options.after, "after");
   const controller = new AbortController();
   process.on("SIGINT", () => controller.abort());
   await streamEvents(
     sessionId,
-    Number.isFinite(after) ? after : 0,
+    after,
     (event) => print(event.type + " " + JSON.stringify(event.payload ?? {})),
     controller.signal,
   );
 }
 
-async function cmdApprove() {
-  const [approvalId] = positional(2);
-  const decision = flag("reject") ? "reject" : "approve";
-  const reason = argValue("reason");
+async function cmdApprove(args) {
+  const [approvalId] = args.positionals;
+  const decision = args.flags.has("reject") ? "reject" : "approve";
+  const reason = args.options.reason;
   if (!approvalId) {
     die(new Error("usage: prism approve <approvalId> [--reject] [--reason R]"));
     return;
@@ -126,8 +112,8 @@ async function cmdApprove() {
   print("resolved " + decision + " run=" + data.runId);
 }
 
-async function cmdCancel() {
-  const [runId] = positional(2);
+async function cmdCancel(args) {
+  const [runId] = args.positionals;
   if (!runId) {
     die(new Error("usage: prism cancel <runId>"));
     return;
@@ -152,16 +138,18 @@ async function cmdTools() {
   }
 }
 
-async function cmdContext() {
-  const [sessionId] = positional(2);
+async function cmdContext(args) {
+  const [sessionId] = args.positionals;
   if (!sessionId) {
     die(new Error("usage: prism context <sessionId> [--limit N]"));
     return;
   }
-  const limit = argValue("limit");
-  const query = limit
-    ? "?limit=" + encodeURIComponent(String(Number(limit)))
-    : "";
+  const limit =
+    args.options.limit === undefined
+      ? undefined
+      : parseNonNegativeInt(args.options.limit, "limit");
+  const query =
+    limit === undefined ? "" : "?limit=" + encodeURIComponent(String(limit));
   const data = await request(
     "/api/sessions/" + encodeURIComponent(sessionId) + "/context" + query,
   );
@@ -171,21 +159,38 @@ async function cmdContext() {
 function readLine(prompt) {
   return new Promise((resolve) => {
     process.stdout.write(prompt);
+    if (process.stdin.readableEnded) {
+      resolve(null);
+      return;
+    }
     let buffer = "";
-    process.stdin.setEncoding("utf8");
-    process.stdin.on("data", (chunk) => {
+    const finish = (value) => {
+      process.stdin.off("data", onData);
+      process.stdin.off("end", onEnd);
+      process.stdin.pause();
+      resolve(value);
+    };
+    const onData = (chunk) => {
       buffer += chunk;
       const newline = buffer.indexOf("\n");
-      if (newline >= 0) {
-        process.stdin.removeAllListeners("data");
-        resolve(buffer.slice(0, newline).trim());
-      }
-    });
+      if (newline >= 0) finish(buffer.slice(0, newline).trim());
+    };
+    const onEnd = () => finish(null);
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", onData);
+    process.stdin.on("end", onEnd);
+    process.stdin.resume();
   });
 }
 
-async function cmdChat() {
-  const message = positional(2).join(" ");
+const TERMINAL_EVENTS = new Set([
+  "run.completed",
+  "run.failed",
+  "run.cancelled",
+]);
+
+async function cmdChat(args) {
+  const message = args.positionals.join(" ");
   if (!message) {
     die(
       new Error(
@@ -194,19 +199,21 @@ async function cmdChat() {
     );
     return;
   }
-  const title = argValue("title");
+  const title = args.options.title;
   const session = await request("/api/sessions", {
     method: "POST",
     body: JSON.stringify(title ? { title } : {}),
   });
   print("session " + session.session.id);
+  // 与 send 共用同一份请求体构造：帮助里承诺的选项不能在 chat 上静默失效。
   const run = await request(
     "/api/sessions/" + encodeURIComponent(session.session.id) + "/messages",
-    { method: "POST", body: JSON.stringify({ content: message }) },
+    { method: "POST", body: JSON.stringify(buildSendPayload(message, args.options)) },
   );
   print("run " + run.runId);
   const controller = new AbortController();
   process.on("SIGINT", () => controller.abort());
+  let terminal = null;
   await streamEvents(
     session.session.id,
     0,
@@ -217,15 +224,31 @@ async function cmdChat() {
         const answer = await readLine(
           "approve " + (approval.toolName ?? "tool") + "? [y/N] ",
         );
-        const decision = answer.toLowerCase() === "y" ? "approve" : "reject";
-        await request("/api/approvals/" + encodeURIComponent(approval.id), {
-          method: "POST",
-          body: JSON.stringify({ decision }),
-        });
+        // stdin 关闭（管道/EOF）不等于同意：按拒绝处理，不能让 CLI 永久挂起。
+        const decision =
+          typeof answer === "string" && answer.toLowerCase() === "y"
+            ? "approve"
+            : "reject";
+        if (approval.id) {
+          await request("/api/approvals/" + encodeURIComponent(approval.id), {
+            method: "POST",
+            body: JSON.stringify({ decision }),
+          });
+        }
+      }
+      if (
+        TERMINAL_EVENTS.has(event.type) &&
+        event.payload?.runId === run.runId
+      ) {
+        terminal = event.type;
       }
     },
     controller.signal,
+    { stopWhen: () => terminal !== null },
   );
+  if (terminal === "run.failed" || terminal === "run.cancelled") {
+    process.exitCode = 1;
+  }
 }
 
 function usage() {
@@ -240,15 +263,15 @@ function usage() {
       "  sessions                        列出会话（与 Web 端同一份）",
       "  new [--title T]                 新建会话，打印会话 id",
       "  send <sessionId> <message>       起一个 run，打印 runId",
-      "  stream <sessionId> [--after N]   流式打印 SSE 事件",
+      "  stream <sessionId> [--after N]   跟随 SSE 事件（Ctrl+C 退出）",
       "  approve <approvalId> [--reject]  审批（可加 --reason）",
       "  cancel <runId>                   中断 run",
       "  tools                            列出工具元数据",
       "  context <sessionId> [--limit N]  上下文占用快照",
-      "  chat <message>                   新会话 + 发送 + 流式 + 交互审批",
+      "  chat <message>                   新会话 + 发送 + 跟随到 run 终态（交互审批）",
       "",
       "options:",
-      "  --model M --permission-mode ask|read-only --mode code|work|design",
+      "  --model M --permission-mode ask|read-only|plan|acceptEdits --mode code|work|design",
       "  --context-limit N --reasoning-effort low|medium|high",
       "",
       "env:",
@@ -272,7 +295,7 @@ const COMMANDS = {
 };
 
 const command = process.argv[2];
-if (!command || flag("help") || flag("h")) {
+if (!command || command === "--help" || command === "-h") {
   usage();
   process.exit(0);
 }
@@ -282,7 +305,12 @@ if (!handler) {
   process.exit(1);
 }
 try {
-  await handler();
+  const args = parseCliArgs(process.argv.slice(3));
+  if (args.flags.has("help")) {
+    usage();
+  } else {
+    await handler(args);
+  }
 } catch (error) {
   die(error);
 }

@@ -77,3 +77,20 @@ jobs:
       - name: Build server and web
         run: npm run build
         working-directory: agent
+
+      # 下列步骤把审计中“本地通过但 CI 不跑”的真实用户路径纳入门禁。
+      # CLI 单测用 mock HTTP 起真子进程；CLI smoke 再起真内核走同一条 HTTP/SSE 契约。
+      - name: Test CLI host (args + chat exit + EOF approval)
+        run: node --test cli/cli.test.mjs
+        working-directory: agent
+
+      - name: CLI smoke against real kernel
+        run: node cli/smoke.mjs
+        working-directory: agent
+
+      - name: Eval suite (scripted, repeat 2)
+        run: node eval/run.mjs --repeat 2 --no-write
+        working-directory: agent
+
+      - name: Desktop KernelHost lifecycle tests (no Electron binary)
+        run: node --test desktop/scripts/test-kernel-host.mjs

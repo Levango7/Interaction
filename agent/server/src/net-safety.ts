@@ -117,6 +117,12 @@ export interface CheckedUrl {
   url: URL;
 }
 
+/** 一次 DNS 解析的结果，随后直接交给连接层 pin 住，不能再二次解析。 */
+export interface ResolvedAddress {
+  address: string;
+  family: number;
+}
+
 export type CheckResult = CheckedUrl | { error: string };
 
 /**
@@ -145,22 +151,36 @@ export function checkUrl(raw: string, allowHosts: ReadonlySet<string>): CheckRes
 /**
  * DNS 解析级校验：解析主机名后逐个判 IP，堵「公网域名解析到私网」的绕过。
  * 白名单主机直接放行；解析失败一律拒绝（fail-closed）。
+ *
+ * 返回**已校验的地址列表**，调用方必须把连接 pin 到这些地址之一；
+ * 只返回 boolean 再交给 fetch 重新解析会有 DNS rebinding 的 TOCTOU 窗口。
  */
+export async function resolveHostAddresses(
+  hostname: string,
+  allowHosts: ReadonlySet<string>,
+): Promise<ResolvedAddress[] | null> {
+  const host = hostname.toLowerCase();
+  const allowed = allowHosts.has(host);
+  if (!allowed && netHostForbidden(host)) return null;
+  let addrs: ResolvedAddress[];
+  try {
+    addrs = (await dns.lookup(host, { all: true })) as ResolvedAddress[];
+  } catch {
+    return null;
+  }
+  if (addrs.length === 0) return null;
+  if (!allowed) {
+    for (const addr of addrs) {
+      if (ipForbidden(addr.address)) return null;
+    }
+  }
+  return addrs;
+}
+
+/** 兼容旧调用方：仅需“是否可访问”的 bool。新连接代码请用 resolveHostAddresses。 */
 export async function resolveHostAllowed(
   hostname: string,
   allowHosts: ReadonlySet<string>,
 ): Promise<boolean> {
-  const host = hostname.toLowerCase();
-  if (allowHosts.has(host)) return true;
-  if (netHostForbidden(host)) return false;
-  let addrs: Array<{ address: string; family: number }>;
-  try {
-    addrs = await dns.lookup(host, { all: true });
-  } catch {
-    return false;
-  }
-  for (const addr of addrs) {
-    if (ipForbidden(addr.address)) return false;
-  }
-  return true;
+  return (await resolveHostAddresses(hostname, allowHosts)) !== null;
 }

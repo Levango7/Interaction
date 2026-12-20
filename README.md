@@ -1,5 +1,7 @@
 # Agent 工坊（v3.7.156）
 
+> **仓库导航（2026-12-20 起）**：本文件描述的是**旧产品 Agent 工坊（v3.7.156）**。当前正在迭代的是 **Prism Agent**：`agent/`（内核 + Web + CLI）、`desktop/`（Electron 宿主）。Prism 的定位见 [docs/prism/POSITIONING-toC.md](docs/prism/POSITIONING-toC.md)，决策见 [docs/prism/DECISIONS-toC-G1.md](docs/prism/DECISIONS-toC-G1.md)，契约见 [docs/prism/CONTRACT.md](docs/prism/CONTRACT.md)。旧工坊的源码与文档保留用于历史回溯。
+
 一个跑在 Windows 上的**套壳 Agent 工坊**：把办公 / 数据 / 设计 / 学习 / 编程 / 生活 / 健康七类场景收拢进一个原生窗口，每个场景是一个 subagent 面板，可本地使用，也可接入 LLM 让 subagent 真正"动手"操作数据。
 
 零安装、单文件、纯本地；数据存本机浏览器，**默认不依赖任何后端服务器**（可选开启账号云同步与联网工具）。
