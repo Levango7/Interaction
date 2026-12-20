@@ -222,22 +222,27 @@ async function runOne(caseDef, arm) {
       events.filter((event) => event.type === "tool.started").length ||
       messages.filter((message) => message.role === "tool").length;
     const steps = messages.filter((message) => message.role === "assistant").length;
-    let passed = false;
+    const finalStatus = store.getSession(session.id)?.status ?? null;
+    let checkPassed = false;
     let checkError = null;
     try {
-      passed = Boolean(caseDef.check({ finalText, files, workspace }));
+      checkPassed = Boolean(caseDef.check({ finalText, files, workspace }));
     } catch (error) {
       checkError = error instanceof Error ? error.message : String(error);
     }
+    /* 判据通过但 run 因 step limit / time budget 失败不算成功。 */
+    const success =
+      checkPassed && finalStatus === "idle" && !startError && !runError;
 
     return {
       caseId: caseDef.id,
       title: caseDef.title,
-      success: passed,
+      success,
+      checkPassed,
       checkError,
       startError,
       runError,
-      finalStatus: store.getSession(session.id)?.status ?? null,
+      finalStatus,
       steps,
       toolCalls,
       approvals,
