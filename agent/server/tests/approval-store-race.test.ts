@@ -33,7 +33,11 @@ describe("AgentStore.resolveApproval 并发安全", () => {
       toolName: "workspace_write",
       args: { path: "a.txt" },
       argsHash: "hash-1",
+      mode: "design",
     });
+
+    const stored = store.getApproval(approval.id);
+    assert.equal(stored?.mode, "design");
 
     const first = store.resolveApproval(approval.id, "approved");
     assert.ok(first);

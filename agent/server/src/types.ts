@@ -324,6 +324,8 @@ export interface Approval {
   reason?: string;
   /** 建卡那次 run 的生效模式；老库/老行没有该列时为 undefined，不伪造值。 */
   permissionMode?: PermissionMode;
+  /** 建卡那次 run 的 agent mode（code/work/design）；老行缺省时恢复路径才回退推断。 */
+  mode?: "code" | "work" | "design";
 }
 
 export type EventType =

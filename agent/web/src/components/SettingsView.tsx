@@ -433,6 +433,9 @@ export function SettingsView({
       if (!result.ok) {
         if (result.code === "encryption_unavailable") {
           setEncryptionUnavailable(true);
+        } else {
+          /* 只有密钥库不可用才需要保留重试；其他失败不把明文 Key 留在 ref 里。 */
+          modelRetryRef.current = null;
         }
         setFormNoteFor("model", {
           kind: "error",
@@ -450,11 +453,13 @@ export function SettingsView({
         currency: cfg.currency ?? "¥",
       }));
       setModelKey("");
+      modelRetryRef.current = null;
       setFormNoteFor("model", {
         kind: "ok",
         text: "已保存并生效；内核在后台重启。",
       });
     } catch (error) {
+      modelRetryRef.current = null;
       setFormNoteFor("model", {
         kind: "error",
         text: error instanceof Error ? error.message : "保存失败，请重试",
