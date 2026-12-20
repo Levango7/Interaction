@@ -160,6 +160,8 @@ const SKILL_INJECT_MAX = 6;
 const IMAGE_TOKENS = 256;
 /** 单条消息允许的最大图像部件数（防 token 爆炸）。 */
 const MAX_IMAGE_PARTS = 8;
+/** 多模态 parts 的 text 部件总字符上限：与纯文本消息的 20,000 字符上限同口径。 */
+const MAX_PARTS_TEXT_CHARS = 20_000;
 /** data URL 最大字节（超过即拒，避免内存膨胀）。 */
 const MAX_IMAGE_DATA_URL_BYTES = 5 * 1024 * 1024;
 /** 单条技能「做法」截断长度。 */
@@ -328,6 +330,7 @@ export function normalizeParts(
   }
   const normalized: ContentPart[] = [];
   let images = 0;
+  let textChars = 0;
   for (const raw of parts) {
     if (!raw || typeof raw !== "object") {
       throw new KernelError("invalid part", 400, "bad_parts");
@@ -336,6 +339,17 @@ export function normalizeParts(
     if (part.type === "text") {
       if (typeof part.text !== "string") {
         throw new KernelError("text part needs a string", 400, "bad_parts");
+      }
+      /* 纯文本消息在 startRun 入口受 20,000 字符限制；带 parts 的消息此前
+         完全绕过该限制（只受 1MB 请求体约束）。不设这道闸，1MB parts 文本
+         会把上下文与成本直接放大几十倍。 */
+      textChars += part.text.length;
+      if (textChars > MAX_PARTS_TEXT_CHARS) {
+        throw new KernelError(
+          "text parts exceed 20000 characters",
+          413,
+          "parts_text_too_large",
+        );
       }
       normalized.push({ type: "text", text: part.text });
       continue;
@@ -2645,9 +2659,15 @@ export class AgentKernel {
         lines.push("- " + escapeTagText(item));
       }
     }
-    lines.push(
-      "verified_changes: " + (mutations || "none recorded"),
-    );
+    /* 崩溃恢复的 checkpoint 没有把 run.mutations 持久化（固定 []）；
+       不能再对模型说“none recorded”——那是在声称一个没有证据的事实，
+       可能诱导它重放已经成功的写入/命令。只有非 interrupted 的空账本才说 none。 */
+    const verifiedChanges =
+      mutations ||
+      (checkpoint.status === "interrupted"
+        ? "unknown — process ended before the mutation ledger was persisted; inspect workspace/git state before retrying any write"
+        : "none recorded");
+    lines.push("verified_changes: " + verifiedChanges);
     lines.push(
       "Continue from the last verified state. Do not repeat a write unless its result is unknown; inspect the path first.",
     );
