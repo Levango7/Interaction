@@ -884,6 +884,10 @@ export class AgentStore {
   }
 
   private saveInterruptedCheckpoint(session: Session): void {
+    /* 本轮 run 在派发非只读工具前/后会增量写 checkpoint（含 attempted 屏障）；
+       启动恢复时绝不能用一个空的 mutations 把它盖掉——那正是重放已发生写操作
+       的入口。只有从未有过 checkpoint 的会话才从空账本开始。 */
+    const previous = this.getLatestRunCheckpoint(session.id);
     const messages = this.listMessages(session.id);
     const goal =
       [...messages].reverse().find((message) => message.role === "user")
@@ -908,7 +912,7 @@ export class AgentStore {
       planSteps: this.getPlan(session.id).steps,
       lastError,
       toolCounts,
-      mutations: [],
+      mutations: previous?.mutations ?? [],
       steps,
     });
   }

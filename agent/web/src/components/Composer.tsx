@@ -692,7 +692,7 @@ export function Composer({
                       </div>
                       <div>
                         <span>工具定义</span>
-                        <em>≈{formatTokens(contextStats.breakdown.toolDefinitionTokens)}（另计）</em>
+                        <em>≈{formatTokens(contextStats.breakdown.toolDefinitionTokens)}（已计入）</em>
                       </div>
                       <div>
                         <span>对话条数</span>

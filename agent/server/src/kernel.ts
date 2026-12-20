@@ -1678,6 +1678,9 @@ export class AgentKernel {
       // 非只读工具一旦进入 dispatch，副作用就可能已发生；先记屏障，失败也不回滚。
       if (tool.readOnly === false) {
         this.recordAttemptedMutation(run, call.name, parsedArgs);
+        /* 屏障与最终账本都要立即落到 checkpoint：否则进程在工具返回后崩溃，
+           恢复时只能看到空 mutations，会诱导模型重放已发生的写/命令。 */
+        this.saveCheckpoint(run, "interrupted", run.lastError);
       }
       this.emit(run.sessionId, run.id, "tool.started", {
         toolCallId: call.id,
@@ -1810,6 +1813,11 @@ export class AgentKernel {
           // shell_run / 外部工具：无法读盘核验，但已产生副作用，必须记账。
           this.recordOpaqueMutation(run, call.name, parsedArgs);
         }
+      }
+      if (tool.readOnly === false) {
+        /* 成功路径把 attempted 屏障替换成真账本；失败/错误也把 updated_at 和
+           step 计数落盘。工具结果本身的读取核验仍以 tool 消息为准。 */
+        this.saveCheckpoint(run, "interrupted", run.lastError);
       }
       this.appendToolMessage(run, call.id, call.name, result.content, result.isError);
       this.emit(run.sessionId, run.id, "tool.completed", {
@@ -2242,6 +2250,7 @@ export class AgentKernel {
     contextLimit: number,
     mode?: AgentMode,
     run?: RunState,
+    permissionModeOverride?: PermissionMode,
   ): ModelMessage[] {
     const basePrompt = mode
       ? this.systemPrompt + "\n\n" + modeInstruction(mode)
@@ -2253,7 +2262,12 @@ export class AgentKernel {
           visibleToolsForAgentMode(this.tools.list(), run.mode),
           run.permissionMode,
         )
-      : null;
+      : mode
+        ? visibleToolsForMode(
+            visibleToolsForAgentMode(this.tools.list(), mode),
+            permissionModeOverride ?? "ask",
+          )
+        : this.tools.list();
     const visibleToolNames = surfaceTools
       ? new Set(surfaceTools.map((tool) => tool.name))
       : undefined;
@@ -2302,6 +2316,20 @@ export class AgentKernel {
 
     const systemTokens =
       estimateTokens(systemPrompt) + MESSAGE_OVERHEAD_TOKENS;
+    /* 工具定义与消息一起进入模型上下文；此前这里只算消息和系统提示，
+       导致 24 个内置工具约 2.5k tokens 的 schema 完全在预算之外。真实 run 里
+       surfaceTools 已按模式/权限收窄，按和 contextSnapshot 相同的结构估算。 */
+    const toolDefinitionTokens = surfaceTools
+      ? estimateTokens(
+          JSON.stringify(
+            surfaceTools.map((tool) => ({
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.parameters,
+            })),
+          ),
+        )
+      : 0;
     const totalTokens = units.reduce(
       (sum, unit) =>
         sum +
@@ -2314,10 +2342,15 @@ export class AgentKernel {
     /* 需要压缩时预留一段预算给「被省略历史的索引」；
        不压缩就一分不扣。索引里带 handle，模型可按需回读，而不是失忆。 */
     const compressionReserve =
-      totalTokens + systemTokens > this.contextTokenBudget ? 900 : 0;
+      totalTokens + systemTokens + toolDefinitionTokens > this.contextTokenBudget
+        ? 900
+        : 0;
     let budget = Math.max(
       0,
-      this.contextTokenBudget - systemTokens - compressionReserve,
+      this.contextTokenBudget -
+        systemTokens -
+        toolDefinitionTokens -
+        compressionReserve,
     );
     const kept: ChatMessage[][] = [];
     let cutIndex = 0;
@@ -3181,7 +3214,13 @@ export class AgentKernel {
     mode?: AgentMode,
     permissionMode?: PermissionMode,
   ): UsageSnapshot {
-    const messages = this.buildModelMessages(sessionId, contextLimit, mode);
+    const messages = this.buildModelMessages(
+      sessionId,
+      contextLimit,
+      mode,
+      undefined,
+      permissionMode,
+    );
     let systemTokens = 0;
     let messageTokens = 0;
     let toolResultTokens = 0;
@@ -3213,7 +3252,10 @@ export class AgentKernel {
         })),
       ),
     );
-    const estimated = systemTokens + messageTokens + toolResultTokens;
+    /* 工具定义已经参与 buildModelMessages 的裁剪预算，快照的总量也必须包含它，
+       否则界面上的「估算 / 预算」仍会把 24 个工具的 schema 当作不存在。 */
+    const estimated =
+      systemTokens + messageTokens + toolResultTokens + toolDefinitionTokens;
     const previous = this.lastUsage.get(sessionId);
     return {
       ...(previous?.inputTokens === undefined

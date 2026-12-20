@@ -111,12 +111,13 @@ describe("上下文预算与用量", () => {
     );
     // 且不能是一条都没有（至少保住最近一轮）
     assert.ok(snapshot.messagesInContext >= 1);
-    /* 分类明细必须与总量闭合：system + 消息 + 工具结果 = estimated。
-       工具定义是另计项（不进裁剪预算），只要求被统计到。 */
+    /* 分类明细必须与总量闭合：system + 消息 + 工具结果 + 工具定义 = estimated。
+       工具定义现在既计入 estimated 也参与裁剪预算。 */
     assert.equal(
       snapshot.breakdown.systemTokens +
         snapshot.breakdown.messageTokens +
-        snapshot.breakdown.toolResultTokens,
+        snapshot.breakdown.toolResultTokens +
+        snapshot.breakdown.toolDefinitionTokens,
       snapshot.estimatedContextTokens,
       "分类明细之和必须等于估算总量",
     );
@@ -156,7 +157,9 @@ describe("上下文预算与用量", () => {
     const spyKernel = new AgentKernel({
       store,
       bus,
-      tools: new ToolRegistry(),
+      /* 这条用例只验证工具结果裁剪；工具定义现在占用预算，若用默认 24 个工具，
+         4000 预算会先裁掉历史块，测不到要测的 tool 消息。 */
+      tools: new ToolRegistry([]),
       model: spy,
       workspaceRoot: path.join(root, "workspace"),
       systemPrompt: buildSystemPrompt({
