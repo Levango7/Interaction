@@ -9,7 +9,8 @@
   --line-strong: rgba(255, 240, 220, 0.16);
   --text: #f6ecdf;
   --muted: #b6a38f;
-  --muted-2: #8e7d6b;
+  /* 次要文字也须在深色面板上达到 4.5:1；#a89580 在 panel-2 混色底 #2b2118 上约 5.46:1。 */
+  --muted-2: #a89580;
   --accent: #f0b24a;
   --accent-2: #ffd27f;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);

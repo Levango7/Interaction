@@ -492,6 +492,15 @@
   outline: none;
 }
 
+.file-row.file-row-static {
+  cursor: default;
+}
+
+.file-row.file-row-static:hover {
+  border-color: transparent;
+  color: var(--muted);
+}
+
 .empty-context {
   display: flex;
   align-items: center;
@@ -1812,8 +1821,17 @@ button.task-launch-chip:hover {
      之前 display:none 会覆盖掉那套抽屉规则，屏幕窄时连审查/拒绝提示都看不到。 */
 
   /* 审批策略必须在手机上可见：否则用户收不到卡片时不知道当前是「需审批」还是「只读」。
-     说明行仍隐藏，避免把 Composer 的第二行挤爆。 */
-  .composer-workspace,
+     说明行仍隐藏，避免把 Composer 的第二行挤爆。工作区选择保留：手机上也要能
+     确认/切换消息实际落在哪个目录，必要时换行而不是整块藏掉。 */
+  .composer-context {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .composer-workspace {
+    max-width: 100%;
+  }
+
   .permission-note,
   .composer-context-hint {
     display: none;

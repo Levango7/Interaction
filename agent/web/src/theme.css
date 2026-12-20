@@ -70,7 +70,8 @@ body {
   --line-strong: rgba(74, 54, 34, 0.26);
   --text: #2a2118;
   --muted: #5f4d3b;
-  --muted-2: #7b6a57;
+  /* 次要文字在暖色面板/背景上达到 4.5:1；#6b5a48 在 --bg-2 #e9e0d3 上约 5.05:1。 */
+  --muted-2: #6b5a48;
   --shadow: 0 18px 44px rgba(80, 60, 40, 0.12);
   --accent-text: #8a5a00;
   --prism-bg:
