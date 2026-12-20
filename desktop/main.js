@@ -42,6 +42,9 @@ const {
 } = require("./lib/git-config.js");
 
 const APP_NAME = "Prism Agent";
+/* 开机自启/托盘启动参数：窗口一开始就不 show（避免 show 后再 hide 的闪烁）。
+   早期代码在模块底部才 `if (--hidden && win) win.hide()`，那时 win 恒为 null。 */
+const START_HIDDEN = process.argv.includes("--hidden");
 
 let win = null;
 let tray = null;
@@ -50,6 +53,8 @@ let kernelInfo = null; // { port, token }
 let bridge = null; // 场景桥：内核 ↔ 工坊页面
 let willQuit = false;
 let lastError = null;
+let kernelRestartPromise = null;
+let crashRestartInFlight = false;
 
 /* ---------- 场景桥 ---------- *
  * 工坊的场景能力实现在**页面里**（操作页面自己的 localStorage）。
@@ -131,6 +136,7 @@ function createWindow() {
     minHeight: 640,
     title: APP_NAME,
     backgroundColor: "#0f1319",
+    show: !START_HIDDEN,
     icon: makeTrayIcon(),
     autoHideMenuBar: true,
     webPreferences: {
@@ -237,6 +243,9 @@ async function startKernel() {
     externalToolUrl: bridge.baseUrl,
     externalToolToken: bridge.token,
     onLog: (line) => console.log("[kernel] " + line),
+    onExit: (code) => {
+      void handleKernelCrash(code);
+    },
   });
   const info = await kernel.start();
   kernelInfo = { port: info.port, token: info.token, base: kernel.apiBase };
@@ -272,11 +281,59 @@ async function applyStoredGitTokens() {
 
 async function restartKernel() {
   if (!kernel) return null;
-  console.log("[prism-desktop] restarting kernel…");
-  const info = await kernel.restart();
-  kernelInfo = { port: info.port, token: info.token, base: kernel.apiBase };
-  await applyStoredGitTokens();
-  return kernelInfo;
+  if (kernelRestartPromise) return kernelRestartPromise;
+  kernelRestartPromise = (async () => {
+    console.log("[prism-desktop] restarting kernel…");
+    /* saveModelConfig 写的是磁盘；KernelHost.model 还是启动时的旧对象。
+       不重新 load，改模型 Key/Base 后重启会继续用旧配置（直到整个 App 重启）。 */
+    kernel.model = loadModelConfig();
+    const info = await kernel.restart();
+    kernelInfo = { port: info.port, token: info.token, base: kernel.apiBase };
+    await applyStoredGitTokens();
+    return kernelInfo;
+  })();
+  try {
+    return await kernelRestartPromise;
+  } finally {
+    kernelRestartPromise = null;
+  }
+}
+
+function loadErrorPage(message) {
+  if (!win || win.isDestroyed()) return;
+  win.loadURL(
+    "data:text/html;charset=utf-8," +
+      encodeURIComponent(
+        "<meta charset='utf-8'><body style='font:14px system-ui;padding:24px;color:#222'>" +
+          "<h3>Agent 内核暂时不可用</h3><p>" +
+          String(message).replace(/[<>&]/g, "") +
+          "</p><p>请稍候；若持续失败，请查看日志或重新启动 Prism Agent。</p></body>",
+      ),
+  );
+}
+
+/* 成功启动后的内核意外退出：主进程还活着，恢复内核并让渲染进程拿新端口/token。
+   主动 stop/restart 的 exit 不会走 onExit（KernelHost 已按 child 身份过滤）。 */
+async function handleKernelCrash(code) {
+  if (willQuit || crashRestartInFlight) return;
+  crashRestartInFlight = true;
+  try {
+    console.error("[prism-desktop] kernel crashed with code " + String(code));
+    lastError = "内核意外退出（code " + String(code) + "），正在重启…";
+    loadErrorPage(lastError);
+    const info = await restartKernel();
+    if (info && win && !win.isDestroyed()) {
+      win.loadURL(info.base + "/");
+      lastError = null;
+    }
+  } catch (error) {
+    lastError =
+      "内核重启失败：" + (error instanceof Error ? error.message : String(error));
+    console.error("[prism-desktop] kernel restart after crash failed:", lastError);
+    loadErrorPage(lastError);
+  } finally {
+    crashRestartInFlight = false;
+  }
 }
 
 /* ---------- 外链与导航守卫 ---------- */
@@ -413,16 +470,21 @@ ipcMain.handle("prism:test-model-connection", async (event, payload) => {
   assertTrustedSender(event);
   const input = payload && typeof payload === "object" ? payload : {};
   const saved = loadModelConfig();
-  // Key 优先用表单里刚填的；留空则回退到已保存的 Key（仍只在主进程内存里）。
+  const base =
+    typeof input.base === "string" && input.base.trim()
+      ? input.base.trim()
+      : saved.base;
+  // 表单留空 Key 时，只有 Base 未变才回退到已保存 Key；否则会把已保存 Key
+  // 发给用户刚输入的新主机（任意 http Base 都能拿到 Bearer）。
+  const baseUnchanged = base === saved.base;
   const key =
     typeof input.key === "string" && input.key.trim()
       ? input.key
-      : saved.key;
+      : baseUnchanged
+        ? saved.key
+        : "";
   return await testModelConnection({
-    base:
-      typeof input.base === "string" && input.base.trim()
-        ? input.base
-        : saved.base,
+    base,
     model:
       typeof input.model === "string" && input.model.trim()
         ? input.model
@@ -608,8 +670,4 @@ app.on("before-quit", () => {
   if (bridge) bridge.stop();
 });
 
-// 隐藏启动（开机自启用）：不弹窗，只留托盘
-if (process.argv.includes("--hidden") && win) {
-  win.hide();
-}
-
+// 隐藏启动已通过 createWindow 的 `show: !START_HIDDEN` 处理；模块底部已无 win。

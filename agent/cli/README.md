@@ -22,6 +22,13 @@ node agent/cli/prism.mjs context <sessionId>
 node agent/cli/prism.mjs chat "计划：列三件事"        # 新会话+发送+流式+交互审批
 ```
 
+`send`/`chat` 支持（与内核契约同名，CLI 会校验并随请求发送）：
+`--model <name>`、`--permission-mode <ask|read-only|plan|acceptEdits>`、
+`--mode <code|work|design>`、`--reasoning-effort <low|medium|high>`、
+`--context-limit <正整数>`。`--help`/`-h` 会打印全部命令；未知选项会直接报错、不发请求。
+`chat` 在本次 run 到达 `run.completed/run.failed/run.cancelled` 后退出；非交互 stdin 关闭时，
+待审批按拒绝处理，不会永远卡在提示符上。
+
 ## 配置
 
 | 环境变量 | 默认 | 说明 |
@@ -33,6 +40,7 @@ node agent/cli/prism.mjs chat "计划：列三件事"        # 新会话+发送+
 
 ```bash
 node agent/cli/smoke.mjs   # 退出码 0 = 全过
+node --test agent/cli/cli.test.mjs   # 真实 CLI 子进程 + mock 内核：参数/send/context/approve/chat 退出/EOF 审批
 ```
 
 ## 边界
@@ -40,3 +48,6 @@ node agent/cli/smoke.mjs   # 退出码 0 = 全过
 - CLI 是**宿主**，不是第二套 agent 逻辑；所有工具语义/审批/路径安全由内核强制。
 - `chat` 的交互审批从 stdin 读 `y/N`，其余命令非交互。
 - 会话与 Web 端互通：同一内核下，CLI 建的会话在 Web 端可见，反之亦然。
+- **还不能自动发现桌面内核**：桌面端内核用随机端口，token 只通过 IPC 交给渲染进程；
+  CLI 没有桌面握手/发现协议。当前请通过 `PRISM_BASE_URL`/`PRISM_AUTH_TOKEN` 连一个自行启动的
+  server（或由桌面将来公开的本地连接信息），不要把这里理解为已经能从桌面一键接入。

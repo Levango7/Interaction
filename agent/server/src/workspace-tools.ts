@@ -39,7 +39,12 @@ const SENSITIVE_BASENAMES = new Set([
 ]);
 
 function isSensitivePath(candidate: string): boolean {
-  const normalized = candidate.replace(/\\/g, "/").toLowerCase();
+  // 规范化的 posix 路径：`.git/./config`、`.ssh/../.ssh/id_rsa` 等别名都必须
+  // 落在同一条敏感规则上，不能靠调用方传原始字符串。
+  const normalized = path.posix
+    .normalize(candidate.replace(/\\/g, "/"))
+    .replace(/^\.\//, "")
+    .toLowerCase();
   const base = normalized.split("/").pop() ?? "";
   if (normalized === ".git" || normalized === ".ssh" || normalized === "secrets") {
     return true;
@@ -52,6 +57,27 @@ function isSensitivePath(candidate: string): boolean {
     return true;
   }
   return normalized.startsWith(".ssh/") || normalized.includes("/.ssh/");
+}
+
+/**
+ * 解析“目标最终会落到哪里”的真实路径（目标可能尚不存在）：找到最近的已存在
+ * 祖先并 realpath，再拼回缺失的后缀。用于把 symlink/junction 别名还原成
+ * 真实相对路径后重查敏感规则。
+ */
+async function canonicalTargetPath(target: string): Promise<string> {
+  const missing: string[] = [];
+  let probe = target;
+  for (;;) {
+    try {
+      const real = await fs.realpath(probe);
+      return path.join(real, ...missing);
+    } catch {
+      const parent = path.dirname(probe);
+      if (parent === probe) return target;
+      missing.unshift(path.basename(probe));
+      probe = parent;
+    }
+  }
 }
 
 async function walk(
@@ -189,6 +215,9 @@ export const workspaceTools: ToolDefinition[] = [
       const stat = await fs.stat(dir);
       if (!stat.isDirectory()) throw new ToolArgumentError("not a directory");
       const root = await fs.realpath(ctx.workspaceRoot);
+      if (isSensitivePath(relativePath(root, dir))) {
+        throw new ToolArgumentError("sensitive paths cannot be listed");
+      }
       const entries: string[] = [];
       await walk(root, dir, Number(input.depth ?? 2), (entry) => {
         if (isSensitivePath(entry.relative)) return false;
@@ -230,6 +259,10 @@ export const workspaceTools: ToolDefinition[] = [
         throw new ToolArgumentError("sensitive paths are not readable");
       }
       const file = await resolveReadable(ctx.workspaceRoot, requested);
+      const root = await fs.realpath(ctx.workspaceRoot);
+      if (isSensitivePath(relativePath(root, file))) {
+        throw new ToolArgumentError("sensitive paths are not readable");
+      }
       const stat = await fs.stat(file);
       if (!stat.isFile()) throw new ToolArgumentError("not a file");
       if (stat.size > MAX_READ_BYTES) {
@@ -286,6 +319,11 @@ export const workspaceTools: ToolDefinition[] = [
         requested,
         ctx.gitDir,
       );
+      const root = await fs.realpath(ctx.workspaceRoot);
+      const canonicalTarget = await canonicalTargetPath(target);
+      if (isSensitivePath(relativePath(root, canonicalTarget))) {
+        throw new ToolArgumentError("sensitive paths are not writable");
+      }
       const content = String(input.content);
       const bytes = Buffer.byteLength(content, "utf8");
       if (bytes > MAX_WRITE_BYTES) {
@@ -375,6 +413,9 @@ export const workspaceTools: ToolDefinition[] = [
       const globMatcher = glob ? globToRegExp(glob) : null;
       const root = await fs.realpath(ctx.workspaceRoot);
       const start = await resolveReadable(ctx.workspaceRoot, requested);
+      if (isSensitivePath(relativePath(root, start))) {
+        throw new ToolArgumentError("sensitive paths cannot be searched");
+      }
       const startStat = await fs.stat(start);
       const files: string[] = [];
       if (startStat.isFile()) {

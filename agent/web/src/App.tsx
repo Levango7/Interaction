@@ -9,6 +9,7 @@ import { Inspector } from "./components/Inspector.js";
 import { LibraryView } from "./components/LibraryView.js";
 import { ProjectsView } from "./components/ProjectsView.js";
 import { RemoteView } from "./components/RemoteView.js";
+import { SchedulesView } from "./components/SchedulesView.js";
 import { SearchPalette } from "./components/SearchPalette.js";
 import { SessionMenu } from "./components/SessionMenu.js";
 import { SessionTitle } from "./components/SessionTitle.js";
@@ -74,6 +75,24 @@ export default function App() {
       <div className="boot-screen">
         <div className="boot-orbit" />
         <p>正在连接 Prism 内核…</p>
+      </div>
+    );
+  }
+
+  /* 首次 bootstrap 失败（网络抖动/内核还没起来）：给一条可重试的路。
+     旧实现只 setConnection("offline")，页面上没有任何重连入口，只能刷新。 */
+  if (!agent.health) {
+    return (
+      <div className="boot-screen boot-failed" role="alert">
+        <h1>无法连接 Prism 内核</h1>
+        <p>{agent.error ?? "内核没有响应。请确认本地服务已启动，然后重试。"}</p>
+        <button
+          type="button"
+          className="button primary"
+          onClick={agent.retryBootstrap}
+        >
+          重试连接
+        </button>
       </div>
     );
   }
@@ -424,10 +443,10 @@ export default function App() {
             onCreateProject={agent.createNewProject}
             onCreateWorkspace={agent.createNewWorkspace}
           />
-        ) : view === "tasks" || view === "scheduled" ? (
+        ) : view === "tasks" ? (
           <TasksView
             tasks={agent.tasks}
-            scheduled={view === "scheduled"}
+            scheduled={false}
             workspaceName={agent.currentWorkspace?.name ?? null}
             permissionMode={permissionMode}
             models={agent.health?.models ?? []}
@@ -444,6 +463,11 @@ export default function App() {
             onAdd={agent.addTask}
             onStatus={(id, status) => void agent.setTaskStatus(id, status)}
             onRemove={(id) => void agent.removeTask(id)}
+          />
+        ) : view === "scheduled" ? (
+          <SchedulesView
+            sessions={agent.allSessions.filter((session) => session.scope !== "cloud")}
+            activeId={agent.activeId}
           />
         ) : view === "extensions" ? (
           <ExtensionsView tools={agent.tools} />

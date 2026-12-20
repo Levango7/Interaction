@@ -1023,6 +1023,84 @@
   color: var(--muted-2);
 }
 
+/* ---------- 定时任务页：内核 /api/schedules ---------- */
+.schedules-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.schedules-form select,
+.schedules-form input,
+.schedules-form textarea {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--text);
+  font: inherit;
+  padding: 8px 10px;
+}
+
+.schedules-form textarea {
+  min-height: 72px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.schedules-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.schedules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.schedules-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 12px 14px;
+}
+
+.schedules-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.schedules-copy strong {
+  overflow-wrap: anywhere;
+}
+
+.schedules-copy span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.schedules-row .schedules-actions {
+  flex: 0 0 auto;
+  align-items: flex-start;
+}
+
+@media (max-width: 760px) {
+  .schedules-row {
+    flex-direction: column;
+  }
+}
+
 .task-launch-meta {
   display: flex;
   align-items: center;
@@ -1675,27 +1753,20 @@ button.task-launch-chip:hover {
   padding: 4px 8px;
 }
 
-/* ---------- 移动端：没有工作区概念，也放不下右侧栏/指令行/上下文统计 ---------- */
+/* ---------- 移动端：顶栏精简，但右栏（Inspector）仍须可达 ---------- */
 @media (max-width: 760px) {
-  .topbar-launchers,
-  .topbar-right .topbar-side-toggle {
+  .topbar-launchers {
     display: none;
   }
 
-  .inspector {
-    display: none;
-  }
-
-  /* 右栏在手机上整体不渲染；它自己的 scrim 不能留下，否则会变成一层看不见的遮罩挡住对话和审批卡。 */
-  .inspector-scrim {
-    display: none;
-  }
+  /* 不再隐藏 .inspector/.inspector-scrim：≤1240px 的规则已把它做成 fixed 抽屉，
+     保留顶部“展开右侧栏”按钮后，手机上可以打开计划、审批、待办与工作状态。
+     之前 display:none 会覆盖掉那套抽屉规则，屏幕窄时连审查/拒绝提示都看不到。 */
 
   /* 审批策略必须在手机上可见：否则用户收不到卡片时不知道当前是「需审批」还是「只读」。
      说明行仍隐藏，避免把 Composer 的第二行挤爆。 */
   .composer-workspace,
   .permission-note,
-  .context-wrap,
   .composer-context-hint {
     display: none;
   }
@@ -1747,6 +1818,14 @@ button.task-launch-chip:hover {
 
   .context-popover {
     right: -6px;
+    /* 375/390px 下按钮在工具栏中间，right:0 的 340px 浮层会向左溢出屏幕
+       （实测 left=-109）；手机上改成固定在视口内、贴在 Composer 上方。 */
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 118px;
+    width: auto;
+    max-width: none;
   }
 }
 

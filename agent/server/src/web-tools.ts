@@ -1,9 +1,13 @@
+import http from "node:http";
+import https from "node:https";
+import type { LookupFunction } from "node:net";
 import { z } from "zod";
 import {
   NetSafetyError,
   checkUrl,
-  resolveHostAllowed,
+  resolveHostAddresses,
 } from "./net-safety.js";
+import type { ResolvedAddress } from "./net-safety.js";
 import type { ToolDefinition, ToolResult } from "./types.js";
 
 /**
@@ -184,38 +188,142 @@ function extractBySelector(
   return { text: stripHtml(match[2] ?? match[1] ?? "") };
 }
 
-/** 读取响应体并强制体积上限（流式，超上限即停）。 */
-async function readCapped(
-  response: Response,
-  maxBytes: number,
-): Promise<{ text: string; tooLarge: boolean; size: number }> {
-  const declared = Number(response.headers.get("content-length") || 0);
-  if (declared > maxBytes) {
-    return { text: "", tooLarge: true, size: declared };
-  }
-  const reader = response.body?.getReader();
-  if (!reader) {
-    const text = await response.text();
-    if (text.length > maxBytes) {
-      return { text: "", tooLarge: true, size: text.length };
+/**
+ * 固定 DNS 结果的 lookup：连接只能去已经校验过的地址，不能再解析一次。
+ * 这是关闭 DNS rebinding TOCTOU 的关键；`resolveHostAddresses` 返回什么，
+ * 这里就只允许连什么。
+ */
+function pinnedLookup(addresses: ResolvedAddress[]): LookupFunction {
+  const lookup = (
+    _hostname: string,
+    rawOptions: unknown,
+    callback: (
+      error: NodeJS.ErrnoException | null,
+      address?: string | Array<{ address: string; family: number }>,
+      family?: number,
+    ) => void,
+  ): void => {
+    const options = (
+      rawOptions && typeof rawOptions === "object" ? rawOptions : {}
+    ) as { family?: number | string; all?: boolean };
+    const family = Number(options.family);
+    const preferred =
+      family === 4 || family === 6
+        ? addresses.filter((item) => item.family === family)
+        : addresses;
+    const chosen = preferred.length > 0 ? preferred : addresses;
+    if (chosen.length === 0) {
+      const error = new Error("no validated address") as NodeJS.ErrnoException;
+      error.code = "ENOTFOUND";
+      callback(error);
+      return;
     }
-    return { text, tooLarge: false, size: text.length };
-  }
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      total += value.byteLength;
-      if (total > maxBytes) {
-        return { text: "", tooLarge: true, size: total };
-      }
-      chunks.push(value);
+    if (options.all) {
+      callback(null, chosen);
+      return;
     }
-  }
-  const text = Buffer.concat(chunks).toString("utf8");
-  return { text, tooLarge: false, size: total };
+    const first = chosen[0]!;
+    callback(null, first.address, first.family);
+  };
+  return lookup as unknown as LookupFunction;
+}
+
+interface PinnedResponse {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+  tooLarge: boolean;
+  size: number;
+}
+
+/**
+ * 只向已校验的 IP 发 HTTP(S) 请求，并读完受体积上限保护的 body。
+ * 超时/取消由 signal 覆盖请求头与 body 全程；3xx 不读 body，交给调用方重定向。
+ * 导出供测试直接验证“主机名不再参与连接解析”。
+ */
+export async function requestPinned(
+  url: URL,
+  addresses: ResolvedAddress[],
+  options: {
+    signal: AbortSignal;
+    maxBytes: number;
+    headers?: Record<string, string>;
+  },
+): Promise<PinnedResponse> {
+  const transport = url.protocol === "https:" ? https : http;
+  return await new Promise<PinnedResponse>((resolve, reject) => {
+    if (options.signal.aborted) {
+      const error = new Error("request aborted") as NodeJS.ErrnoException;
+      error.code = "ABORT_ERR";
+      reject(error);
+      return;
+    }
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+    const request = transport.request(
+      url,
+      {
+        method: "GET",
+        headers: options.headers,
+        signal: options.signal,
+        lookup: pinnedLookup(addresses),
+      },
+      (response) => {
+        const status = response.statusCode ?? 0;
+        if (status >= 300 && status < 400) {
+          response.resume();
+          finish(() =>
+            resolve({
+              status,
+              headers: response.headers,
+              body: Buffer.alloc(0),
+              tooLarge: false,
+              size: 0,
+            }),
+          );
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let total = 0;
+        response.on("data", (chunk: Buffer | string) => {
+          const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          total += buffer.length;
+          if (total > options.maxBytes) {
+            response.destroy();
+            finish(() =>
+              resolve({
+                status,
+                headers: response.headers,
+                body: Buffer.alloc(0),
+                tooLarge: true,
+                size: total,
+              }),
+            );
+            return;
+          }
+          chunks.push(buffer);
+        });
+        response.on("end", () => {
+          finish(() =>
+            resolve({
+              status,
+              headers: response.headers,
+              body: Buffer.concat(chunks),
+              tooLarge: false,
+              size: total,
+            }),
+          );
+        });
+        response.on("error", (error) => finish(() => reject(error)));
+      },
+    );
+    request.on("error", (error) => finish(() => reject(error)));
+    request.end();
+  });
 }
 
 export function createWebTools(config: WebToolsConfig): ToolDefinition[] {
@@ -277,40 +385,53 @@ export function createWebTools(config: WebToolsConfig): ToolDefinition[] {
       if ("error" in checked) {
         return netError(checked.error, built.url);
       }
-      if (!(await resolveHostAllowed(checked.url.hostname, allowHosts))) {
+      const addresses = await resolveHostAddresses(
+        checked.url.hostname,
+        allowHosts,
+      );
+      if (!addresses) {
         return netError("forbidden_host", checked.url.hostname);
       }
 
       const controller = new AbortController();
       const timer = setTimeout(
         () => controller.abort(new NetSafetyError("timeout", "search timeout")),
-        DEFAULT_FETCH_TIMEOUT_MS,
+        config.fetchTimeoutMs,
       );
-      let response: Response;
+      let response: PinnedResponse;
       try {
-        response = await fetch(checked.url.href, {
-          method: "GET",
-          redirect: "manual",
-          signal: controller.signal,
+        response = await requestPinned(checked.url, addresses, {
+          signal: AbortSignal.any([ctx.signal, controller.signal]),
+          maxBytes: config.fetchMaxBytes,
           headers: { accept: "application/json" },
         });
       } catch (error) {
-        clearTimeout(timer);
         if (ctx.signal.aborted) {
           return netError("aborted", "search aborted by run signal");
         }
+        if (controller.signal.aborted) {
+          const reason = controller.signal.reason;
+          return netError(
+            reason instanceof NetSafetyError ? reason.code : "timeout",
+            reason instanceof Error ? reason.message : "search timeout",
+          );
+        }
         return netError(
-          error instanceof NetSafetyError ? error.code : "search_failed",
+          "search_failed",
           error instanceof Error ? error.message : String(error),
         );
+      } finally {
+        clearTimeout(timer);
       }
-      clearTimeout(timer);
-      if (!response.ok) {
+      if (response.tooLarge) {
+        return netError("too_large", "size " + String(response.size));
+      }
+      if (response.status < 200 || response.status >= 300) {
         return netError("search_failed", "HTTP " + String(response.status));
       }
       let data: unknown;
       try {
-        data = await response.json();
+        data = JSON.parse(response.body.toString("utf8"));
       } catch (error) {
         return netError(
           "search_failed",
@@ -368,107 +489,121 @@ export function createWebTools(config: WebToolsConfig): ToolDefinition[] {
       }
 
       let current = checked.url;
-      let response: Response;
-      for (let hop = 0; ; hop++) {
-        if (!(await resolveHostAllowed(current.hostname, allowHosts))) {
-          return netError("forbidden_host", current.hostname);
-        }
-        const controller = new AbortController();
-        const timer = setTimeout(
-          () =>
-            controller.abort(new NetSafetyError("timeout", "fetch timeout")),
-          config.fetchTimeoutMs,
-        );
-        try {
-          response = await fetch(current.href, {
-            method: "GET",
-            redirect: "manual",
-            signal: controller.signal,
-            headers: {
-              accept:
-                "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
-            },
-          });
-        } catch (error) {
-          clearTimeout(timer);
-          if (ctx.signal.aborted) {
-            return netError("aborted", "fetch aborted by run signal");
-          }
-          return netError(
-            error instanceof NetSafetyError ? error.code : "fetch_failed",
-            error instanceof Error ? error.message : String(error),
+      const controller = new AbortController();
+      const timer = setTimeout(
+        () => controller.abort(new NetSafetyError("timeout", "fetch timeout")),
+        config.fetchTimeoutMs,
+      );
+      const signal = AbortSignal.any([ctx.signal, controller.signal]);
+      /* 一个总 deadline 覆盖 DNS 校验、所有跳转与整个 body；不是只覆盖响应头。 */
+      try {
+        let response: PinnedResponse | undefined;
+        for (let hop = 0; ; hop++) {
+          const addresses = await resolveHostAddresses(
+            current.hostname,
+            allowHosts,
           );
-        }
-        clearTimeout(timer);
-        if (response.status >= 300 && response.status < 400) {
-          const location = response.headers.get("location");
-          if (!location) {
-            return netError("bad_redirect", current.href);
+          if (!addresses) {
+            return netError("forbidden_host", current.hostname);
           }
-          if (hop >= config.maxRedirects) {
-            return netError("too_many_redirects", current.href);
-          }
-          let next: URL;
           try {
-            next = new URL(location, current.href);
-          } catch {
-            return netError("bad_redirect", location);
+            response = await requestPinned(current, addresses, {
+              signal,
+              maxBytes: config.fetchMaxBytes,
+              headers: {
+                accept:
+                  "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+              },
+            });
+          } catch (error) {
+            if (ctx.signal.aborted) {
+              return netError("aborted", "fetch aborted by run signal");
+            }
+            if (controller.signal.aborted) {
+              const reason = controller.signal.reason;
+              return netError(
+                reason instanceof NetSafetyError ? reason.code : "timeout",
+                reason instanceof Error ? reason.message : "fetch timeout",
+              );
+            }
+            return netError(
+              "fetch_failed",
+              error instanceof Error ? error.message : String(error),
+            );
           }
-          const nextChecked = checkUrl(next.href, allowHosts);
-          if ("error" in nextChecked) {
-            /* 302 跳内网 = 拒绝，不跟随。 */
-            return netError("forbidden_redirect", next.href);
+          if (response.status >= 300 && response.status < 400) {
+            const location = response.headers.location;
+            if (!location) {
+              return netError("bad_redirect", current.href);
+            }
+            if (hop >= config.maxRedirects) {
+              return netError("too_many_redirects", current.href);
+            }
+            let next: URL;
+            try {
+              next = new URL(location, current.href);
+            } catch {
+              return netError("bad_redirect", location);
+            }
+            const nextChecked = checkUrl(next.href, allowHosts);
+            if ("error" in nextChecked) {
+              /* 302 跳内网 = 拒绝，不跟随。 */
+              return netError("forbidden_redirect", next.href);
+            }
+            current = nextChecked.url;
+            continue;
           }
-          current = nextChecked.url;
-          continue;
+          break;
         }
-        break;
-      }
+        if (!response) {
+          return netError("fetch_failed", "no response");
+        }
+        if (response.tooLarge) {
+          return netError("too_large", "size " + String(response.size));
+        }
+        if (response.status === 204 || response.status === 304) {
+          return {
+            content: JSON.stringify({
+              ok: true,
+              title: "",
+              text: "",
+              length: 0,
+              status: response.status,
+              finalUrl: current.href,
+            }),
+          };
+        }
+        if (response.status < 200 || response.status >= 300) {
+          return netError("http_error", "HTTP " + String(response.status));
+        }
 
-      if (response.status === 204 || response.status === 304) {
+        const bodyText = response.body.toString("utf8");
+        let text: string;
+        if (selector) {
+          const extracted = extractBySelector(bodyText, selector);
+          if (extracted.error) {
+            return netError(extracted.error, selector);
+          }
+          text = extracted.text;
+        } else {
+          text = stripHtml(bodyText);
+        }
+        if (text.length > FETCH_TEXT_CAP) {
+          text = text.slice(0, FETCH_TEXT_CAP) + "...[truncated]";
+        }
         return {
           content: JSON.stringify({
             ok: true,
-            title: "",
-            text: "",
-            length: 0,
+            title: extractTitle(bodyText),
+            text,
+            length: text.length,
             status: response.status,
             finalUrl: current.href,
           }),
         };
+      } finally {
+        clearTimeout(timer);
       }
-      if (!response.ok) {
-        return netError("http_error", "HTTP " + String(response.status));
-      }
-
-      const body = await readCapped(response, config.fetchMaxBytes);
-      if (body.tooLarge) {
-        return netError("too_large", "size " + String(body.size));
-      }
-
-      let text: string;
-      if (selector) {
-        const extracted = extractBySelector(body.text, selector);
-        if (extracted.error) {
-          return netError(extracted.error, selector);
-        }
-        text = extracted.text;
-      } else {
-        text = stripHtml(body.text);
-      }
-      if (text.length > FETCH_TEXT_CAP) {
-        text = text.slice(0, FETCH_TEXT_CAP) + "...[truncated]";
-      }
-      return {
-        content: JSON.stringify({
-          ok: true,
-          title: extractTitle(body.text),
-          text,
-          length: text.length,
-          status: response.status,
-          finalUrl: current.href,
-        }),
-      };
     },
   };
 

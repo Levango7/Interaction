@@ -127,6 +127,15 @@ export function Inspector({
     <>
       <aside className={"inspector" + (open ? " is-open" : "")}>
         <div className="inspector-scroll">
+        <button
+          type="button"
+          className="icon-button inspector-close"
+          onClick={onClose}
+          aria-label="关闭工作面板"
+          title="关闭工作面板"
+        >
+          <Icon name="x" size={16} />
+        </button>
         {mode === "functions" ? (
           <FunctionPanelContent onOpenView={onOpenView} />
         ) : (

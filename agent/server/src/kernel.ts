@@ -160,6 +160,8 @@ const SKILL_INJECT_MAX = 6;
 const IMAGE_TOKENS = 256;
 /** 单条消息允许的最大图像部件数（防 token 爆炸）。 */
 const MAX_IMAGE_PARTS = 8;
+/** 多模态 parts 的 text 部件总字符上限：与纯文本消息的 20,000 字符上限同口径。 */
+const MAX_PARTS_TEXT_CHARS = 20_000;
 /** data URL 最大字节（超过即拒，避免内存膨胀）。 */
 const MAX_IMAGE_DATA_URL_BYTES = 5 * 1024 * 1024;
 /** 单条技能「做法」截断长度。 */
@@ -328,6 +330,7 @@ export function normalizeParts(
   }
   const normalized: ContentPart[] = [];
   let images = 0;
+  let textChars = 0;
   for (const raw of parts) {
     if (!raw || typeof raw !== "object") {
       throw new KernelError("invalid part", 400, "bad_parts");
@@ -336,6 +339,17 @@ export function normalizeParts(
     if (part.type === "text") {
       if (typeof part.text !== "string") {
         throw new KernelError("text part needs a string", 400, "bad_parts");
+      }
+      /* 纯文本消息在 startRun 入口受 20,000 字符限制；带 parts 的消息此前
+         完全绕过该限制（只受 1MB 请求体约束）。不设这道闸，1MB parts 文本
+         会把上下文与成本直接放大几十倍。 */
+      textChars += part.text.length;
+      if (textChars > MAX_PARTS_TEXT_CHARS) {
+        throw new KernelError(
+          "text parts exceed 20000 characters",
+          413,
+          "parts_text_too_large",
+        );
       }
       normalized.push({ type: "text", text: part.text });
       continue;
@@ -1198,7 +1212,13 @@ export class AgentKernel {
     this.setStatus(run.sessionId, "cancelled");
     this.emit(run.sessionId, run.id, "run.cancelled", { runId: run.id });
     this.runs.delete(runId);
-    this.scheduler.release(runId);
+    /* 排队中的 run 不在 scheduler.active：release() 对它恒 false，若只调
+       release，被取消的 run 仍留在 pending，之后 pump 会把它当活跃项取出并在
+       aborted 循环里提前 return，永久占掉一个并发 slot。先尝试 cancelPending，
+       只有 active run 才走 release。 */
+    if (!this.scheduler.cancelPending(runId)) {
+      this.scheduler.release(runId);
+    }
     return true;
   }
 
@@ -1658,6 +1678,9 @@ export class AgentKernel {
       // 非只读工具一旦进入 dispatch，副作用就可能已发生；先记屏障，失败也不回滚。
       if (tool.readOnly === false) {
         this.recordAttemptedMutation(run, call.name, parsedArgs);
+        /* 屏障与最终账本都要立即落到 checkpoint：否则进程在工具返回后崩溃，
+           恢复时只能看到空 mutations，会诱导模型重放已发生的写/命令。 */
+        this.saveCheckpoint(run, "interrupted", run.lastError);
       }
       this.emit(run.sessionId, run.id, "tool.started", {
         toolCallId: call.id,
@@ -1790,6 +1813,11 @@ export class AgentKernel {
           // shell_run / 外部工具：无法读盘核验，但已产生副作用，必须记账。
           this.recordOpaqueMutation(run, call.name, parsedArgs);
         }
+      }
+      if (tool.readOnly === false) {
+        /* 成功路径把 attempted 屏障替换成真账本；失败/错误也把 updated_at 和
+           step 计数落盘。工具结果本身的读取核验仍以 tool 消息为准。 */
+        this.saveCheckpoint(run, "interrupted", run.lastError);
       }
       this.appendToolMessage(run, call.id, call.name, result.content, result.isError);
       this.emit(run.sessionId, run.id, "tool.completed", {
@@ -2222,6 +2250,7 @@ export class AgentKernel {
     contextLimit: number,
     mode?: AgentMode,
     run?: RunState,
+    permissionModeOverride?: PermissionMode,
   ): ModelMessage[] {
     const basePrompt = mode
       ? this.systemPrompt + "\n\n" + modeInstruction(mode)
@@ -2233,7 +2262,12 @@ export class AgentKernel {
           visibleToolsForAgentMode(this.tools.list(), run.mode),
           run.permissionMode,
         )
-      : null;
+      : mode
+        ? visibleToolsForMode(
+            visibleToolsForAgentMode(this.tools.list(), mode),
+            permissionModeOverride ?? "ask",
+          )
+        : this.tools.list();
     const visibleToolNames = surfaceTools
       ? new Set(surfaceTools.map((tool) => tool.name))
       : undefined;
@@ -2282,6 +2316,20 @@ export class AgentKernel {
 
     const systemTokens =
       estimateTokens(systemPrompt) + MESSAGE_OVERHEAD_TOKENS;
+    /* 工具定义与消息一起进入模型上下文；此前这里只算消息和系统提示，
+       导致 24 个内置工具约 2.5k tokens 的 schema 完全在预算之外。真实 run 里
+       surfaceTools 已按模式/权限收窄，按和 contextSnapshot 相同的结构估算。 */
+    const toolDefinitionTokens = surfaceTools
+      ? estimateTokens(
+          JSON.stringify(
+            surfaceTools.map((tool) => ({
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.parameters,
+            })),
+          ),
+        )
+      : 0;
     const totalTokens = units.reduce(
       (sum, unit) =>
         sum +
@@ -2294,10 +2342,15 @@ export class AgentKernel {
     /* 需要压缩时预留一段预算给「被省略历史的索引」；
        不压缩就一分不扣。索引里带 handle，模型可按需回读，而不是失忆。 */
     const compressionReserve =
-      totalTokens + systemTokens > this.contextTokenBudget ? 900 : 0;
+      totalTokens + systemTokens + toolDefinitionTokens > this.contextTokenBudget
+        ? 900
+        : 0;
     let budget = Math.max(
       0,
-      this.contextTokenBudget - systemTokens - compressionReserve,
+      this.contextTokenBudget -
+        systemTokens -
+        toolDefinitionTokens -
+        compressionReserve,
     );
     const kept: ChatMessage[][] = [];
     let cutIndex = 0;
@@ -2639,9 +2692,15 @@ export class AgentKernel {
         lines.push("- " + escapeTagText(item));
       }
     }
-    lines.push(
-      "verified_changes: " + (mutations || "none recorded"),
-    );
+    /* 崩溃恢复的 checkpoint 没有把 run.mutations 持久化（固定 []）；
+       不能再对模型说“none recorded”——那是在声称一个没有证据的事实，
+       可能诱导它重放已经成功的写入/命令。只有非 interrupted 的空账本才说 none。 */
+    const verifiedChanges =
+      mutations ||
+      (checkpoint.status === "interrupted"
+        ? "unknown — process ended before the mutation ledger was persisted; inspect workspace/git state before retrying any write"
+        : "none recorded");
+    lines.push("verified_changes: " + verifiedChanges);
     lines.push(
       "Continue from the last verified state. Do not repeat a write unless its result is unknown; inspect the path first.",
     );
@@ -3155,7 +3214,13 @@ export class AgentKernel {
     mode?: AgentMode,
     permissionMode?: PermissionMode,
   ): UsageSnapshot {
-    const messages = this.buildModelMessages(sessionId, contextLimit, mode);
+    const messages = this.buildModelMessages(
+      sessionId,
+      contextLimit,
+      mode,
+      undefined,
+      permissionMode,
+    );
     let systemTokens = 0;
     let messageTokens = 0;
     let toolResultTokens = 0;
@@ -3187,7 +3252,10 @@ export class AgentKernel {
         })),
       ),
     );
-    const estimated = systemTokens + messageTokens + toolResultTokens;
+    /* 工具定义已经参与 buildModelMessages 的裁剪预算，快照的总量也必须包含它，
+       否则界面上的「估算 / 预算」仍会把 24 个工具的 schema 当作不存在。 */
+    const estimated =
+      systemTokens + messageTokens + toolResultTokens + toolDefinitionTokens;
     const previous = this.lastUsage.get(sessionId);
     return {
       ...(previous?.inputTokens === undefined

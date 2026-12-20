@@ -149,7 +149,11 @@ function firstNumber(
 ): number | undefined {
   for (const key of keys) {
     const value = source[key];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
+    /* token 数必须是非负安全整数：负数会算成负费用，小数/溢出值会让
+       usage_records 的 CHECK/整数列落库失败，造成实时事件与摘要不一致。 */
+    if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+      return value;
+    }
   }
   return undefined;
 }

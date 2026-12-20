@@ -42,7 +42,7 @@ export function mcpToolDefinitions(
       _ctx: ToolContext,
     ): Promise<ToolResult> {
       try {
-        const result = await client.callTool(spec.name, args);
+        const result = await client.callTool(spec.name, args, _ctx.signal);
         return {
           content: JSON.stringify(result),
         };

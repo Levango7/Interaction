@@ -1,5 +1,7 @@
 # PRODUCT.md · 产品定位与取舍（活文档）
 
+> **旧产品说明（2026-12-20）**：本文件只适用于旧 Agent 工坊。Prism Agent 的定位、用户与反目标以 [docs/prism/POSITIONING-toC.md](prism/POSITIONING-toC.md)、[docs/prism/DECISIONS-toC-G1.md](prism/DECISIONS-toC-G1.md) 为准；不要把下面的“唯一裁决依据”套到 Prism。
+
 > 状态：**活文档（2026-10-20 建立，2026-11-07 三模式改写）**。本文件是"要不要做某个功能"的**唯一裁决依据**。
 > 分工：`docs/product-scope.md` 管**能力清单与已移除功能防回潮**，`docs/ARCHITECTURE.md` 管**分层契约**，
 > `docs/DESIGN-SYSTEM.md` 管**视觉 / 断点 / 布局契约**，`docs/three-mode-spec.md` 管**三模式行为规格**，

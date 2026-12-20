@@ -37,6 +37,8 @@ class KernelHost {
     this.externalToolUrl = options.externalToolUrl || null;
     this.externalToolToken = options.externalToolToken || null;
     this.onLog = options.onLog || (() => {});
+    /** 内核在**成功启动之后**意外退出时通知宿主（主动 stop/restart 不触发）。 */
+    this.onExit = options.onExit || (() => {});
     this.child = null;
     this.port = null;
     this.token = null;
@@ -151,10 +153,19 @@ class KernelHost {
       child.stderr?.on("data", (data) => this.onLog("[kernel] " + String(data).trimEnd()));
 
       child.on("exit", (code) => {
-        this.child = null;
-        this.port = null;
         this.onLog("[kernel] exited with code " + String(code));
-        if (!settled) finish(new Error("内核进程提前退出（code " + String(code) + "）"));
+        /* 旧子进程的迟到 exit 不能清掉新子进程的 child/port（重启竞态）；
+           但若 start() 还在等这个 child，仍要把它拒绝，不能等到 20s 超时。 */
+        const wasCurrent = this.child === child;
+        if (wasCurrent) {
+          this.child = null;
+          this.port = null;
+        }
+        if (!settled) {
+          finish(new Error("内核进程提前退出（code " + String(code) + "）"));
+          return;
+        }
+        if (wasCurrent) this.onExit(code);
       });
     });
   }
@@ -163,12 +174,25 @@ class KernelHost {
     const child = this.child;
     this.child = null;
     this.port = null;
-    if (!child) return;
-    try {
-      child.kill();
-    } catch {
-      /* 进程可能已退出 —— 不必报错 */
-    }
+    if (!child) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, 3000);
+      timer.unref?.();
+      child.once("exit", finish);
+      try {
+        child.kill();
+      } catch {
+        /* 进程可能已退出 —— 不必报错 */
+        finish();
+      }
+    });
   }
 
   /**
@@ -176,9 +200,9 @@ class KernelHost {
    * @returns {Promise<{ port: number, token: string }>}
    */
   async restart() {
-    this.stop();
-    // 给内核一点退出时间，避免 Windows 上端口/SQLite 文件句柄还没释放就重启。
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    /* 等旧子进程真的退出再 start：固定 400ms sleep 既不能保证句柄释放，
+       又可能让旧 exit 事件晚到，清掉新子进程的 port/child。 */
+    await this.stop();
     return this.start();
   }
 

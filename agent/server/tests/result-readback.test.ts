@@ -255,7 +255,6 @@ describe("tool_result_read", () => {
     const kernel = new AgentKernel({
       store,
       bus: new EventBus(),
-      tools: new ToolRegistry(),
       model,
       workspaceRoot: path.join(root, "workspace"),
       systemPrompt: buildSystemPrompt({
@@ -265,6 +264,9 @@ describe("tool_result_read", () => {
       maxSteps: 4,
       maxContextMessages: 160,
       contextTokenBudget: 1_500,
+      /* 1500 token 的极端预算只验证压缩索引；工具定义已计入 estimated，
+         默认 24 个工具的 schema 比这个预算还大，故这里用空工具表。 */
+      tools: new ToolRegistry([]),
     });
     await kernel.startRun(id, "continue");
     await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
