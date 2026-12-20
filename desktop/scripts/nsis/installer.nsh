@@ -11,7 +11,7 @@
 
 !macro customUnWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "卸载 Prism Agent"
-  !define MUI_WELCOMEPAGE_TEXT "卸载会移除 Prism Agent，并清除本机保存的 API Key 与代码托管令牌。$\r$\n$\r$\n你的工作区文件、数据库与历史记录不会被卸载删除：默认位于 %APPDATA%\prism-agent-desktop（旧工坊的数据位于 %APPDATA%\agent-workbench；如设置过 PRISM_LEGACY_USER_DATA，则位于该变量指向的目录）。$\r$\n$\r$\n如需彻底删除这些数据，请在卸载完成后手动删除上述目录。"
+  !define MUI_WELCOMEPAGE_TEXT "卸载会移除 Prism Agent，并清除本机保存的 API Key 与代码托管令牌。$\r$\n$\r$\n你的工作区文件、数据库与历史记录不会被卸载删除：默认位于 %APPDATA%\prism-agent-desktop。$\r$\n$\r$\n如需彻底删除这些数据，请在卸载完成后手动删除上述目录。"
   !insertmacro MUI_UNPAGE_WELCOME
 !macroend
 

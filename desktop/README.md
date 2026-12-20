@@ -114,46 +114,18 @@ npm run dist     # 产出 NSIS 安装包 + 便携版
   `deleteAppDataOnUninstall: false`，卸载**不删**工作区文件、数据库与历史记录；
   `scripts/nsis/installer.nsh`（`build.nsis.include`）在卸载时只删凭据文件 `model-key.enc` /
   `git-tokens.enc`，卸载欢迎页写明数据保留位置与彻底删除方式。需要彻底清除时，请在卸载后手动删除
-  `%APPDATA%\prism-agent-desktop` 与旧工坊数据目录 `%APPDATA%\agent-workbench`（如存在）；若用
-  `PRISM_LEGACY_USER_DATA` 指向了自定义目录，手动删除该目录下的 `model-key.enc` / `git-tokens.enc`。
+  `%APPDATA%\prism-agent-desktop`（旧工坊目录与本应用无关，不会读写）。
 - **「先用演示内核」也是一条正经出路**：不填 Key 也能把会话、工具、审批全链路跑通。
 
 ---
 
-## 5. 场景桥：工坊的数据不用迁移
+## 5. 与旧工坊的关系：不兼容、不共享数据
 
-> **这是「让已有用户在自己的工坊里就能用上 agent」的关键机制。**
+旧工坊（`agent-workbench.html` / `src/` / `electron/`）已作废，只做冻结归档。Prism Agent 桌面版是**独立的新应用**：
 
-工坊的场景能力（任务 CRUD、资料库、记录、搜索、报表…）**实现在页面里**，操作的是页面自己的
-`localStorage`。要让内核用上它们，两条路：
-
-| | 做法 | 代价 |
-|---|---|---|
-| ① 迁移 | 把工坊数据搬进内核，工具重写 | 用户数据搬迁 + 旧工具重写，**风险最高** |
-| ② **桥** ✅ | **让内核调用页面里的工具** | 数据原地不动，工具不重写 |
-
-选了 ②。三段：
-
-```
-工坊页面（src/prism-scene-bridge.js）
-   │  ① 把 16 个场景域工具的描述登记给宿主
-   │     （复用 ai-tools.js 已有的 TOOLS schema，不手写第二份）
-   ▼
-桌面主进程（desktop/lib/scene-bridge.js）
-   │  ② loopback 工具服务：/list 列目录、/invoke 执行
-   │     每次启动换新令牌 + 只允许已注册工具的白名单
-   ▼
-Agent 内核（external-tools.ts）
-      ③ 启动时拉目录（宿主不可达不阻断启动）+ 每 10s 刷新
-         调用时回调宿主执行，失败结构化回传给模型
-```
-
-**已有用户的数据原地可见**：桌面版 `app.setPath("userData", 旧工坊的 userData)`
-（可用 `PRISM_LEGACY_USER_DATA` 覆盖）—— 工坊数据在 Electron localStorage 里，
-**不共用 userData 就只有一个空工坊**。
-
-破坏性工具（`create_task` / `delete_task` / `add_record` / `export_data` 等）标
-`requiresApproval`，由**内核的审批闸门**把关（绑定参数哈希）—— 页面侧不再做第二道确认。
+- 使用自己的 `app.getPath("userData")`（`%APPDATA%\prism-agent-desktop`），**不读取**旧工坊 `agent-workbench` 的 localStorage；
+- 新壳**不加载**工坊页面，也**不包含** scene bridge / 场景工具 IPC；
+- 通用外部工具能力仍保留在内核（`AGENT_EXTERNAL_TOOL_URL`），但由未来宿主按需接入，不再桥接旧工坊。
 
 ---
 
@@ -181,7 +153,7 @@ desktop/
 
 ## 7. 已知边界
 
-- **旧工坊（`agent-workbench.html`）与本桌面版是两件事**：前者是单文件个人工作台（浏览器/PWA/旧 Electron），
-  后者是 Agent 内核的桌面宿主。桌面版**不含**工坊的场景数据模型与仪表盘。
+- **旧工坊（`agent-workbench.html`）已作废**，只做冻结归档；Prism Agent 桌面版是独立的新 Agent 应用，
+  不含工坊场景数据模型、仪表盘、scene bridge 或旧 userData 兼容。
 - **定时任务目前只登记不执行**（内核侧能力边界，见 `agent/README.md`）。
 - **多用户 / 隔离不适用**：toC 单机单用户，`node:sqlite` 单文件即全部数据。

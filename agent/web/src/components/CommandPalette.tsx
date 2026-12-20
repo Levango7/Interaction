@@ -7,7 +7,8 @@ interface CommandPaletteProps {
   workspaceName: string | null;
   shellEnabled: boolean;
   onClose: () => void;
-  onSend: (text: string) => void;
+  /** 返回 true = 已接收；false = 发送失败，输入框与面板保持打开。 */
+  onSend: (text: string) => boolean | Promise<boolean>;
 }
 
 const HISTORY_KEY = "prism.command.history";
@@ -53,6 +54,7 @@ export function CommandPalette({
   const [value, setValue] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [cursor, setCursor] = useState(-1);
+  const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -71,9 +73,19 @@ export function CommandPalette({
       ? "PS>"
       : "$"
     : ">";
-  const submit = () => {
+  const submit = async () => {
     const command = value.trim();
-    if (!command || !hasSession) return;
+    if (!command || !hasSession || submitting) return;
+    setSubmitting(true);
+    let accepted: boolean;
+    try {
+      accepted = await onSend(shellEnabled ? "$ " + command : command);
+    } catch {
+      accepted = false;
+    } finally {
+      setSubmitting(false);
+    }
+    if (!accepted) return;
     const next = [command, ...history.filter((item) => item !== command)].slice(
       0,
       MAX_HISTORY,
@@ -81,7 +93,6 @@ export function CommandPalette({
     setHistory(next);
     saveHistory(next);
     onClose();
-    onSend(shellEnabled ? "$ " + command : command);
   };
 
   const recall = (delta: number) => {
@@ -145,7 +156,7 @@ export function CommandPalette({
                 recall(-1);
               } else if (event.key === "Enter") {
                 event.preventDefault();
-                submit();
+                void submit();
               }
             }}
             placeholder={

@@ -210,9 +210,9 @@ export default function App() {
       workspaceName={agent.currentWorkspace?.name ?? null}
       shellEnabled={Boolean(agent.health?.shell?.enabled)}
       onClose={() => setCommandOpen(false)}
-      onSend={(text) => {
+      onSend={async (text) => {
         openView("chat");
-        void agent.send(text, { permissionMode });
+        return agent.send(text, { permissionMode });
       }}
     />
   );

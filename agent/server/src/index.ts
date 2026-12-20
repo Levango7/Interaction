@@ -434,7 +434,6 @@ async function route(
         },
       ],
       workspace: path.basename(config.workspaceRoot),
-      workspaceRoot: config.workspaceRoot,
       shell: { enabled: Boolean(config.shellExecutor) },
       uptimeMs: Date.now() - startedAt,
     });
