@@ -51,7 +51,7 @@ export function LibraryView({ workspace }: { workspace: Workspace | null }) {
         <div>
           <span className="eyebrow">资料库</span>
           <h1>资料库</h1>
-          <p>当前工作区的文件索引；只读浏览，读取动作仍由 Agent 工具执行。</p>
+          <p>当前工作区的文件索引；目录可进入，文件仅展示（预览尚未接入），读取动作仍由 Agent 工具执行。</p>
         </div>
         <div className="view-stat">
           <strong>{files.length}</strong>
@@ -78,21 +78,31 @@ export function LibraryView({ workspace }: { workspace: Workspace | null }) {
       {error && <div className="view-error">{error}</div>}
 
       <div className="file-list">
-        {files.map((file) => (
-          <button
-            key={file.path}
-            className="file-row"
-            onClick={() => {
-              if (file.type === "dir") void load(file.path);
-            }}
-          >
-            <span className="file-icon">
-              <Icon name={file.type === "dir" ? "folder" : "file"} size={15} />
-            </span>
-            <span>{file.name}</span>
-            <span className="file-kind">{file.type === "dir" ? "目录" : "文件"}</span>
-          </button>
-        ))}
+        {files.map((file) => {
+          const content = (
+            <>
+              <span className="file-icon">
+                <Icon name={file.type === "dir" ? "folder" : "file"} size={15} />
+              </span>
+              <span>{file.name}</span>
+              <span className="file-kind">{file.type === "dir" ? "目录" : "文件"}</span>
+            </>
+          );
+          return file.type === "dir" ? (
+            <button
+              key={file.path}
+              className="file-row"
+              onClick={() => void load(file.path)}
+            >
+              {content}
+            </button>
+          ) : (
+            /* 文件预览尚未接入：静态行，不做成点了没反应的按钮。 */
+            <div key={file.path} className="file-row file-row-static">
+              {content}
+            </div>
+          );
+        })}
         {files.length === 0 && !loading && (
           <div className="view-empty">
             <Icon name="folder" size={22} />
