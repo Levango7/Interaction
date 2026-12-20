@@ -123,6 +123,7 @@ describe("SchedulesView 连接内核 /api/schedules", () => {
     expect(screen.getAllByText(/会话二/).length).toBeGreaterThan(0);
 
     await user.type(screen.getByLabelText("Cron（UTC）"), "0 9 * * 1-5");
+    expect(await screen.findByText(/下次触发：UTC/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("调度目标"), "新计划的目标");
     await user.click(screen.getByRole("button", { name: "添加计划" }));
 
@@ -142,5 +143,21 @@ describe("SchedulesView 连接内核 /api/schedules", () => {
     await user.click(within(row).getByRole("button", { name: "删除计划" }));
     await waitFor(() => expect(screen.queryByText("新计划的目标")).not.toBeInTheDocument());
     expect(schedules.some((item) => item.goal === "新计划的目标")).toBe(false);
+  });
+
+  it("cron 非法时即时提示并禁用添加，点预设后恢复并出现预览", async () => {
+    const user = userEvent.setup();
+    render(<SchedulesView sessions={sessions} activeId="s-1" />);
+    await screen.findByText("现有计划的目标");
+
+    const cronInput = screen.getByLabelText("Cron（UTC）");
+    await user.type(cronInput, "0 9 * *");
+    expect(screen.getByRole("alert")).toHaveTextContent("需要恰好 5 个字段");
+    expect(screen.getByRole("button", { name: "添加计划" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "每天 09:00 UTC" }));
+    expect(cronInput).toHaveValue("0 9 * * *");
+    expect(screen.getByText(/下次触发：UTC/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "添加计划" })).toBeEnabled();
   });
 });
