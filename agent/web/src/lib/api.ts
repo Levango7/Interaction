@@ -8,6 +8,7 @@ import type {
   PermissionMode,
   Project,
   ProjectWithWorkspaces,
+  Schedule,
   Session,
   SessionDetail,
   Task,
@@ -201,6 +202,41 @@ export function updateTask(
 
 export function deleteTask(taskId: string): Promise<{ deleted: true }> {
   return request("/api/tasks/" + encodeURIComponent(taskId), {
+    method: "DELETE",
+  });
+}
+
+export function getSchedules(sessionId?: string): Promise<{ schedules: Schedule[] }> {
+  const query = sessionId
+    ? "?sessionId=" + encodeURIComponent(sessionId)
+    : "";
+  return request("/api/schedules" + query);
+}
+
+export function createSchedule(input: {
+  sessionId: string;
+  cron: string;
+  goal: string;
+  enabled?: boolean;
+}): Promise<{ schedule: Schedule }> {
+  return request("/api/schedules", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateSchedule(
+  scheduleId: string,
+  patch: Partial<Pick<Schedule, "cron" | "enabled" | "goal">>,
+): Promise<{ schedule: Schedule }> {
+  return request("/api/schedules/" + encodeURIComponent(scheduleId), {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteSchedule(scheduleId: string): Promise<{ deleted: true }> {
+  return request("/api/schedules/" + encodeURIComponent(scheduleId), {
     method: "DELETE",
   });
 }

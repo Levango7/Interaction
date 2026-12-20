@@ -166,6 +166,18 @@ export interface Task {
   updatedAt: number;
 }
 
+/** 内核定时计划（/api/schedules）；cron 为 5 字段 UTC 表达式。 */
+export interface Schedule {
+  id: string;
+  sessionId: string;
+  cron: string;
+  enabled: boolean;
+  goal: string;
+  lastFiredAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface WorkspaceFile {
   name: string;
   path: string;

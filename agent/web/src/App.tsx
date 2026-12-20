@@ -9,6 +9,7 @@ import { Inspector } from "./components/Inspector.js";
 import { LibraryView } from "./components/LibraryView.js";
 import { ProjectsView } from "./components/ProjectsView.js";
 import { RemoteView } from "./components/RemoteView.js";
+import { SchedulesView } from "./components/SchedulesView.js";
 import { SearchPalette } from "./components/SearchPalette.js";
 import { SessionMenu } from "./components/SessionMenu.js";
 import { SessionTitle } from "./components/SessionTitle.js";
@@ -442,10 +443,10 @@ export default function App() {
             onCreateProject={agent.createNewProject}
             onCreateWorkspace={agent.createNewWorkspace}
           />
-        ) : view === "tasks" || view === "scheduled" ? (
+        ) : view === "tasks" ? (
           <TasksView
             tasks={agent.tasks}
-            scheduled={view === "scheduled"}
+            scheduled={false}
             workspaceName={agent.currentWorkspace?.name ?? null}
             permissionMode={permissionMode}
             models={agent.health?.models ?? []}
@@ -462,6 +463,11 @@ export default function App() {
             onAdd={agent.addTask}
             onStatus={(id, status) => void agent.setTaskStatus(id, status)}
             onRemove={(id) => void agent.removeTask(id)}
+          />
+        ) : view === "scheduled" ? (
+          <SchedulesView
+            sessions={agent.allSessions.filter((session) => session.scope !== "cloud")}
+            activeId={agent.activeId}
           />
         ) : view === "extensions" ? (
           <ExtensionsView tools={agent.tools} />

@@ -1023,6 +1023,84 @@
   color: var(--muted-2);
 }
 
+/* ---------- 定时任务页：内核 /api/schedules ---------- */
+.schedules-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.schedules-form select,
+.schedules-form input,
+.schedules-form textarea {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--text);
+  font: inherit;
+  padding: 8px 10px;
+}
+
+.schedules-form textarea {
+  min-height: 72px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.schedules-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.schedules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.schedules-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 12px 14px;
+}
+
+.schedules-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.schedules-copy strong {
+  overflow-wrap: anywhere;
+}
+
+.schedules-copy span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.schedules-row .schedules-actions {
+  flex: 0 0 auto;
+  align-items: flex-start;
+}
+
+@media (max-width: 760px) {
+  .schedules-row {
+    flex-direction: column;
+  }
+}
+
 .task-launch-meta {
   display: flex;
   align-items: center;
