@@ -99,6 +99,7 @@ export function useAgent() {
   const [activity, setActivity] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [booting, setBooting] = useState(true);
+  const [bootEpoch, setBootEpoch] = useState(0);
   const [desktopInfo, setDesktopInfo] = useState<DesktopBootstrap | null>(null);
   const lastSeqRef = useRef(0);
   const activeIdRef = useRef<string | null>(null);
@@ -214,9 +215,15 @@ export function useAgent() {
 
   const selectWorkspace = useCallback(
     async (workspaceId: string) => {
-      const project = projects.find((item) => item.id === currentProjectId);
+      /* 不能只看 currentProjectId：ProjectsView 里点某个项目的 workspace 时，
+         project 的 state 更新还没发生；跨项目的 workspace 选择会静默返回，
+         或先被 selectProject 的默认 workspace/会话覆盖。直接按 workspace 归属定位项目。 */
+      const project = projects.find((item) =>
+        item.workspaces.some((workspace) => workspace.id === workspaceId),
+      );
       const workspace = project?.workspaces.find((item) => item.id === workspaceId);
       if (!workspace || !project) return;
+      setCurrentProjectId(project.id);
       setCurrentWorkspaceId(workspace.id);
       await refreshTasks(project.id);
       const target = sessions.find(
@@ -230,7 +237,7 @@ export function useAgent() {
         await selectSession(created.session.id);
       }
     },
-    [currentProjectId, projects, refreshTasks, selectSession, sessions],
+    [projects, refreshTasks, selectSession, sessions],
   );
 
   const createNewProject = useCallback(
@@ -323,6 +330,9 @@ export function useAgent() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      setBooting(true);
+      setConnection("connecting");
+      setError(null);
       try {
         // 桌面端先握手：拿到 API 基址与一次性令牌，**之后**才能发任何 /api 请求
         // （除 /api/health 外都要带 Bearer）。浏览器态这段直接跳过。
@@ -394,7 +404,7 @@ export function useAgent() {
     return () => {
       cancelled = true;
     };
-  }, [selectSession]);
+  }, [selectSession, bootEpoch]);
 
   const handleEvent = useCallback((event: AgentEvent) => {
     if (event.sessionId !== activeIdRef.current) return;
@@ -900,6 +910,7 @@ export function useAgent() {
     stop,
     rename,
     clearError: () => setError(null),
+    retryBootstrap: () => setBootEpoch((value) => value + 1),
   };
 }
 

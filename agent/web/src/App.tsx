@@ -78,6 +78,24 @@ export default function App() {
     );
   }
 
+  /* 首次 bootstrap 失败（网络抖动/内核还没起来）：给一条可重试的路。
+     旧实现只 setConnection("offline")，页面上没有任何重连入口，只能刷新。 */
+  if (!agent.health) {
+    return (
+      <div className="boot-screen boot-failed" role="alert">
+        <h1>无法连接 Prism 内核</h1>
+        <p>{agent.error ?? "内核没有响应。请确认本地服务已启动，然后重试。"}</p>
+        <button
+          type="button"
+          className="button primary"
+          onClick={agent.retryBootstrap}
+        >
+          重试连接
+        </button>
+      </div>
+    );
+  }
+
   /* needsModelSetup 由桌面宿主 bootstrap 给出；浏览器态没有该字段即不显示引导。 */
   const needsModelSetup = agent.desktopInfo?.needsModelSetup === true;
   const showModelSetupHint = needsModelSetup && !modelSetupDismissed;

@@ -114,10 +114,7 @@ export function ProjectsView({
                     "workspace-row" +
                     (workspace.id === currentWorkspace?.id ? " is-active" : "")
                   }
-                  onClick={() => {
-                    onSelectProject(project.id);
-                    onSelectWorkspace(workspace.id);
-                  }}
+                  onClick={() => onSelectWorkspace(workspace.id)}
                 >
                   <Icon name="folder" size={14} />
                   <span className="workspace-copy">

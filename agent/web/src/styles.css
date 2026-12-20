@@ -137,6 +137,24 @@ button:disabled {
   color: var(--muted);
 }
 
+.boot-screen.boot-failed {
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+
+.boot-screen.boot-failed h1 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.boot-screen.boot-failed p {
+  max-width: 460px;
+  margin: 0 0 6px;
+  line-height: 1.6;
+}
+
 .boot-orbit,
 .activity-orbit {
   width: 16px;
