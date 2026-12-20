@@ -1689,7 +1689,6 @@ button.task-launch-chip:hover {
      说明行仍隐藏，避免把 Composer 的第二行挤爆。 */
   .composer-workspace,
   .permission-note,
-  .context-wrap,
   .composer-context-hint {
     display: none;
   }
@@ -1741,6 +1740,14 @@ button.task-launch-chip:hover {
 
   .context-popover {
     right: -6px;
+    /* 375/390px 下按钮在工具栏中间，right:0 的 340px 浮层会向左溢出屏幕
+       （实测 left=-109）；手机上改成固定在视口内、贴在 Composer 上方。 */
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 118px;
+    width: auto;
+    max-width: none;
   }
 }
 
