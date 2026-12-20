@@ -75,6 +75,7 @@ describe("上下文裁剪预算计入工具定义", () => {
       });
     }
     const fakeRun = {
+      sessionId: id,
       mode: "work",
       permissionMode: "ask",
       resumeContext: null,
