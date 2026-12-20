@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProjectWithWorkspaces, Session, Task } from "../lib/types.js";
+import { useFocusTrap } from "../lib/useFocusTrap.js";
 import { Icon } from "./Icon.js";
 
 interface SearchPaletteProps {
@@ -33,6 +34,7 @@ export function SearchPalette({
 }: SearchPaletteProps) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -40,6 +42,7 @@ export function SearchPalette({
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
+  useFocusTrap(panelRef, open);
 
   if (!open) return null;
 
@@ -93,6 +96,8 @@ export function SearchPalette({
     <div className="command-overlay" role="presentation" onClick={onClose}>
       <section
         className="command-panel search-panel"
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="搜索"
