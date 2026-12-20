@@ -71,7 +71,17 @@ if (!fs.existsSync(path.join(webDist, "index.html"))) {
 }
 
 /* ---------- ③ 内核打包成单文件 ---------- */
-const esbuildPath = require.resolve("esbuild");
+/* esbuild 是 agent 的 tsx 依赖（agent/node_modules/esbuild），不是根依赖；
+   干净检出若只跑过 agent 的 npm ci，这里从 desktop 解析不到。先按正常解析，
+   找不到再用 agent 的 node_modules 作为解析起点（不额外要求新的依赖声明）。 */
+let esbuildPath;
+try {
+  esbuildPath = require.resolve("esbuild");
+} catch {
+  esbuildPath = require.resolve("esbuild", {
+    paths: [path.join(agentRoot, "node_modules")],
+  });
+}
 const { build } = await import(pathToFileUrl(esbuildPath));
 
 /* 版本号必须在**清空目标目录之前**读好并校验：否则校验失败时
@@ -146,4 +156,3 @@ function pathToFileUrl(filePath) {
   const asPath = resolved.replace(/\\/g, "/");
   return "file://" + (asPath.startsWith("/") ? "" : "/") + asPath;
 }
-
