@@ -1675,21 +1675,15 @@ button.task-launch-chip:hover {
   padding: 4px 8px;
 }
 
-/* ---------- 移动端：没有工作区概念，也放不下右侧栏/指令行/上下文统计 ---------- */
+/* ---------- 移动端：顶栏精简，但右栏（Inspector）仍须可达 ---------- */
 @media (max-width: 760px) {
-  .topbar-launchers,
-  .topbar-right .topbar-side-toggle {
+  .topbar-launchers {
     display: none;
   }
 
-  .inspector {
-    display: none;
-  }
-
-  /* 右栏在手机上整体不渲染；它自己的 scrim 不能留下，否则会变成一层看不见的遮罩挡住对话和审批卡。 */
-  .inspector-scrim {
-    display: none;
-  }
+  /* 不再隐藏 .inspector/.inspector-scrim：≤1240px 的规则已把它做成 fixed 抽屉，
+     保留顶部“展开右侧栏”按钮后，手机上可以打开计划、审批、待办与工作状态。
+     之前 display:none 会覆盖掉那套抽屉规则，屏幕窄时连审查/拒绝提示都看不到。 */
 
   /* 审批策略必须在手机上可见：否则用户收不到卡片时不知道当前是「需审批」还是「只读」。
      说明行仍隐藏，避免把 Composer 的第二行挤爆。 */
