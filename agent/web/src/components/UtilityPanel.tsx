@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   Approval,
   Health,
@@ -6,6 +6,7 @@ import type {
 } from "../lib/types.js";
 import { desktopApi } from "../lib/desktop.js";
 import { compactPath, statusLabel } from "../lib/format.js";
+import { useFocusTrap } from "../lib/useFocusTrap.js";
 import { BrandMark } from "./BrandMark.js";
 import { toolLabel } from "./ApprovalCard.js";
 import { Icon } from "./Icon.js";
@@ -42,6 +43,8 @@ export function UtilityPanel({
     hasKey: boolean;
   } | null>(null);
   const desktop = desktopApi();
+  const panelRef = useRef<HTMLElement | null>(null);
+  useFocusTrap(panelRef, kind !== null);
 
   // 桌面端才有「模型接入」入口；浏览器态用环境变量配置，界面上不假装能改。
   useEffect(() => {
@@ -104,6 +107,8 @@ export function UtilityPanel({
     <div className="utility-overlay" role="presentation" onClick={onClose}>
       <section
         className="utility-panel"
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={

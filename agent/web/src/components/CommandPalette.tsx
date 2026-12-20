@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useFocusTrap } from "../lib/useFocusTrap.js";
 import { Icon } from "./Icon.js";
 
 interface CommandPaletteProps {
@@ -54,6 +55,7 @@ export function CommandPalette({
   const [history, setHistory] = useState<string[]>([]);
   const [cursor, setCursor] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -63,6 +65,7 @@ export function CommandPalette({
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
+  useFocusTrap(panelRef, open);
 
   if (!open) return null;
 
@@ -98,6 +101,8 @@ export function CommandPalette({
     <div className="command-overlay" role="presentation" onClick={onClose}>
       <section
         className="command-panel terminal-panel"
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="终端"

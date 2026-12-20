@@ -468,6 +468,30 @@
   white-space: nowrap;
 }
 
+.composer-cloud-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.composer-cloud-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+/* 自绘对话框容器只接焦点作兜底，不在面板外圈画可见焦点框。 */
+.command-panel:focus,
+.utility-panel:focus {
+  outline: none;
+}
+
 .empty-context {
   display: flex;
   align-items: center;

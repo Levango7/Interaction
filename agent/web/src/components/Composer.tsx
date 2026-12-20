@@ -113,6 +113,8 @@ export function Composer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contextRef = useRef<HTMLDivElement | null>(null);
   const modelRef = useRef<HTMLDivElement | null>(null);
+  /* 上下文统计请求的快照序号：切 20/40/80 或重开面板时，旧响应不能覆盖新值。 */
+  const contextRequestSeq = useRef(0);
 
   const effortLabel = EFFORT_OPTIONS.find((option) => option.value === effort)?.label ?? effort;
   const filteredModels = models.filter((option) =>
@@ -121,11 +123,13 @@ export function Composer({
 
   const refreshContext = useCallback(
     async (limit: number) => {
+      const requestSeq = ++contextRequestSeq.current;
       setContextLoading(true);
       try {
-        setContextStats(await onLoadContext(limit));
+        const next = await onLoadContext(limit);
+        if (requestSeq === contextRequestSeq.current) setContextStats(next);
       } finally {
-        setContextLoading(false);
+        if (requestSeq === contextRequestSeq.current) setContextLoading(false);
       }
     },
     [onLoadContext],
@@ -135,6 +139,12 @@ export function Composer({
   useEffect(() => {
     void refreshContext(contextLimit);
   }, [contextLimit, refreshContext]);
+
+  /* 聊了多轮之后打开面板时再读一次：挂载/切换装配条数的旧值可能已经过期。 */
+  useEffect(() => {
+    if (!contextOpen) return;
+    void refreshContext(contextLimit);
+  }, [contextOpen, contextLimit, refreshContext]);
 
   /* 模型面板：点外部 / Esc 关闭。 */
   useEffect(() => {
@@ -296,6 +306,9 @@ export function Composer({
 
   const submit = async () => {
     const text = value.trim();
+    /* 云端执行尚未接入：选了“云端仓库”只能浏览/连接代码托管，不能把消息
+       误当云端执行——发送仍会落到本地工作区与本地审批。 */
+    if (scope === "cloud") return;
     if ((!text && attachments.length === 0) || disabled || running || sending || demo) return;
     setSending(true);
     const attachmentBlock = attachments.length
@@ -388,11 +401,16 @@ export function Composer({
       )}
       <div className={"composer" + (running ? " is-running" : "")}>
         <div className="composer-context">
-          <div className="composer-scope-switch" role="group" aria-label="运行位置">
+          <div
+            className="composer-scope-switch"
+            role="group"
+            aria-label="工作区与云端仓库"
+          >
             <button
               type="button"
               aria-pressed={scope === "local"}
               onClick={() => setScope("local")}
+              title="消息在当前本地工作区执行"
             >
               本地
             </button>
@@ -400,8 +418,9 @@ export function Composer({
               type="button"
               aria-pressed={scope === "cloud"}
               onClick={() => setScope("cloud")}
+              title="仅连接并列出代码托管仓库；不会在云端执行"
             >
-              云端
+              云端仓库
             </button>
           </div>
           {scope === "local" ? (
@@ -445,7 +464,7 @@ export function Composer({
                 <>
                   <Dropdown
                     className="composer-workspace"
-                    ariaLabel="云端仓库"
+                    ariaLabel="云端仓库选择"
                     title="云端工作区尚未接入：此选择仅用于浏览仓库"
                     placement="top"
                     icon={<Icon name="layers" size={13} />}
@@ -459,7 +478,7 @@ export function Composer({
                     disabled={repos.length === 0}
                     placeholder={repos.length === 0 ? "加载仓库…" : "选择仓库"}
                   />
-                  <span className="composer-git-note">仅浏览</span>
+                  <span className="composer-git-note">仅列出仓库</span>
                   <button
                     type="button"
                     className="composer-git-icon"
@@ -524,13 +543,23 @@ export function Composer({
             </>
           )}
         </div>
+        {scope === "cloud" && (
+          <div className="composer-cloud-note" role="status">
+            <Icon name="globe" size={12} />
+            云端执行尚未接入：这里只连接并列出代码托管仓库，不会在云端运行。切回「本地」后才能发送；消息仍在本机工作区执行。
+          </div>
+        )}
         <textarea
           ref={textareaRef}
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          placeholder={modePlaceholder(loadMode())}
+          placeholder={
+            scope === "cloud"
+              ? "云端执行尚未接入；切回「本地」后发送"
+              : modePlaceholder(loadMode())
+          }
           rows={1}
-          disabled={disabled || demo}
+          disabled={disabled || demo || scope === "cloud"}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key !== "Enter" || event.shiftKey) return;
@@ -856,7 +885,11 @@ export function Composer({
                 className="send-button"
                 onClick={() => void submit()}
                 disabled={
-                  disabled || sending || demo || (!value.trim() && attachments.length === 0)
+                  disabled ||
+                  sending ||
+                  demo ||
+                  scope === "cloud" ||
+                  (!value.trim() && attachments.length === 0)
                 }
                 aria-label="发送"
               >

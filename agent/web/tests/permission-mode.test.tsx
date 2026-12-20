@@ -115,6 +115,8 @@ const injectableEventStream = {
 let sessions: Session[];
 let patchCalls: Array<{ url: string; permissionMode: PermissionMode }>;
 let sendBodies: Array<Record<string, unknown>>;
+let holdPermissionPatches: boolean;
+let permissionPatchReleases: Array<() => void>;
 let activeRunIdBySession: Record<string, string | null>;
 let activeRunPermissionModeBySession: Record<string, PermissionMode | null>;
 let approvalsBySession: Record<string, Approval[]>;
@@ -172,15 +174,21 @@ function fetchRouter(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
     if (method === "PATCH" && typeof body.permissionMode === "string") {
       const permissionMode = body.permissionMode as PermissionMode;
       patchCalls.push({ url, permissionMode });
-      sessions = sessions.map((item) =>
-        item.id === id ? { ...item, permissionMode } : item,
-      );
-      return Promise.resolve(
-        jsonResponse({
+      const apply = () => {
+        sessions = sessions.map((item) =>
+          item.id === id ? { ...item, permissionMode } : item,
+        );
+        return jsonResponse({
           ok: true,
           data: { session: sessions.find((item) => item.id === id) },
-        }),
-      );
+        });
+      };
+      if (holdPermissionPatches) {
+        return new Promise<Response>((resolve) => {
+          permissionPatchReleases.push(() => resolve(apply()));
+        });
+      }
+      return Promise.resolve(apply());
     }
   }
 
@@ -211,6 +219,8 @@ beforeEach(() => {
   ];
   patchCalls = [];
   sendBodies = [];
+  holdPermissionPatches = false;
+  permissionPatchReleases = [];
   activeRunIdBySession = {};
   activeRunPermissionModeBySession = {};
   approvalsBySession = {};
@@ -303,6 +313,33 @@ describe("权限模式四档（PR-006）", () => {
     const listbox = await openPermissionList();
     const selected = within(listbox).getByRole("option", { selected: true });
     expect(selected.textContent).toContain("仅计划");
+  });
+
+  it("快速切换档位时，晚到的旧 PATCH 响应不会覆盖最新选择", async () => {
+    holdPermissionPatches = true;
+    render(<App />);
+
+    await pickPermission(/只读/);
+    await waitFor(() => expect(patchCalls).toHaveLength(1));
+    await pickPermission(/编辑免批/);
+    await waitFor(() => expect(patchCalls).toHaveLength(2));
+    expect(permissionPatchReleases).toHaveLength(2);
+
+    // 最新请求先返回，然后把旧的“只读”响应放回来。
+    permissionPatchReleases[1]?.();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "审批策略" }).textContent,
+      ).toContain("编辑免批"),
+    );
+    permissionPatchReleases[0]?.();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(
+      screen.getByRole("button", { name: "审批策略" }).textContent,
+    ).toContain("编辑免批");
+    expect(
+      screen.getByRole("button", { name: "审批策略" }).textContent,
+    ).not.toContain("只读");
   });
 
   it("send 带的 permissionMode 与当前下拉一致", async () => {

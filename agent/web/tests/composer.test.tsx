@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
-import type { PermissionMode, Workspace } from "../src/lib/types.js";
+import type { PermissionMode, UsageSnapshot, Workspace } from "../src/lib/types.js";
 
 const workspaceA: Workspace = {
   id: "ws-a",
@@ -209,6 +209,50 @@ describe("Composer 输入区", () => {
     expect(dialog.textContent).toContain("42 条");
   });
 
+  it("上下文统计乱序返回时只采用最新请求；重新打开面板会再刷新", async () => {
+    const pending: Array<{
+      limit: number;
+      resolve: (value: UsageSnapshot | null) => void;
+    }> = [];
+    const onLoadContext = vi.fn(
+      (limit: number) =>
+        new Promise<UsageSnapshot | null>((resolve) => {
+          pending.push({ limit, resolve });
+        }),
+    );
+    const snapshot = (estimatedContextTokens: number): UsageSnapshot => ({
+      estimatedContextTokens,
+      contextTokenBudget: 105000,
+      messagesInContext: 1,
+      breakdown: {
+        systemTokens: 1,
+        messageTokens: 1,
+        toolResultTokens: 0,
+        toolDefinitionTokens: 1,
+      },
+    });
+    renderComposer({ onLoadContext });
+    await waitFor(() => expect(onLoadContext).toHaveBeenCalledWith(80));
+    await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+    const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
+    /* 打开面板会产生一次新的读取，而不是继续展示挂载时的缓存。 */
+    await waitFor(() =>
+      expect(pending.filter((item) => item.limit === 80).length).toBeGreaterThanOrEqual(2),
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "40" }));
+    await waitFor(() => expect(pending.filter((item) => item.limit === 40).length).toBeGreaterThanOrEqual(1));
+
+    // 40 条的新请求先返回，80 条的旧请求后返回：旧值不能覆盖新值。
+    for (const item of pending.filter((entry) => entry.limit === 40)) {
+      item.resolve(snapshot(4000));
+    }
+    for (const item of pending.filter((entry) => entry.limit === 80)) {
+      item.resolve(snapshot(80000));
+    }
+    await waitFor(() => expect(dialog.textContent).toContain("4.0k"));
+    expect(dialog.textContent).not.toContain("80.0k");
+  });
+
   it("回车发送，Shift+回车换行不发送", async () => {
     const { onSend } = renderComposer();
     await userEvent.type(input(), "第一行");
@@ -287,17 +331,24 @@ describe("Composer 输入区", () => {
     expect(order).toBeGreaterThan(selectOrder);
   });
 
-  it("本地/云端切换：本地选工作区，云端未连接时给真实连接入口", async () => {
+  it("云端仓库仅做代码托管连接与列出，不伪装成云端执行", async () => {
     renderComposer();
     expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "工作区与云端仓库" }),
+    ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "云端" }));
+    await userEvent.type(input(), "本地消息");
+    await userEvent.click(screen.getByRole("button", { name: "云端仓库" }));
     expect(screen.getByRole("button", { name: "代码托管" })).toBeInTheDocument();
+    expect(screen.getByText(/云端执行尚未接入/)).toBeInTheDocument();
+    expect(document.querySelector("textarea")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
     expect(
       screen.getByRole("button", { name: /连接 GitHub/ }),
     ).toBeInTheDocument();
     /* 未连接时不显示仓库下拉，也不伪造仓库列表。 */
-    expect(screen.queryByRole("button", { name: "云端仓库" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "云端仓库选择" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: /连接 GitHub/ }));
     expect(screen.getByLabelText("GitHub 访问令牌")).toBeInTheDocument();
@@ -306,6 +357,8 @@ describe("Composer 输入区", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "本地" }));
     expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
+    expect(input()).toHaveValue("本地消息");
+    expect(screen.getByRole("button", { name: "发送" })).toBeEnabled();
   });
 
   it("本次生效值与会话默认不同时显示对照徽标，下拉仍绑持久值", async () => {

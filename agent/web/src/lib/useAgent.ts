@@ -104,6 +104,8 @@ export function useAgent() {
   const lastSeqRef = useRef(0);
   const activeIdRef = useRef<string | null>(null);
   const creatingRef = useRef(false);
+  /* 每个会话的 permission PATCH 最新请求序号：快速切换时旧响应/旧失败不能覆盖新状态。 */
+  const permissionSeqRef = useRef(new Map<string, number>());
   const [streamEpoch, setStreamEpoch] = useState(0);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -589,6 +591,8 @@ export function useAgent() {
     async (mode: PermissionMode): Promise<boolean> => {
       if (!activeId) return false;
       const targetId = activeId;
+      const requestSeq = (permissionSeqRef.current.get(targetId) ?? 0) + 1;
+      permissionSeqRef.current.set(targetId, requestSeq);
       const previous =
         (detail?.session?.id === targetId
           ? detail.session.permissionMode
@@ -605,6 +609,7 @@ export function useAgent() {
       );
       try {
         const { session } = await updateSessionPermissionMode(targetId, mode);
+        if (permissionSeqRef.current.get(targetId) !== requestSeq) return false;
         if (isPermissionMode(session?.permissionMode)) {
           setSessions((current) =>
             current.map((item) => (item.id === session.id ? session : item)),
@@ -617,6 +622,7 @@ export function useAgent() {
         }
         return true;
       } catch (cause) {
+        if (permissionSeqRef.current.get(targetId) !== requestSeq) return false;
         const revert = (session: Session): Session =>
           session.id === targetId
             ? { ...session, permissionMode: previous }
