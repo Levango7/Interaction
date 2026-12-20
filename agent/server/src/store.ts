@@ -2018,11 +2018,14 @@ export class AgentStore {
     const current = this.getApproval(id);
     if (!current) return undefined;
     const resolvedAt = Date.now();
-    this.db
+    const result = this.db
       .prepare(
-        `UPDATE approvals SET status = ?, reason = ?, resolved_at = ? WHERE id = ?`,
+        `UPDATE approvals SET status = ?, reason = ?, resolved_at = ?
+         WHERE id = ? AND status = 'pending'`,
       )
       .run(status, reason ?? null, resolvedAt, id);
+    /* 并发/重复决议：只有仍为 pending 的那一次更新成功。 */
+    if (result.changes !== 1) return undefined;
     return {
       ...current,
       status,

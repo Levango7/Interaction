@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommandPalette } from "../src/components/CommandPalette.js";
@@ -9,7 +9,7 @@ const baseProps = {
   workspaceName: "默认工作区",
   shellEnabled: false,
   onClose: vi.fn(),
-  onSend: vi.fn(),
+  onSend: vi.fn(() => true),
 };
 
 afterEach(() => {
@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("指令行（终端样式，仅转发）", () => {
   it("输入一行后发给当前会话，并写入本标签页历史、关闭面板", async () => {
-    const onSend = vi.fn();
+    const onSend = vi.fn(() => true);
     const onClose = vi.fn();
     render(<CommandPalette {...baseProps} onSend={onSend} onClose={onClose} />);
     await userEvent.type(screen.getByLabelText("命令"), "echo hi");
@@ -39,7 +39,7 @@ describe("指令行（终端样式，仅转发）", () => {
   });
 
   it("配置本机执行器后，命令以 $ 前缀发送", async () => {
-    const onSend = vi.fn();
+    const onSend = vi.fn(() => true);
     render(<CommandPalette {...baseProps} shellEnabled onSend={onSend} />);
     await userEvent.type(screen.getByLabelText("命令"), "echo hi");
     await userEvent.keyboard("{Enter}");
@@ -75,6 +75,20 @@ describe("指令行（终端样式，仅转发）", () => {
     expect(input.value).toBe("dir");
     await userEvent.keyboard("{ArrowUp}");
     expect(input.value).toBe("echo hi");
+  });
+
+  it("发送失败时保留输入与面板，不写历史", async () => {
+    const onSend = vi.fn(async () => false);
+    const onClose = vi.fn();
+    render(<CommandPalette {...baseProps} onSend={onSend} onClose={onClose} />);
+    const input = screen.getByLabelText("命令") as HTMLInputElement;
+    await userEvent.type(input, "echo hi");
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("echo hi"));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(input.value).toBe("echo hi");
+    expect(sessionStorage.getItem("prism.command.history")).toBeNull();
   });
 
   it("不再内置任何自定义页面动作或快捷命令", () => {

@@ -929,7 +929,21 @@ export class AgentKernel {
     }
 
     const resolved = this.store.resolveApproval(approvalId, decision, reason);
-    if (!resolved) throw new KernelError("approval not found", 404, "not_found");
+    if (!resolved) {
+      /* 预检与落库之间被另一请求抢先决议：回收刚建的 run，返回 409。 */
+      if (run && this.runs.get(run.id) === run && run.status === "running") {
+        this.runs.delete(run.id);
+      }
+      const latest = this.store.getApproval(approvalId);
+      if (latest) {
+        throw new KernelError(
+          "approval is already resolved",
+          409,
+          "already_resolved",
+        );
+      }
+      throw new KernelError("approval not found", 404, "not_found");
+    }
     this.emit(approval.sessionId, approval.runId, "approval.resolved", {
       approval: resolved,
     });
