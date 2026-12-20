@@ -1050,6 +1050,30 @@
   line-height: 1.5;
 }
 
+.schedules-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.schedules-presets .button {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.schedules-cron-preview,
+.schedules-cron-error {
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.schedules-cron-error {
+  color: var(--bad);
+}
+
 .schedules-actions {
   display: flex;
   align-items: center;

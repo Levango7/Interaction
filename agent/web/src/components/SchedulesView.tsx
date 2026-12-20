@@ -2,12 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Schedule, Session } from "../lib/types.js";
 import { errorMessage } from "../lib/errorMessage.js";
 import { createSchedule, deleteSchedule, getSchedules, updateSchedule } from "../lib/api.js";
+import { cronValidationError, nextCronTime } from "../lib/cron.js";
 import { Icon } from "./Icon.js";
 
 interface SchedulesViewProps {
   sessions: Session[];
   activeId: string | null;
 }
+
+const CRON_PRESETS = [
+  { label: "每分钟", value: "* * * * *" },
+  { label: "每天 09:00 UTC", value: "0 9 * * *" },
+  { label: "工作日 09:00 UTC", value: "0 9 * * 1-5" },
+  { label: "每周一 09:00 UTC", value: "0 9 * * 1" },
+] as const;
 
 function stamp(value: number | null): string {
   return value ? new Date(value).toLocaleString("zh-CN") : "尚未触发";
@@ -30,6 +38,17 @@ export function SchedulesView({ sessions, activeId }: SchedulesViewProps) {
     () => new Map(sessions.map((session) => [session.id, session.title])),
     [sessions],
   );
+  const cronCheck = useMemo(() => {
+    const text = cron.trim();
+    if (!text) return { kind: "empty" } as const;
+    const error = cronValidationError(text);
+    if (error) return { kind: "invalid", error } as const;
+    const next = nextCronTime(text, Date.now());
+    if (next === null) {
+      return { kind: "invalid", error: "这个 cron 找不到未来的触发时间。" } as const;
+    }
+    return { kind: "valid", next } as const;
+  }, [cron]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -162,6 +181,32 @@ export function SchedulesView({ sessions, activeId }: SchedulesViewProps) {
             spellCheck={false}
           />
         </label>
+        <div className="schedules-presets" role="group" aria-label="Cron 预设">
+          {CRON_PRESETS.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              className="button subtle"
+              onClick={() => setCron(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {cronCheck.kind === "empty" ? (
+          <p className="schedules-cron-preview">
+            示例：<code>0 9 * * 1-5</code> 表示 UTC 工作日 09:00（北京时间 17:00）。
+          </p>
+        ) : cronCheck.kind === "invalid" ? (
+          <p className="schedules-cron-error" role="alert">
+            {cronCheck.error}
+          </p>
+        ) : (
+          <p className="schedules-cron-preview">
+            下次触发：UTC {new Date(cronCheck.next).toLocaleString("zh-CN", { timeZone: "UTC" })}
+            {" · "}本地 {new Date(cronCheck.next).toLocaleString("zh-CN")}
+          </p>
+        )}
         <label>
           到点后发给会话的目标
           <textarea
@@ -175,7 +220,7 @@ export function SchedulesView({ sessions, activeId }: SchedulesViewProps) {
           <button
             type="button"
             className="button primary"
-            disabled={busy || !sessionId || loading}
+            disabled={busy || !sessionId || loading || cronCheck.kind === "invalid"}
             onClick={() => void submit()}
           >
             {busy ? "提交中…" : "添加计划"}
