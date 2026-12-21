@@ -431,9 +431,9 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 0 3px 8px;
+  padding: 0 3px 5px;
   border-bottom: 1px solid rgba(255, 240, 220, 0.055);
-  margin-bottom: 7px;
+  margin-bottom: 4px;
 }
 
 .composer-workspace {
