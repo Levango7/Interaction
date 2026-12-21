@@ -1947,12 +1947,12 @@ export class AgentKernel {
   }
 
   /**
-   * 注入到上下文的工作记忆：全局 + 当前会话的近期条目，
+   * 注入到上下文的工作记忆：全局 + 当前项目 + 当前会话的近期条目，
    * 受 token 预算约束，被裁时如实说明（不假装完整）。
    */
   private memoryContextBlock(sessionId: string): string {
     const memories = this.store.recentMemories(
-      ["global", "session:" + sessionId],
+      this.memoryScopes(sessionId),
       12,
     );
     if (memories.length === 0) return "";

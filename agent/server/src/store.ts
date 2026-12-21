@@ -472,6 +472,8 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_approvals_session
     ON approvals(session_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_approvals_tool_call
+    ON approvals(session_id, run_id, message_id, tool_call_id)`,
   `CREATE TABLE IF NOT EXISTS plans (
     session_id TEXT PRIMARY KEY,
     steps TEXT NOT NULL,

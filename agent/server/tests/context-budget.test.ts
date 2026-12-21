@@ -247,4 +247,55 @@ describe("上下文预算与用量", () => {
     await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
     assert.equal(events.includes("usage.updated"), false);
   });
+
+  it("项目作用域记忆也注入上下文（不只 global + session）", async () => {
+    const created = store.createSession({
+      model: "fake",
+      workspace: path.join(root, "workspace"),
+    });
+    assert.ok(created.projectId);
+    store.addMemory({ scope: "global", text: "全局偏好：回答简洁" });
+    store.addMemory({
+      scope: "project:" + created.projectId,
+      text: "项目约定：所有改动先写测试",
+    });
+    store.addMemory({
+      scope: "session:" + created.id,
+      text: "本会话约定：用中文回复",
+    });
+
+    const seen: ModelRequest[] = [];
+    const spy = new (class implements ModelClient {
+      readonly name = "spy";
+      readonly isDemo = false;
+      async complete(request: ModelRequest): Promise<ModelResponse> {
+        seen.push(request);
+        return { content: "done", toolCalls: [] };
+      }
+    })();
+    const spyKernel = new AgentKernel({
+      store,
+      bus,
+      tools: new ToolRegistry([]),
+      model: spy,
+      workspaceRoot: path.join(root, "workspace"),
+      systemPrompt: buildSystemPrompt({
+        workspaceRoot: path.join(root, "workspace"),
+        modelName: "spy",
+      }),
+      maxSteps: 3,
+      maxContextMessages: 40,
+      contextTokenBudget: 4000,
+    });
+    await spyKernel.startRun(created.id, "开始");
+    await waitFor(() =>
+      store.getSession(created.id)?.status === "idle" ? true : undefined,
+    );
+    const system =
+      seen[0]?.messages.find((message) => message.role === "system")?.content ??
+      "";
+    assert.match(system, /全局偏好：回答简洁/);
+    assert.match(system, /项目约定：所有改动先写测试/);
+    assert.match(system, /本会话约定：用中文回复/);
+  });
 });
