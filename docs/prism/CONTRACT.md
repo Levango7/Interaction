@@ -182,6 +182,7 @@
 | `body_too_large` | 413 | 请求体超过 1 MB |
 | `message_too_long` / `parts_text_too_large` | 413 | 消息或文本 parts 超长 |
 | `too_many_parts` / `too_many_images` / `image_too_large` | 413 | parts/图片数量或体积超限 |
+| `context_budget_exceeded` | 413 | 固定的系统提示 + 工具 schema 已占满预算，裁剪消息后仍无法装配下模型请求 |
 | `unsupported_media_type` | 415 | 非 `application/json` 请求体 |
 | `internal_error` / `step_limit` | 500 | 未处理异常 / run 步数耗尽 |
 | `empty_model_response` | 502 | 模型连续返回空回复 |
@@ -236,7 +237,8 @@
 | 行为 | 变化 |
 |---|---|
 | `POST /api/projects` / `POST /api/projects/:id/workspaces` | 根路径越出 `AGENT_WORKSPACE` 时：**非 loopback 绑定下返回 403 `workspace_root_not_allowed`**；loopback 下放行但响应多一个 `external: true` 且落审计 |
-| 上下文装配 | 由「按条数截断」改为「条数上限 **且** token 预算」，按**块**裁剪（assistant 带 tool_calls 与其 tool 回执同进同出）；`GET /api/sessions/:id/context` 可查实际装配结果 |
+| 上下文装配 | 由「按条数截断」改为「条数上限 **且** token 预算」，按**块**裁剪（assistant 带 tool_calls 与其 tool 回执同进同出）；工具定义、压缩索引、状态栏与 pendingVerification 都计入预算；最新块超限时裁剪发给模型的副本（系统提示+工具定义本身放不下则报 `context_budget_exceeded`）；`GET /api/sessions/:id/context` 可查实际装配结果 |
+| 图片 data URL | 直接传入的 data URL 与本地图片转出的 data URL 都受 5MB 原始字节（约 7MB 字符）硬顶；旧库中超限的图在装配时换成文本占位，不会撑爆请求 |
 | 工具结果 | 超长时**只裁送给模型的那一份**，裁的是 JSON 里最长的字符串字段，裁完仍是合法 JSON 并带 `__truncated` 标注；**库里存的原文不变** |
 | 模型请求重试 | HTTP 408/429/5xx 与网络瞬断自动退避重试（缺省 2s/5s/10s，尊重 `Retry-After`，最多 3 次）；400/401/403 不重试 |
 | 空回答 | 模型返回空 `content` 且无 tool_calls 时先注入 `<empty_reply>` 纠正（最多 2 次）；仍空以 `502 empty_model_response` 收口，**不再当成完成** |

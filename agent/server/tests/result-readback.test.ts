@@ -197,7 +197,11 @@ describe("tool_result_read", () => {
       }),
       maxSteps: 4,
       maxContextMessages: 160,
-      contextTokenBudget: 300,
+      contextTokenBudget: 1500,
+      /* 这条只验证压缩索引的语义；旧值 300 被钳到 1000，连默认 24 个工具的
+         schema 都放不下。用空工具表 + 1500 预算，让固定开销、索引与最新
+         消息都能落进新的上下文硬预算。 */
+      tools: new ToolRegistry([]),
     });
     await kernel.startRun(id, "continue");
     await waitFor(() =>
