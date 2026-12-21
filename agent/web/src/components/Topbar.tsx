@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isDesktop } from "../lib/desktop.js";
 import { BrandMark } from "./BrandMark.js";
 import { Icon } from "./Icon.js";
 
@@ -33,6 +34,9 @@ export function Topbar({
 }: TopbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  /* 桌面版侧栏/设置/用户都有固定入口，顶栏右上角的三条杠菜单是重复入口，直接移除；
+     浏览器版仍保留它作为搜索/设置/用户入口。 */
+  const showMoreMenu = !isDesktop();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -60,6 +64,10 @@ export function Topbar({
   return (
     <header className="topbar">
       <div className="topbar-zone topbar-left">
+        <div className="topbar-brand">
+          <BrandMark size={26} />
+          <span>Prism Agent</span>
+        </div>
         <button
           className="icon-button topbar-side-toggle"
           onClick={onToggleLeft}
@@ -68,11 +76,6 @@ export function Topbar({
         >
           <Icon name="sidebar" size={17} />
         </button>
-      </div>
-
-      <div className="topbar-brand">
-        <BrandMark size={26} />
-        <span>Prism Agent</span>
       </div>
 
       <div className="topbar-zone topbar-right">
@@ -117,7 +120,8 @@ export function Topbar({
           <Icon name="chevron" className={rightOpen ? "" : "flip-x"} />
         </button>
 
-        <div className="topbar-menu-wrap" ref={menuRef}>
+        {showMoreMenu && (
+          <div className="topbar-menu-wrap" ref={menuRef}>
           <button
             className="icon-button topbar-menu-button"
             onClick={() => setMenuOpen((open) => !open)}
@@ -161,7 +165,8 @@ export function Topbar({
               </div>
             </div>
           )}
-        </div>
+          </div>
+        )}
       </div>
     </header>
   );

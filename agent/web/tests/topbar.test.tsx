@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Topbar } from "../src/components/Topbar.js";
 
 type TopbarProps = ComponentProps<typeof Topbar>;
@@ -26,10 +26,21 @@ function renderTopbar(overrides: Partial<TopbarProps> = {}) {
   return props;
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("全局顶栏", () => {
-  it("品牌居中，左栏开关在左上角（搜索/新建都在侧栏，避免重复入口）", async () => {
+  it("品牌在顶栏左侧，左栏开关紧跟在品牌右侧（搜索/新建都在侧栏，避免重复入口）", async () => {
     const props = renderTopbar();
-    expect(screen.getByText("Prism Agent")).toBeInTheDocument();
+    const header = screen.getByRole("banner");
+    const left = header.querySelector(".topbar-left") as HTMLElement;
+    const brand = screen.getByText("Prism Agent").closest(".topbar-brand") as HTMLElement;
+    const toggle = screen.getByRole("button", { name: "收起左侧栏" });
+    expect(left).toContainElement(brand);
+    expect(left).toContainElement(toggle);
+    expect(left.firstElementChild).toBe(brand);
+    expect(brand.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("button", { name: /搜索项目/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "新建对话" })).toBeNull();
 
@@ -54,6 +65,15 @@ describe("全局顶栏", () => {
     await userEvent.click(screen.getByRole("button", { name: "更多选项" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "用户与账户" }));
     expect(props.onUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("桌面版移除三条杠更多菜单；工作入口仍保留", () => {
+    vi.stubGlobal("prismDesktop", { isDesktop: true });
+    renderTopbar();
+    expect(screen.queryByRole("button", { name: "更多选项" })).toBeNull();
+    expect(screen.queryByRole("menu", { name: "更多选项" })).toBeNull();
+    expect(screen.getByRole("group", { name: "工作入口" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "收起右侧栏" })).toBeInTheDocument();
   });
 
   it("左栏开关的文案跟着开合状态走", () => {
