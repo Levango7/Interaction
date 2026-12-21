@@ -94,3 +94,6 @@ jobs:
 
       - name: Desktop KernelHost lifecycle tests (no Electron binary)
         run: node --test desktop/scripts/test-kernel-host.mjs
+
+      - name: Desktop packaging config tests (artifact names + NSIS include)
+        run: node --test desktop/scripts/test-packaging-config.mjs

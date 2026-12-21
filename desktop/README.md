@@ -64,11 +64,15 @@ node desktop\scripts\smoke-kernel.mjs
 cd desktop
 npm install
 npm start        # 开发预览
-npm run dist     # 产出 NSIS 安装包 + 便携版
+npm run dist     # 产出 NSIS 安装包（…-setup.exe）+ 便携版（…-portable.exe）
 ```
 
 > **第 ② 步是本仓库自己的验证资产**，它跑的是**桌面端真正依赖的那几条机制**，
 > 不需要 Electron 二进制，因此可以在任何装了 Node 的机器上先跑一遍。
+>
+> 若终端继承了 `ELECTRON_RUN_AS_NODE=1`（某些 Electron/IDE/agent 宿主会设置），
+> 直接运行打包后的 exe 会被当成 Node 并退出（`bad option: …`）。启动前清掉它即可：
+> PowerShell `Remove-Item Env:ELECTRON_RUN_AS_NODE`，bash `unset ELECTRON_RUN_AS_NODE`。
 
 ---
 
@@ -83,13 +87,13 @@ npm run dist     # 产出 NSIS 安装包 + 便携版
 | **宿主场景工具通道**（内核拉目录 + 回调执行） | ✅ **实测通过**（冒烟 8/8：工具表含宿主工具 `workbench_list_tasks`，内核日志打印「external tools: …」） |
 | **旧产品分块体系自检**（新块接入） | ✅ **实测通过**（`src:check` / `src:verify` 字节级往返 / `lint:layers` 逆层 0 新增 / `module-graph` 41 块） |
 | `npm run prebuild` 全流程 | ✅ **实测通过**（内核 + 界面 + 工坊页面注入态拷贝；**失败必自动还原源码态**） |
-| Electron 主进程 / preload / 托盘 / 窗口 | ⚠️ **本机未运行过** —— 本机没有 Electron 二进制（`electron/node_modules` 不存在）且无网络下载。代码经 `node --check` 语法校验，但**未在真机启动过** |
-| `npm run dist` 打包（NSIS 安装包 + 便携版） | ⚠️ **未验证** —— 同上，需要联网装 electron-builder |
+| Electron 主进程 / 托盘 / 窗口 | ✅ **Windows 原生窗口实测通过**（2026-12-22：win-unpacked、便携版、NSIS 安装后的 exe 均出现 `Prism Agent` 主窗口；CDP 页面渲染、内核 `/api/health` ok；`--hidden` 启动无可见主窗口）—— 托盘/开机自启/safeStorage 仍未单独验收 |
+| `npm run dist` 打包（NSIS 安装包 + 便携版） | ✅ **实测通过**（2026-12-22，WSL Ubuntu 24.04 + Wine 9 + wine32）：`PrismAgent-0.1.0-x64-setup.exe`（约 116MB）、`PrismAgent-0.1.0-x64-portable.exe`（约 105MB）；静默安装到临时目录、启动、静默卸载并删除目录通过；**未签名**（未配置证书） |
 | **工坊窗口打开**（桌面版加载工坊页面） | ⚠️ **未接完** —— 工坊页面已进 `desktop/build/`（注入态），但桌面版**还没打开它**（主窗口仍是内核 React 控制台） |
 | **旧 preload 契约复刻**（`electronAPI.chat` 等） | ⚠️ **未做** —— 工坊页面一旦打开，其自带 AI 面板会缺功能（需搬旧 `electron/main.js` 的模型代理） |
 | **内核调用真实工坊场景工具** | ⚠️ **未在 Electron 里跑过** —— 本机只用**假宿主**验证了协议面 |
 
-> **一句话**：**服务端那一半是真跑通的；Electron 那一半是「照着旧壳写完并做了语法校验」，但没有在本机跑起来。**
+> **一句话**：**服务端与 Windows Electron 主窗口已原生跑通；安装包未签名，托盘/自启/safeStorage 还没有单独验收。**
 > 第 ③ 步在有网络的机器上跑一遍就能把这两项从 ⚠️ 变成 ✅。
 
 ---
