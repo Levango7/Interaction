@@ -164,6 +164,9 @@ function mapApproval(row: SqlRow): Approval {
   if (reason) approval.reason = reason;
   /* 老库无该列 / 老行为 NULL / 脏值都当作「没记录」，不伪造一个模式出来。 */
   if (isPermissionMode(row.permission_mode)) approval.permissionMode = row.permission_mode;
+  if (row.mode === "code" || row.mode === "work" || row.mode === "design") {
+    approval.mode = row.mode;
+  }
   return approval;
 }
 
@@ -462,6 +465,7 @@ const SCHEMA_STATEMENTS = [
     args TEXT NOT NULL,
     args_hash TEXT,
     permission_mode TEXT,
+    mode TEXT,
     status TEXT NOT NULL,
     reason TEXT,
     created_at INTEGER NOT NULL,
@@ -637,6 +641,7 @@ export class AgentStore {
       /* 老库平滑升级：可空列，旧行读到 NULL → Approval.permissionMode 为 undefined，
          恢复路径回退到会话模式；新库已由 CREATE TABLE 建列，重复执行会被下方吞掉。 */
       "ALTER TABLE approvals ADD COLUMN permission_mode TEXT",
+      "ALTER TABLE approvals ADD COLUMN mode TEXT",
       "ALTER TABLE sessions ADD COLUMN project_id TEXT",
       "ALTER TABLE sessions ADD COLUMN workspace_id TEXT",
       "ALTER TABLE sessions ADD COLUMN scope TEXT DEFAULT 'local'",
@@ -1924,6 +1929,7 @@ export class AgentStore {
     args: unknown;
     argsHash: string;
     permissionMode?: PermissionMode;
+    mode?: "code" | "work" | "design";
   }): Approval {
     const existing = this.getApprovalByToolCall(
       input.sessionId,
@@ -1946,12 +1952,13 @@ export class AgentStore {
       ...(input.permissionMode !== undefined
         ? { permissionMode: input.permissionMode }
         : {}),
+      ...(input.mode !== undefined ? { mode: input.mode } : {}),
     };
     this.db
       .prepare(
         `INSERT INTO approvals
-         (id, session_id, run_id, message_id, tool_call_id, tool_name, args, args_hash, permission_mode, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, session_id, run_id, message_id, tool_call_id, tool_name, args, args_hash, permission_mode, mode, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         approval.id,
@@ -1963,6 +1970,7 @@ export class AgentStore {
         JSON.stringify(approval.args),
         approval.argsHash ?? null,
         approval.permissionMode ?? null,
+        approval.mode ?? null,
         approval.status,
         approval.createdAt,
       );

@@ -907,7 +907,8 @@ export class AgentKernel {
         permissionMode: approval.permissionMode ?? session?.permissionMode ?? "ask",
         workspaceRoot: session?.workspace ?? this.workspaceRoot,
         gitDir: session?.gitDir,
-        mode: this.inferModeForTool(approval.toolName),
+        /* 优先用建卡时落库的 mode；老行没有该列才回退到工具名推断。 */
+        mode: approval.mode ?? this.inferModeForTool(approval.toolName),
         goal: (lastUser?.content ?? "").slice(0, 500),
         startedAt: Date.now(),
         steps: 0,
@@ -1631,6 +1632,7 @@ export class AgentKernel {
             args: displayArgs,
             argsHash,
             permissionMode: run.permissionMode,
+            mode: run.mode,
           });
           this.emit(run.sessionId, run.id, "approval.requested", {
             approval: created,
