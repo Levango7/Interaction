@@ -39,6 +39,7 @@
       "icon": "../icon-512.png"
     },
     "nsis": {
+      "artifactName": "PrismAgent-${version}-${arch}-setup.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -47,6 +48,9 @@
       "shortcutName": "Prism Agent",
       "deleteAppDataOnUninstall": false,
       "include": "scripts/nsis/installer.nsh"
+    },
+    "portable": {
+      "artifactName": "PrismAgent-${version}-${arch}-portable.${ext}"
     }
   }
 }
