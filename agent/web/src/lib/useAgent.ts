@@ -7,6 +7,7 @@ import {
   createSession,
   createTask,
   createWorkspace,
+  deleteSession,
   deleteTask,
   getHealth,
   getContextUsage,
@@ -112,6 +113,7 @@ export function useAgent() {
 
   const selectSession = useCallback(async (id: string) => {
     activeIdRef.current = id;
+    lastSeqRef.current = 0;
     setActiveId(id);
     setDetail(null);
     setStreaming({});
@@ -762,6 +764,39 @@ export function useAgent() {
     [activeId],
   );
 
+  const removeSession = useCallback(
+    async (id: string): Promise<boolean> => {
+      setError(null);
+      try {
+        await deleteSession(id);
+        const remaining = sessions.filter((session) => session.id !== id);
+        setSessions(remaining);
+        if (activeIdRef.current === id) {
+          const next = [...remaining].sort(
+            (a, b) => b.updatedAt - a.updatedAt,
+          )[0];
+          if (next) {
+            await selectSession(next.id);
+          } else {
+            activeIdRef.current = null;
+            lastSeqRef.current = 0;
+            setActiveId(null);
+            setDetail(null);
+            setStreaming({});
+            setRunId(null);
+            setActiveRunPermissionMode(null);
+            setActivity(null);
+          }
+        }
+        return true;
+      } catch (cause) {
+        reportError(setError, cause);
+        return false;
+      }
+    },
+    [sessions, selectSession],
+  );
+
   const approve = useCallback(
     async (approvalId: string, decision: "approve" | "reject") => {
       setError(null);
@@ -915,6 +950,7 @@ export function useAgent() {
     approve,
     stop,
     rename,
+    removeSession,
     clearError: () => setError(null),
     retryBootstrap: () => setBootEpoch((value) => value + 1),
   };

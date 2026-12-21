@@ -1,5 +1,6 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { splitAttachments } from "../lib/attachments.js";
 import type { ChatMessage } from "../lib/types.js";
 import { ToolCard } from "./ToolCard.js";
 
@@ -26,23 +27,6 @@ function Markdown({ content }: { content: string }) {
       {content}
     </ReactMarkdown>
   );
-}
-
-function splitAttachments(content: string): {
-  text: string;
-  attachments: Array<{ name: string; body: string }>;
-} {
-  const attachments: Array<{ name: string; body: string }> = [];
-  const text = content
-    .replace(
-      /\n\n\[附件 ([^\]]+)\]\n```\n([\s\S]*?)\n```/g,
-      (_match, name: string, body: string) => {
-        attachments.push({ name, body });
-        return "";
-      },
-    )
-    .trim();
-  return { text, attachments };
 }
 
 export function MessageView({ message }: { message: ChatMessage }) {

@@ -87,7 +87,7 @@ describe("Composer 输入区", () => {
     renderComposer();
     const trigger = screen.getByRole("button", { name: "审批策略" });
     expect(trigger.textContent).toContain("需审批");
-    expect(screen.getByText("写操作需审批")).toBeInTheDocument();
+    expect(screen.getByText("除只读工具外均需审批")).toBeInTheDocument();
 
     await userEvent.click(trigger);
     await userEvent.click(screen.getByRole("option", { name: "只读" }));
@@ -95,7 +95,7 @@ describe("Composer 输入区", () => {
       screen.getByRole("button", { name: "审批策略" }).textContent,
     ).toContain("只读");
     expect(screen.getByText("写操作将被拒绝")).toBeInTheDocument();
-    expect(screen.queryByText("写操作需审批")).toBeNull();
+    expect(screen.queryByText("除只读工具外均需审批")).toBeNull();
   });
 
   it.each([
@@ -319,7 +319,7 @@ describe("Composer 输入区", () => {
 
     const note = document.querySelector(".permission-note");
     const select = screen.getByLabelText("审批策略");
-    expect(note?.textContent).toBe("写操作需审批");
+    expect(note?.textContent).toBe("除只读工具外均需审批");
     // 提示必须紧挨着审批控件（在同一个工具条里，且在它之后）。
     expect(note?.closest(".composer-left-tools")).not.toBeNull();
     const order = Array.from(
@@ -370,14 +370,14 @@ describe("Composer 输入区", () => {
     });
     expect(
       screen.getByText(
-        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作需审批",
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：除只读工具外均需审批",
       ),
     ).toBeInTheDocument();
     // 下拉不能被本次覆盖改写：仍是会话持久值，说明文案也仍是持久值。
     expect(screen.getByRole("button", { name: "审批策略" }).textContent).toContain(
       "需审批",
     );
-    expect(screen.getByText("写操作需审批")).toBeInTheDocument();
+    expect(screen.getByText("除只读工具外均需审批")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "审批策略" }));
     const listbox = await screen.findByRole("listbox", { name: "审批策略" });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Composer } from "./components/Composer.js";
 import { ChatTimeline } from "./components/ChatTimeline.js";
 import { ApprovalCard } from "./components/ApprovalCard.js";
@@ -34,6 +34,13 @@ export default function App() {
   const [modelSetupDismissed, setModelSetupDismissed] = useState(false);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  /* 断点跟随窗口缩放：只在事件处理里读 innerWidth 会在缩放后留下旧布局。 */
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   /* 审批策略按会话设定：下拉显示当前会话的值，切换会话自动跟随，不沿用上一个会话。 */
   const permissionMode: PermissionMode = agent.activeSession?.permissionMode ?? "ask";
   /* 本次 run 的生效值只来自后端；与持久值不同时由 Composer 如实提示，不改写下拉。 */
@@ -43,11 +50,16 @@ export default function App() {
     effectivePermissionMode !== null &&
     effectivePermissionMode !== permissionMode;
 
+  const createNewSessionRef = useRef(agent.createNewSession);
+  createNewSessionRef.current = agent.createNewSession;
+  const setSessionsOpen = agent.setSessionsOpen;
+  const setInspectorOpen = agent.setInspectorOpen;
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        agent.setSessionsOpen(false);
-        agent.setInspectorOpen(false);
+        setSessionsOpen(false);
+        setInspectorOpen(false);
         setUtility(null);
         setCommandOpen(false);
         setSearchOpen(false);
@@ -62,13 +74,13 @@ export default function App() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
         if (view === "settings") return;
         event.preventDefault();
-        void agent.createNewSession();
+        void createNewSessionRef.current();
         setView("chat");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [agent.createNewSession, view]);
+  }, [view, setSessionsOpen, setInspectorOpen]);
 
   if (agent.booting) {
     return (
@@ -165,9 +177,9 @@ export default function App() {
     else setRightCollapsed(false);
   };
   const leftOpen =
-    window.innerWidth <= 900 ? agent.sessionsOpen : !leftCollapsed;
+    viewportWidth <= 900 ? agent.sessionsOpen : !leftCollapsed;
   const rightOpen =
-    window.innerWidth <= 1240 ? agent.inspectorOpen : !rightCollapsed;
+    viewportWidth <= 1240 ? agent.inspectorOpen : !rightCollapsed;
 
   /* 浮层只声明一次：设置页与工作区共用，避免两套 wiring 漂移。 */
   const utilityPanelNode = (
@@ -387,6 +399,18 @@ export default function App() {
                 activeId={agent.activeId}
                 onSelect={(id) => void agent.selectSession(id)}
                 onNew={() => void agent.createNewSession()}
+                onDelete={(id) => {
+                  const target = agent.sessions.find((item) => item.id === id);
+                  if (
+                    !target ||
+                    !window.confirm(
+                      "删除会话「" + target.title + "」？此操作不可恢复。",
+                    )
+                  ) {
+                    return;
+                  }
+                  void agent.removeSession(id);
+                }}
               />
             </div>
             <ChatTimeline

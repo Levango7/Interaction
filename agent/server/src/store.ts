@@ -443,8 +443,6 @@ const SCHEMA_STATEMENTS = [
     parts TEXT,
     created_at INTEGER NOT NULL
   )`,
-  `CREATE INDEX IF NOT EXISTS idx_messages_session_seq
-    ON messages(session_id, seq)`,
   `CREATE TABLE IF NOT EXISTS events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id TEXT NOT NULL,
@@ -659,6 +657,7 @@ export class AgentStore {
         // Column already exists on databases created by the current schema.
       }
     }
+    this.ensureMessageSeqUnique();
     const seeded = this.seedDefaults(defaultWorkspaceRoot ?? process.cwd());
     this.defaultProjectId = seeded.projectId;
     this.defaultWorkspaceId = seeded.workspaceId;
@@ -671,6 +670,59 @@ export class AgentStore {
          WHERE project_id IS NULL OR workspace_id IS NULL OR scope IS NULL`,
       )
       .run(this.defaultProjectId, this.defaultWorkspaceId);
+  }
+
+  /**
+   * messages 的 (session_id, seq) 唯一性是内核应答判定的正确性基础。
+   * 老库只有普通索引：先探测是否已是唯一索引；不是则在一个事务里去重（按原顺序重排 seq）
+   * 并换成唯一索引。新库直接建唯一索引。
+   */
+  private ensureMessageSeqUnique(): void {
+    const existing = this.db
+      .prepare(
+        `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_messages_session_seq'`,
+      )
+      .get() as SqlRow | undefined;
+    if (existing && /CREATE\s+UNIQUE\s+INDEX/i.test(asString(existing.sql))) {
+      return;
+    }
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.prepare(`DROP INDEX IF EXISTS idx_messages_session_seq`).run();
+      const duplicateSessions = this.db
+        .prepare(
+          `SELECT session_id FROM messages
+           GROUP BY session_id, seq
+           HAVING COUNT(*) > 1`,
+        )
+        .all() as SqlRow[];
+      for (const duplicate of duplicateSessions) {
+        const sessionId = asString(duplicate.session_id);
+        const rows = this.db
+          .prepare(
+            `SELECT id FROM messages
+             WHERE session_id = ?
+             ORDER BY seq ASC, created_at ASC, rowid ASC`,
+          )
+          .all(sessionId) as SqlRow[];
+        const update = this.db.prepare(
+          `UPDATE messages SET seq = ? WHERE id = ?`,
+        );
+        rows.forEach((row, index) => {
+          update.run(index + 1, asString(row.id));
+        });
+      }
+      this.db
+        .prepare(
+          `CREATE UNIQUE INDEX idx_messages_session_seq
+           ON messages(session_id, seq)`,
+        )
+        .run();
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   private seedDefaults(root: string): { projectId: string; workspaceId: string } {
@@ -932,42 +984,43 @@ export class AgentStore {
     toolName?: string;
     parts?: ContentPart[];
   }): ChatMessage {
-    const seqRow = this.db
+    const id = input.id ?? randomUUID();
+    const createdAt = Date.now();
+    /* 单条 INSERT…SELECT 内分配 seq：读 MAX 与写入由 SQLite 写锁串行化，
+       不再有 SELECT 后 INSERT 的交错窗口；唯一索引兜底冲突。 */
+    const row = this.db
       .prepare(
-        `SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM messages WHERE session_id = ?`,
+        `INSERT INTO messages
+         (id, session_id, seq, role, content, tool_calls, tool_call_id, tool_name, parts, created_at)
+         SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?
+         FROM messages WHERE session_id = ?
+         RETURNING seq`,
       )
-      .get(input.sessionId) as SqlRow;
+      .get(
+        id,
+        input.sessionId,
+        input.role,
+        input.content,
+        input.toolCalls ? JSON.stringify(input.toolCalls) : null,
+        input.toolCallId ?? null,
+        input.toolName ?? null,
+        input.parts ? JSON.stringify(input.parts) : null,
+        createdAt,
+        input.sessionId,
+      ) as SqlRow;
     const message: ChatMessage = {
-      id: input.id ?? randomUUID(),
+      id,
       sessionId: input.sessionId,
-      seq: asNumber(seqRow.seq, 1),
+      seq: asNumber(row.seq, 1),
       role: input.role,
       content: input.content,
-      createdAt: Date.now(),
+      createdAt,
     };
     if (input.toolCalls?.length) message.toolCalls = input.toolCalls;
     if (input.toolCallId) message.toolCallId = input.toolCallId;
     if (input.toolName) message.toolName = input.toolName;
     if (input.parts?.length) message.parts = input.parts;
 
-    this.db
-      .prepare(
-        `INSERT INTO messages
-         (id, session_id, seq, role, content, tool_calls, tool_call_id, tool_name, parts, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        message.id,
-        message.sessionId,
-        message.seq,
-        message.role,
-        message.content,
-        message.toolCalls ? JSON.stringify(message.toolCalls) : null,
-        message.toolCallId ?? null,
-        message.toolName ?? null,
-        message.parts ? JSON.stringify(message.parts) : null,
-        message.createdAt,
-      );
     this.db
       .prepare(`UPDATE sessions SET updated_at = ? WHERE id = ?`)
       .run(message.createdAt, input.sessionId);

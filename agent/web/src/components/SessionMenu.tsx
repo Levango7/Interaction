@@ -8,6 +8,7 @@ interface SessionMenuProps {
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
+  onDelete?: (id: string) => void;
 }
 
 /**
@@ -19,6 +20,7 @@ export function SessionMenu({
   activeId,
   onSelect,
   onNew,
+  onDelete,
 }: SessionMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -73,29 +75,48 @@ export function SessionMenu({
           </button>
           <div className="session-menu-sep" />
           {recent.map((session) => (
-            <button
+            <div
               key={session.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={session.id === activeId}
-              className={
-                "session-menu-item" +
-                (session.id === activeId ? " is-active" : "")
-              }
-              onClick={() => {
-                setOpen(false);
-                onSelect(session.id);
-              }}
+              className="session-menu-row"
+              role="none"
             >
-              <span className={"dot status-" + session.status} />
-              <span className="session-menu-copy">
-                <span className="session-menu-title">{session.title}</span>
-                <em>
-                  {statusLabel(session.status)} · {relativeTime(session.updatedAt)}
-                </em>
-              </span>
-              {session.id === activeId && <Icon name="check" size={12} />}
-            </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={session.id === activeId}
+                className={
+                  "session-menu-item" +
+                  (session.id === activeId ? " is-active" : "")
+                }
+                onClick={() => {
+                  setOpen(false);
+                  onSelect(session.id);
+                }}
+              >
+                <span className={"dot status-" + session.status} />
+                <span className="session-menu-copy">
+                  <span className="session-menu-title">{session.title}</span>
+                  <em>
+                    {statusLabel(session.status)} · {relativeTime(session.updatedAt)}
+                  </em>
+                </span>
+                {session.id === activeId && <Icon name="check" size={12} />}
+              </button>
+              {onDelete &&
+                session.status !== "running" &&
+                session.status !== "waiting_approval" && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="session-menu-delete"
+                    aria-label={"删除会话 " + session.title}
+                    title="删除会话"
+                    onClick={() => onDelete(session.id)}
+                  >
+                    <Icon name="trash" size={12} />
+                  </button>
+                )}
+            </div>
           ))}
           {recent.length === 0 && (
             <p className="session-menu-empty">还没有会话</p>
