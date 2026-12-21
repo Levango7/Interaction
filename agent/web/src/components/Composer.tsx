@@ -7,6 +7,7 @@ import {
   type SendOptions,
 } from "../lib/api.js";
 import { formatCost, formatTokens } from "../lib/format.js";
+import { formatAttachmentBlock } from "../lib/attachments.js";
 import { loadMode, modePlaceholder } from "../lib/mode.js";
 import { loadTheme } from "../lib/theme.js";
 import { desktopApi } from "../lib/desktop.js";
@@ -311,19 +312,12 @@ export function Composer({
     if (scope === "cloud") return;
     if ((!text && attachments.length === 0) || disabled || running || sending || demo) return;
     setSending(true);
-    const attachmentBlock = attachments.length
-      ? "\n\n" +
-        attachments
-          .map(
-            (file) =>
-              "[附件 " +
-              file.name +
-              "]\n```\n" +
-              file.text.slice(0, MAX_FILE_BYTES) +
-              "\n```",
-          )
-          .join("\n\n")
-      : "";
+    const attachmentBlock = formatAttachmentBlock(
+      attachments.map((file) => ({
+        name: file.name,
+        text: file.text.slice(0, MAX_FILE_BYTES),
+      })),
+    );
     const accepted = await onSend(text + attachmentBlock, {
       ...(model ? { model } : {}),
       reasoningEffort: effort,

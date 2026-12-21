@@ -377,7 +377,7 @@ describe("权限模式四档（PR-006）", () => {
 
     expect(
       await screen.findByText(
-        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作需审批",
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：除只读工具外均需审批",
       ),
     ).toBeInTheDocument();
     // 本次覆盖绝不改写下拉：下拉仍显示会话持久值。
@@ -403,7 +403,7 @@ describe("权限模式四档（PR-006）", () => {
     render(<App />);
     expect(
       await screen.findByText(
-        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作需审批",
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：除只读工具外均需审批",
       ),
     ).toBeInTheDocument();
 
@@ -428,7 +428,7 @@ describe("权限模式四档（PR-006）", () => {
     render(<App />);
     expect(
       await screen.findByText(
-        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：写操作需审批",
+        "本次运行实际生效：编辑免批，命令仍审批 / 会话默认：除只读工具外均需审批",
       ),
     ).toBeInTheDocument();
 

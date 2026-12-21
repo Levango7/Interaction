@@ -73,17 +73,6 @@
   white-space: nowrap;
 }
 
-.settings-page-head {
-  align-items: flex-start;
-}
-
-.settings-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .settings-groups {
   display: flex;
   flex-direction: column;
@@ -325,10 +314,6 @@
   .settings-items {
     grid-template-columns: 1fr;
   }
-
-  .settings-head-actions {
-    width: 100%;
-  }
 }
 
 .sidebar-actions {
@@ -373,37 +358,6 @@
   font-family: var(--mono);
   font-size: 8.5px;
   color: var(--muted-2);
-}
-
-.sidebar-new-task {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 36px;
-  padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
-  border-radius: 10px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--accent) 4.5%, transparent));
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 650;
-  text-align: left;
-}
-
-.sidebar-new-task:hover {
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-  background: color-mix(in srgb, var(--accent) 17%, transparent);
-}
-
-.sidebar-new-task-icon {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--accent-ink);
 }
 
 .side-row .row-icon {
@@ -459,13 +413,6 @@
 .composer-workspace select option {
   background: #241b15;
   color: var(--text);
-}
-
-.composer-context-hint {
-  margin-left: auto;
-  color: var(--muted-2);
-  font-size: 9.5px;
-  white-space: nowrap;
 }
 
 .composer-cloud-note {
@@ -549,32 +496,6 @@
   z-index: -1;
 }
 
-.task-templates {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 12px;
-}
-
-.task-template {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.025);
-  color: var(--muted);
-  padding: 6px 9px;
-  font-size: 10.5px;
-}
-
-.task-template:hover {
-  border-color: var(--line-strong);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
 .eyebrow {
   letter-spacing: 0.06em;
   text-transform: none;
@@ -600,20 +521,6 @@
   padding-top: 0;
 }
 
-.composer-scope {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-}
-
-.composer-scope .pulse-dot {
-  width: 6px;
-  height: 6px;
-}
-
 .permission-note {
   color: var(--muted-2);
   font-size: 9.5px;
@@ -633,20 +540,6 @@
 }
 
 /* ---------- 侧栏：会话分组标题 / 项目·任务·会话同款头 ---------- */
-.side-scope-head {
-  margin: 14px 0 6px;
-  padding: 0 6px 4px;
-  letter-spacing: 0.06em;
-}
-
-.side-scope-head .side-block-link {
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.env-tabs {
-  margin-bottom: 10px;
-}
 
 /* 工作区下拉与卡片同圆角（原来 7px 显得像直角） */
 .workspace-select-row select {
@@ -887,14 +780,6 @@
   gap: 8px;
 }
 
-.side-scope-head {
-  margin: 8px 0 3px;
-}
-
-.env-tabs {
-  margin-bottom: 6px;
-}
-
 .side-block {
   gap: 2px;
 }
@@ -903,26 +788,7 @@
   padding: 2px 0;
 }
 
-.new-session-row {
-  color: var(--muted);
-  border: 1px dashed var(--line);
-  background: transparent;
-}
-
-.new-session-row:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
 /* ---------- 任务页：筛选 + 按需新建 + 空状态卡 ---------- */
-.task-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 14px 0 10px;
-}
 
 .task-filters {
   display: flex;
@@ -954,38 +820,6 @@
 .task-filter.is-active {
   background: var(--accent-soft);
   color: var(--text);
-}
-
-.task-empty-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 30px 20px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 14px;
-  text-align: center;
-  color: var(--muted-2);
-}
-
-.task-empty-icon {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-
-.task-empty-card strong {
-  font-size: 13px;
-  color: var(--text);
-}
-
-.task-empty-card p {
-  margin: 0;
-  font-size: 11.5px;
 }
 
 /* ---------- 任务页 v2：发起区在上，已有任务在下 ---------- */
@@ -1361,9 +1195,6 @@ button.task-launch-chip:hover {
 }
 
 @media (max-width: 760px) {
-  .task-toolbar {
-    align-items: flex-start;
-  }
 
   .task-filters {
     flex-wrap: wrap;
@@ -1594,58 +1425,8 @@ button.task-launch-chip:hover {
 }
 
 /* 移动端顶栏：品牌居中，左栏开关留在左上角，右侧保留更多菜单 */
-.topbar-menu {
-  display: none;
-}
 
 /* 侧栏「管理」下拉 */
-.side-menu {
-  position: relative;
-}
-
-.side-menu summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.side-menu summary::-webkit-details-marker {
-  display: none;
-}
-
-.side-menu[open] summary {
-  color: var(--text);
-}
-
-.side-menu-pop {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  z-index: 30;
-  min-width: 140px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--panel-solid);
-  box-shadow: var(--shadow);
-}
-
-.side-menu-pop button {
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  padding: 6px 8px;
-  font-size: 11px;
-  text-align: left;
-}
-
-.side-menu-pop button:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  color: var(--text);
-}
 
 @media (max-width: 760px) {
   .settings-page {
@@ -1832,8 +1613,7 @@ button.task-launch-chip:hover {
     max-width: 100%;
   }
 
-  .permission-note,
-  .composer-context-hint {
+  .permission-note {
     display: none;
   }
 
@@ -1873,8 +1653,7 @@ button.task-launch-chip:hover {
     flex-wrap: nowrap;
   }
 
-  .permission-note,
-  .composer-context-hint {
+  .permission-note {
     display: none;
   }
 
@@ -2132,13 +1911,7 @@ button.task-launch-chip:hover {
 /* ---------- 设置页三类修复：使用统计 / 版本 / 诚实占位 ----------
    只用全局 token；亮暗与五档强调色由 <html> 切换，这里不写主题分支。 */
 /* 真面板自带表面：剥掉外层 settings-group 的壳，避免嵌套卡片双边框。 */
-.settings-group.settings-group-panel {
-  border: 0;
-  background: transparent;
-  padding: 0;
-}
 
-.usage-panel,
 .version-panel {
   display: flex;
   flex-direction: column;
@@ -2167,91 +1940,6 @@ button.task-launch-chip:hover {
 .usage-head > span {
   color: var(--muted-2);
   font-size: 11px;
-}
-
-.usage-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.usage-metric {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.usage-metric > span:first-child {
-  color: var(--muted-2);
-  font-size: 11.5px;
-  font-weight: 650;
-}
-
-.usage-metric em {
-  font-style: normal;
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--text);
-}
-
-.usage-metric-value {
-  display: flex;
-  align-items: baseline;
-  gap: 2px;
-}
-
-.usage-approx {
-  color: var(--muted-2);
-  font-family: var(--mono);
-  font-size: 13px;
-}
-
-.usage-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.usage-bar-label {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-}
-
-.usage-breakdown {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11px;
-}
-
-.usage-breakdown > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.usage-breakdown span {
-  color: var(--muted-2);
-}
-
-.usage-breakdown em {
-  font-style: normal;
-  font-family: var(--mono);
-  color: var(--muted);
-}
-
-.usage-note {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  /* 与 --text 混合：暗态接近 --accent-2，亮态自动压暗，无需主题分支。 */
-  color: color-mix(in srgb, var(--accent) 45%, var(--text));
-  font-size: 11px;
-  line-height: 1.5;
 }
 
 .usage-empty {
@@ -2362,20 +2050,11 @@ button.task-launch-chip:hover {
   .settings-placeholder-note {
     grid-column: auto;
   }
-
-  .usage-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 560px) {
-  .usage-panel,
   .version-panel {
     padding: 15px;
-  }
-
-  .usage-metrics {
-    grid-template-columns: 1fr;
   }
 
   .version-row {

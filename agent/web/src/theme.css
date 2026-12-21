@@ -294,10 +294,6 @@ body {
   padding: 5px 8px;
 }
 
-:root[data-density="compact"] .session-item {
-  padding: 7px 9px;
-}
-
 :root[data-density="compact"] .inspector-card {
   padding: 10px;
 }
@@ -690,6 +686,41 @@ pre,
   background: var(--accent-soft);
 }
 
+.session-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.session-menu-row .session-menu-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-menu-delete {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-2);
+  padding: 0;
+}
+
+.session-menu-delete:hover {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}
+
+.session-menu-delete:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .session-menu-copy {
   flex: 1;
   min-width: 0;
@@ -806,10 +837,6 @@ pre,
 
 .side-nav-item {
   padding: 6px 8px;
-}
-
-.env-tabs {
-  margin-bottom: 4px;
 }
 
 /* 侧栏工作区选择：自绘圆角下拉 */
@@ -983,10 +1010,6 @@ pre,
   margin: 2px 0 6px;
 }
 
-.task-toolbar {
-  margin: 0 0 8px;
-}
-
 .task-list {
   max-width: 1120px;
   gap: 0;
@@ -1006,50 +1029,6 @@ pre,
 
 .task-row:hover {
   background: color-mix(in srgb, var(--text) 4%, transparent);
-}
-
-.task-empty {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: 6px;
-  padding: 18px 8px;
-  border-top: 1px solid var(--line);
-  color: var(--muted-2);
-}
-
-.task-empty-icon {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-}
-
-.task-empty-copy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.task-empty-copy strong {
-  font-size: 13px;
-  color: var(--text);
-}
-
-.task-empty-copy p {
-  margin: 0;
-  font-size: 11.5px;
-}
-
-.task-templates {
-  margin-top: 4px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 /* ---------- 扩展页：三个选择按钮 + 单页内容 ---------- */

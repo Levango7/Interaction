@@ -132,14 +132,65 @@
 | GET | `/api/workspaces/:id/files?path=.` | **只读**文件列表 |
 | GET | `/api/sessions` | 会话列表 |
 | POST | `/api/sessions` | `{ workspaceId? }` |
-| GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId |
-| PATCH | `/api/sessions/:id` | `{ title }` 重命名 |
+| GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId / activeRunPermissionMode |
+| PATCH | `/api/sessions/:id` | `{ title?, permissionMode? }` 重命名 / 切换会话审批策略（`permissionMode` 为 `ask`·`read-only`·`plan`·`acceptEdits`） |
 | DELETE | `/api/sessions/:id` | 删空闲会话（运行中返回 409） |
-| POST | `/api/sessions/:id/messages` | 起一个 run：`{ content, model?, reasoningEffort?, contextLimit?, permissionMode? }` |
+| POST | `/api/sessions/:id/messages` | 起一个 run：`{ content, model?, reasoningEffort?, contextLimit?, permissionMode?, mode? }` |
 | GET | `/api/sessions/:id/events?after=N` | **SSE**，按 seq 回放 |
 | POST | `/api/approvals/:id` | `{ decision: "approve"\|"reject", reason? }` |
 | POST | `/api/runs/:id/cancel` | 中断 run |
-| GET | `/api/tools` | 工具元数据（含 `requiresApproval`） |
+| GET | `/api/tools` | 工具元数据（含 `requiresApproval` / `readOnly` / `source` 与四档模式派生事实） |
+| GET | `/api/usage/summary` | 跨会话累计真实模型用量 |
+| GET | `/api/git/status` | 当前 Git 托管接入状态 |
+| POST | `/api/git/connect` | `{ provider, token }` 连接 GitHub / GitLab / Gitee（凭据只由宿主保存，不落会话库） |
+| POST | `/api/git/disconnect` | `{ provider }` 断开托管接入 |
+| GET | `/api/git/repos?provider=` | 列出已连接托管账号下的仓库 |
+| GET | `/api/tool-stats?sessionId=` | 工具调用统计 |
+| GET | `/api/failure-modes?sessionId=` | 失败模式汇总 |
+| GET | `/api/failure-mode-clusters?sessionId=` | 失败模式聚类 |
+| GET | `/api/skill-drafts?status=` | 技能草稿列表（默认待审） |
+| POST | `/api/skill-drafts/propose` | `{ sessionId }` 从会话提议技能草稿 |
+| POST | `/api/skill-drafts/propose-clusters` | `{ sessionId }` 从失败模式聚类提议技能草稿 |
+| POST | `/api/skill-drafts/:name/approve` | 批准草稿并落入技能库 |
+| POST | `/api/skill-drafts/:name/reject` | 拒绝草稿 |
+| DELETE | `/api/skill-drafts/:name` | 删除草稿 |
+| GET | `/api/schedules` | 定时任务列表 |
+| POST | `/api/schedules` | `{ sessionId, cron, goal, enabled? }` 新建定时任务 |
+| PATCH | `/api/schedules/:id` | 改 `cron` / `enabled` / `goal` |
+| DELETE | `/api/schedules/:id` | 删除定时任务 |
+
+#### 2.2.1 错误码闭合清单（HTTP 信封 `error.code`）
+
+| code | HTTP | 触发 |
+|---|---|---|
+| `bad_request` | 400 | 通用参数/引用校验失败 |
+| `invalid_json` / `invalid_body` | 400 | 请求体不是合法 JSON / 不是对象 |
+| `invalid_permission_mode` | 400 | `permissionMode` 不在四档集合内 |
+| `invalid_mode` | 400 | `mode` 不在 `code`/`work`/`design` 内 |
+| `unknown_model` / `invalid_reasoning` | 400 | 模型名或推理强度非法 |
+| `empty_title` / `empty_message` / `empty_goal` | 400 | 必填文本为空 |
+| `bad_cron` / `bad_parts` | 400 | cron 表达式非法 / 多模态 parts 形状非法 |
+| `unsupported_image_type` / `image_path_outside_workspace` | 400 | 图片类型不支持 / 图片路径越出工作区 |
+| `unauthorized` | 401 | 缺少或错误的 Bearer token |
+| `host_not_allowed` / `origin_not_allowed` | 403 | Host allowlist / Origin 校验失败 |
+| `workspace_root_not_allowed` | 403 | 工作区根越出 `AGENT_WORKSPACE` 且策略拒绝 |
+| `not_found` | 404 | 会话/任务/审批/草稿/路由不存在 |
+| `busy` | 409 | 会话已有活动 run / 删除运行中的会话 |
+| `already_resolved` / `stale_approval` | 409 | 审批已被处理 / 审批不属于当前活动 run |
+| `time_budget` / `cost_budget` | 409 | 超过单次 run 墙钟或成本预算 |
+| `verification_failed` / `tool_failure_loop` | 409 | 完成前核验失败 / 工具连续失败熔断 |
+| `body_too_large` | 413 | 请求体超过 1 MB |
+| `message_too_long` / `parts_text_too_large` | 413 | 消息或文本 parts 超长 |
+| `too_many_parts` / `too_many_images` / `image_too_large` | 413 | parts/图片数量或体积超限 |
+| `unsupported_media_type` | 415 | 非 `application/json` 请求体 |
+| `internal_error` / `step_limit` | 500 | 未处理异常 / run 步数耗尽 |
+| `empty_model_response` | 502 | 模型连续返回空回复 |
+| `git_provider_error` | 502 | 代码托管服务请求失败 |
+| `git_connect_failed` | 400 | 托管账号连接失败（token/provider 校验不通） |
+| `circuit_open` | 503 | 熔断器打开 |
+
+> 工具结果内的 `error`（如 `approval_rejected`、`tool_not_available_in_mode`）走工具结果 JSON，
+> 不经过本 HTTP 信封；HTTP 层未知路由统一返回 `404 not_found`。
 
 ### 2.3 SSE 事件类型（**冻结清单**）
 

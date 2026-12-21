@@ -48,6 +48,25 @@ describe("会话切换器", () => {
     expect(onNew).toHaveBeenCalledTimes(1);
   });
 
+  it("空闲会话可删除，运行中的会话不显示删除入口", async () => {
+    const onDelete = vi.fn();
+    const running = { ...session("s2", "运行中会话", 2000), status: "running" as const };
+    render(
+      <SessionMenu
+        sessions={[session("s1", "甲会话", 1000), running]}
+        activeId="s1"
+        onSelect={() => undefined}
+        onNew={() => undefined}
+        onDelete={onDelete}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
+    expect(screen.getByRole("menuitem", { name: "删除会话 甲会话" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "删除会话 运行中会话" })).toBeNull();
+    await userEvent.click(screen.getByRole("menuitem", { name: "删除会话 甲会话" }));
+    expect(onDelete).toHaveBeenCalledWith("s1");
+  });
+
   it("Escape 关闭菜单", async () => {
     render(
       <SessionMenu sessions={[session("s1", "甲会话", 1000)]} activeId="s1" onSelect={() => undefined} onNew={() => undefined} />,
