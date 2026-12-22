@@ -116,7 +116,7 @@ export function UtilityPanel({
         }
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="utility-head">
+        <div className="utility-head">
           <span className="eyebrow">Prism</span>
           <h2>
             {kind === "user" ? "用户窗口" : kind === "notifications" ? "通知中心" : "设置"}
@@ -124,7 +124,7 @@ export function UtilityPanel({
           <button className="icon-button" onClick={onClose} aria-label="关闭">
             <Icon name="x" />
           </button>
-        </header>
+        </div>
 
         {kind === "user" && (
           <div className="utility-body">
