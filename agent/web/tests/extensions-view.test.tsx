@@ -24,9 +24,13 @@ describe("扩展页", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByText("内置工具")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "内置工具" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("workspace_read")).toBeInTheDocument();
-    expect(screen.getByText("已安装插件")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "已安装插件" }),
+    ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("tab", { name: /技能/ }));
     expect(screen.getByRole("tab", { name: /技能/ })).toHaveAttribute(
@@ -34,9 +38,15 @@ describe("扩展页", () => {
       "true",
     );
     expect(screen.getByText("未接入技能注册表")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "已安装技能" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("workspace_read")).toBeNull();
 
     await userEvent.click(screen.getByRole("tab", { name: /MCP/ }));
     expect(screen.getByText("未配置 MCP server（连接器）")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "MCP 服务器（连接器）" }),
+    ).toBeInTheDocument();
   });
 });

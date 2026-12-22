@@ -58,7 +58,7 @@ export function ExtensionsView({ tools }: ExtensionsViewProps) {
 
             <section className="extension-section">
               <header>
-                <h3>内置工具</h3>
+                <h2>内置工具</h2>
                 <span>{tools.length}</span>
               </header>
               <p className="extension-note">
@@ -80,7 +80,7 @@ export function ExtensionsView({ tools }: ExtensionsViewProps) {
 
             <section className="extension-section">
               <header>
-                <h3>已安装插件</h3>
+                <h2>已安装插件</h2>
                 <span>0</span>
               </header>
               <div className="extension-empty">
@@ -99,7 +99,7 @@ export function ExtensionsView({ tools }: ExtensionsViewProps) {
             </p>
             <section className="extension-section">
               <header>
-                <h3>已安装技能</h3>
+                <h2>已安装技能</h2>
                 <span>0</span>
               </header>
               <div className="extension-empty">
@@ -118,7 +118,7 @@ export function ExtensionsView({ tools }: ExtensionsViewProps) {
             </p>
             <section className="extension-section">
               <header>
-                <h3>MCP 服务器（连接器）</h3>
+                <h2>MCP 服务器（连接器）</h2>
                 <span>0</span>
               </header>
               <div className="extension-empty">
