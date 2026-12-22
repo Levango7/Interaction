@@ -742,6 +742,10 @@ pre,
   font-size: 10px;
 }
 
+.session-menu-item.is-active .session-menu-copy em {
+  color: var(--muted);
+}
+
 .session-menu-empty {
   margin: 0;
   padding: 8px;

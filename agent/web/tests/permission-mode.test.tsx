@@ -473,6 +473,11 @@ describe("权限模式四档（PR-006）", () => {
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /^通知中心/ }));
+    const notificationPanel = await screen.findByRole("dialog", {
+      name: "通知中心",
+    });
+    expect(notificationPanel).toBeInTheDocument();
+    expect(within(notificationPanel).queryByRole("banner")).toBeNull();
     await userEvent.click(
       await screen.findByRole("button", { name: /待审批：写入文件/ }),
     );

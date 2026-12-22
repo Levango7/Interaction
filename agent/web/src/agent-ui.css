@@ -1571,6 +1571,11 @@ button.task-launch-chip:hover {
   color: var(--text);
 }
 
+.model-provider[aria-pressed="true"] em,
+.model-option.is-active em {
+  color: var(--muted);
+}
+
 .model-search {
   border: 1px solid var(--line);
   border-radius: 8px;
