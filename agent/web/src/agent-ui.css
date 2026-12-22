@@ -1848,7 +1848,7 @@ button.task-launch-chip:hover {
   background: var(--accent-soft);
 }
 
-.model-setup-banner .model-setup-action {
+.demo-banner .model-setup-action {
   margin-left: auto;
   border: 0;
   background: transparent;
@@ -1857,7 +1857,7 @@ button.task-launch-chip:hover {
   font-size: 12px;
 }
 
-.model-setup-banner .model-setup-action:hover {
+.demo-banner .model-setup-action:hover {
   text-decoration: underline;
 }
 

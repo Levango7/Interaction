@@ -85,14 +85,14 @@ describe("Composer 输入区", () => {
 
   it("审批策略默认是需审批，切到只读时提示随之改变", async () => {
     renderComposer();
-    const trigger = screen.getByRole("button", { name: "审批策略" });
+    const trigger = screen.getByRole("button", { name: /^审批策略：/ });
     expect(trigger.textContent).toContain("需审批");
     expect(screen.getByText("除只读工具外均需审批")).toBeInTheDocument();
 
     await userEvent.click(trigger);
     await userEvent.click(screen.getByRole("option", { name: "只读" }));
     expect(
-      screen.getByRole("button", { name: "审批策略" }).textContent,
+      screen.getByRole("button", { name: /^审批策略：/ }).textContent,
     ).toContain("只读");
     expect(screen.getByText("写操作将被拒绝")).toBeInTheDocument();
     expect(screen.queryByText("除只读工具外均需审批")).toBeNull();
@@ -103,7 +103,7 @@ describe("Composer 输入区", () => {
     ["acceptEdits", "编辑免批", "编辑免批，命令仍审批"],
   ] as const)("权限模式 %s 按传入档位显示对应文案", (mode, label, note) => {
     renderComposer({ permissionMode: mode });
-    expect(screen.getByRole("button", { name: "审批策略" }).textContent).toContain(label);
+    expect(screen.getByRole("button", { name: /^审批策略：/ }).textContent).toContain(label);
     expect(screen.getByText(note)).toBeInTheDocument();
   });
 
@@ -133,7 +133,7 @@ describe("Composer 输入区", () => {
         { id: "openai", label: "OpenAI 兼容", active: false },
       ],
     });
-    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    await userEvent.click(screen.getByRole("button", { name: /^模型与思考强度：/ }));
     const dialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
     expect(within(dialog).getByText("供应商")).toBeInTheDocument();
     expect(within(dialog).getByText("模型")).toBeInTheDocument();
@@ -154,21 +154,21 @@ describe("Composer 输入区", () => {
 
   it("改了思考强度、上下文容量、模型与审批策略后，按新值发送", async () => {
     const { onSend } = renderComposer();
-    await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+    await userEvent.click(screen.getByRole("button", { name: /^上下文容量与用量：/ }));
     const contextDialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
     await userEvent.click(within(contextDialog).getByRole("button", { name: "40" }));
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    await userEvent.click(screen.getByRole("button", { name: /^模型与思考强度：/ }));
     let modelDialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
     await userEvent.click(within(modelDialog).getByRole("option", { name: /gpt-4.1-mini/ }));
 
-    await userEvent.click(screen.getByRole("button", { name: "模型与思考强度" }));
+    await userEvent.click(screen.getByRole("button", { name: /^模型与思考强度：/ }));
     modelDialog = await screen.findByRole("dialog", { name: "模型与思考强度" });
     await userEvent.click(within(modelDialog).getByRole("button", { name: "高" }));
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("button", { name: "审批策略" }));
+    await userEvent.click(screen.getByRole("button", { name: /^审批策略：/ }));
     await userEvent.click(screen.getByRole("option", { name: "只读" }));
 
     await userEvent.type(input(), "只读巡检");
@@ -195,7 +195,7 @@ describe("Composer 输入区", () => {
       },
     });
     renderComposer({ onLoadContext });
-    await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+    await userEvent.click(screen.getByRole("button", { name: /^上下文容量与用量：/ }));
     const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
     expect(onLoadContext).toHaveBeenCalledWith(80);
     expect(dialog.textContent).toContain("≈12.3k / 105.0k");
@@ -233,7 +233,7 @@ describe("Composer 输入区", () => {
     });
     renderComposer({ onLoadContext });
     await waitFor(() => expect(onLoadContext).toHaveBeenCalledWith(80));
-    await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+    await userEvent.click(screen.getByRole("button", { name: /^上下文容量与用量：/ }));
     const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
     /* 打开面板会产生一次新的读取，而不是继续展示挂载时的缓存。 */
     await waitFor(() =>
@@ -307,7 +307,7 @@ describe("Composer 输入区", () => {
 
   it("切换工作区会回调给上层", async () => {
     const { onSelectWorkspace } = renderComposer();
-    await userEvent.click(screen.getByRole("button", { name: "工作区" }));
+    await userEvent.click(screen.getByRole("button", { name: /^工作区：/ }));
     await userEvent.click(screen.getByRole("option", { name: "实验工作区" }));
     expect(onSelectWorkspace).toHaveBeenCalledWith("ws-b");
   });
@@ -318,7 +318,7 @@ describe("Composer 输入区", () => {
     expect(screen.getByRole("button", { name: "截屏并下载 PNG" })).toBeInTheDocument();
 
     const note = document.querySelector(".permission-note");
-    const select = screen.getByLabelText("审批策略");
+    const select = screen.getByLabelText(/^审批策略：/);
     expect(note?.textContent).toBe("除只读工具外均需审批");
     // 提示必须紧挨着审批控件（在同一个工具条里，且在它之后）。
     expect(note?.closest(".composer-left-tools")).not.toBeNull();
@@ -333,14 +333,14 @@ describe("Composer 输入区", () => {
 
   it("云端仓库仅做代码托管连接与列出，不伪装成云端执行", async () => {
     renderComposer();
-    expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^工作区：/ })).toBeInTheDocument();
     expect(
       screen.getByRole("group", { name: "工作区与云端仓库" }),
     ).toBeInTheDocument();
 
     await userEvent.type(input(), "本地消息");
     await userEvent.click(screen.getByRole("button", { name: "云端仓库" }));
-    expect(screen.getByRole("button", { name: "代码托管" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^代码托管：/ })).toBeInTheDocument();
     expect(screen.getByText(/云端执行尚未接入/)).toBeInTheDocument();
     expect(document.querySelector("textarea")).toBeDisabled();
     expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
@@ -356,7 +356,7 @@ describe("Composer 输入区", () => {
     expect(screen.queryByLabelText("GitHub 访问令牌")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "本地" }));
-    expect(screen.getByRole("button", { name: "工作区" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^工作区：/ })).toBeInTheDocument();
     expect(input()).toHaveValue("本地消息");
     expect(screen.getByRole("button", { name: "发送" })).toBeEnabled();
   });
@@ -374,12 +374,12 @@ describe("Composer 输入区", () => {
       ),
     ).toBeInTheDocument();
     // 下拉不能被本次覆盖改写：仍是会话持久值，说明文案也仍是持久值。
-    expect(screen.getByRole("button", { name: "审批策略" }).textContent).toContain(
+    expect(screen.getByRole("button", { name: /^审批策略：/ }).textContent).toContain(
       "需审批",
     );
     expect(screen.getByText("除只读工具外均需审批")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "审批策略" }));
+    await userEvent.click(screen.getByRole("button", { name: /^审批策略：/ }));
     const listbox = await screen.findByRole("listbox", { name: "审批策略" });
     expect(
       within(listbox).getByRole("option", { selected: true }).textContent,

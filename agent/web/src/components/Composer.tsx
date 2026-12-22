@@ -118,6 +118,10 @@ export function Composer({
   const contextRequestSeq = useRef(0);
 
   const effortLabel = EFFORT_OPTIONS.find((option) => option.value === effort)?.label ?? effort;
+  const contextSummary = contextStats
+    ? "≈" + formatTokens(contextStats.estimatedContextTokens)
+    : contextLimit + " 条";
+  const modelSummary = (model || "未配置") + " · " + effortLabel;
   const filteredModels = models.filter((option) =>
     option.name.toLowerCase().includes(modelQuery.trim().toLowerCase()),
   );
@@ -645,17 +649,13 @@ export function Composer({
               <button
                 type="button"
                 className="composer-tool context-trigger"
-                aria-label="上下文容量与用量"
+                aria-label={"上下文容量与用量：" + contextSummary}
                 aria-expanded={contextOpen}
                 title="上下文容量与用量"
                 onClick={() => setContextOpen((open) => !open)}
               >
                 <Icon name="layers" size={13} />
-                <span>
-                  {contextStats
-                    ? "≈" + formatTokens(contextStats.estimatedContextTokens)
-                    : contextLimit + " 条"}
-                </span>
+                <span>{contextSummary}</span>
               </button>
               {contextOpen && (
                 <div className="context-popover" role="dialog" aria-label="上下文容量详情">
@@ -777,7 +777,7 @@ export function Composer({
               <button
                 type="button"
                 className="composer-tool model-trigger"
-                aria-label="模型与思考强度"
+                aria-label={"模型与思考强度：" + modelSummary}
                 aria-expanded={modelOpen}
                 title="模型与思考强度"
                 onClick={() => setModelOpen((open) => !open)}

@@ -53,7 +53,7 @@ async function openContext(snapshot: UsageSnapshot | null) {
       onLoadContext={onLoadContext}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "上下文容量与用量" }));
+  await userEvent.click(screen.getByRole("button", { name: /^上下文容量与用量：/ }));
   const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
   return { dialog, onLoadContext };
 }

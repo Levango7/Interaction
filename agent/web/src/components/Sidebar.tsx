@@ -56,7 +56,7 @@ export function Sidebar({
 
   return (
     <>
-      <aside className={"sidebar" + (open ? " is-open" : "")}>
+      <aside className={"sidebar" + (open ? " is-open" : "")} aria-label="左侧栏">
         <div className="sidebar-scroll">
           <div className="sidebar-actions">
             <button className="sidebar-search-field" onClick={onSearch}>
@@ -196,7 +196,11 @@ export function Sidebar({
             className="foot-icon"
             onClick={() => onUtility("notifications")}
             title="通知中心"
-            aria-label="通知中心"
+            aria-label={
+              notificationCount > 0
+                ? "通知中心：" + notificationCount + " 条未读"
+                : "通知中心"
+            }
           >
             <Icon name="bell" size={16} />
             {notificationCount > 0 && (
