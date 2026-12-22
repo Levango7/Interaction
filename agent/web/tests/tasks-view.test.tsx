@@ -88,7 +88,9 @@ describe("任务页", () => {
 
   it("审批策略按钮在写操作与只读之间切换", async () => {
     const props = renderTasks();
-    await userEvent.click(screen.getByRole("button", { name: "切换审批策略" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "切换审批策略：写操作需审批" }),
+    );
     expect(props.onPermissionModeChange).toHaveBeenCalledWith("read-only");
   });
 

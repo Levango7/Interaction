@@ -198,7 +198,7 @@ export function TasksView({
             <button
               type="button"
               className="task-launch-chip"
-              aria-label="切换审批策略"
+              aria-label={"切换审批策略：" + PERMISSION_LABEL[permissionMode]}
               title="切换审批策略"
               onClick={() =>
                 onPermissionModeChange?.(

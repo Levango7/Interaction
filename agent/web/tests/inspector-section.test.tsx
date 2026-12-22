@@ -17,6 +17,9 @@ describe("右栏分组折叠", () => {
 
     expect(screen.getByText("内容行")).toBeInTheDocument();
     expect(
+      screen.getByRole("heading", { level: 2, name: "Todo 列表" }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole("button", { name: "收起 Todo 列表" }),
     ).toHaveAttribute("aria-expanded", "true");
 

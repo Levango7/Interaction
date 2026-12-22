@@ -59,7 +59,7 @@ export function InspectorSection({
     >
       <header className="inspector-card-head">
         <div>
-          <h3>{title}</h3>
+          <h2>{title}</h2>
         </div>
         <div className="inspector-card-actions">
           {count !== undefined && <span className="plan-count">{count}</span>}
