@@ -31,7 +31,7 @@ describe("Dropdown 键盘可访问性", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);
-    const trigger = screen.getByRole("button", { name: "测试下拉" });
+    const trigger = screen.getByRole("button", { name: "测试下拉：Beta" });
     trigger.focus();
 
     await user.keyboard("{ArrowDown}");
@@ -55,12 +55,13 @@ describe("Dropdown 键盘可访问性", () => {
     expect(onChange).toHaveBeenCalledWith("c");
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveTextContent("Gamma");
+    expect(trigger).toHaveAttribute("aria-label", "测试下拉：Gamma");
   });
 
   it("ArrowUp 打开时聚焦最后一个可用项；Esc 关闭并把焦点还给触发器", async () => {
     const user = userEvent.setup();
     render(<Harness onChange={vi.fn()} />);
-    const trigger = screen.getByRole("button", { name: "测试下拉" });
+    const trigger = screen.getByRole("button", { name: "测试下拉：Beta" });
     trigger.focus();
 
     await user.keyboard("{ArrowUp}");

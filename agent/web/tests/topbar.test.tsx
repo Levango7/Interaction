@@ -35,7 +35,11 @@ describe("全局顶栏", () => {
     const props = renderTopbar();
     const header = screen.getByRole("banner");
     const left = header.querySelector(".topbar-left") as HTMLElement;
-    const brand = screen.getByText("Prism Agent").closest(".topbar-brand") as HTMLElement;
+    const brand = left.querySelector(".topbar-brand") as HTMLElement;
+    expect(brand).toHaveTextContent("Prism Agent");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Prism Agent" }),
+    ).toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "收起左侧栏" });
     expect(left).toContainElement(brand);
     expect(left).toContainElement(toggle);

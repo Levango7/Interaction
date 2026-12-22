@@ -125,7 +125,10 @@ export function Inspector({
 
   return (
     <>
-      <aside className={"inspector" + (open ? " is-open" : "")}>
+      <aside
+        className={"inspector" + (open ? " is-open" : "")}
+        aria-label={mode === "functions" ? "功能面板" : "工作面板"}
+      >
         <div className="inspector-scroll">
         <button
           type="button"

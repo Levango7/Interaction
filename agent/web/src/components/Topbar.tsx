@@ -63,6 +63,7 @@ export function Topbar({
 
   return (
     <header className="topbar">
+      <h1 className="sr-only">Prism Agent</h1>
       <div className="topbar-zone topbar-left">
         <div className="topbar-brand">
           <BrandMark size={26} />

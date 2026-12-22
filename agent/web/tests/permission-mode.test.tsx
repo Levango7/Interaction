@@ -237,7 +237,7 @@ afterEach(() => {
 });
 
 async function openPermissionList() {
-  await userEvent.click(await screen.findByRole("button", { name: "审批策略" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^审批策略：/ }));
   return screen.findByRole("listbox", { name: "审批策略" });
 }
 
@@ -284,13 +284,13 @@ describe("权限模式四档（PR-006）", () => {
 
   it("切换会话时下拉显示该会话的 permissionMode，不沿用上一个会话", async () => {
     render(<App />);
-    const trigger = await screen.findByRole("button", { name: "审批策略" });
+    const trigger = await screen.findByRole("button", { name: /^审批策略：/ });
     expect(trigger.textContent).toContain("需审批");
 
     // 先把当前会话改成编辑免批，再切到本来就是 plan 的另一个会话。
     await pickPermission(/编辑免批/);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "审批策略" }).textContent).toContain(
+      expect(screen.getByRole("button", { name: /^审批策略：/ }).textContent).toContain(
         "编辑免批",
       ),
     );
@@ -302,11 +302,11 @@ describe("权限模式四档（PR-006）", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "审批策略" }).textContent).toContain(
+      expect(screen.getByRole("button", { name: /^审批策略：/ }).textContent).toContain(
         "仅计划",
       ),
     );
-    expect(screen.getByRole("button", { name: "审批策略" }).textContent).not.toContain(
+    expect(screen.getByRole("button", { name: /^审批策略：/ }).textContent).not.toContain(
       "编辑免批",
     );
 
@@ -329,16 +329,16 @@ describe("权限模式四档（PR-006）", () => {
     permissionPatchReleases[1]?.();
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "审批策略" }).textContent,
+        screen.getByRole("button", { name: /^审批策略：/ }).textContent,
       ).toContain("编辑免批"),
     );
     permissionPatchReleases[0]?.();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(
-      screen.getByRole("button", { name: "审批策略" }).textContent,
+      screen.getByRole("button", { name: /^审批策略：/ }).textContent,
     ).toContain("编辑免批");
     expect(
-      screen.getByRole("button", { name: "审批策略" }).textContent,
+      screen.getByRole("button", { name: /^审批策略：/ }).textContent,
     ).not.toContain("只读");
   });
 
@@ -346,7 +346,7 @@ describe("权限模式四档（PR-006）", () => {
     render(<App />);
     await pickPermission(/仅计划/);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "审批策略" }).textContent).toContain(
+      expect(screen.getByRole("button", { name: /^审批策略：/ }).textContent).toContain(
         "仅计划",
       ),
     );
@@ -364,7 +364,7 @@ describe("权限模式四档（PR-006）", () => {
 
   it("run.started 的生效值与会话默认不同时显示对照，终态后清除", async () => {
     render(<App />);
-    await screen.findByRole("button", { name: "审批策略" });
+    await screen.findByRole("button", { name: /^审批策略：/ });
     expect(screen.queryByText(/本次运行实际生效/)).toBeNull();
 
     pushEvent({
@@ -382,7 +382,7 @@ describe("权限模式四档（PR-006）", () => {
     ).toBeInTheDocument();
     // 本次覆盖绝不改写下拉：下拉仍显示会话持久值。
     expect(
-      screen.getByRole("button", { name: "审批策略" }).textContent,
+      screen.getByRole("button", { name: /^审批策略：/ }).textContent,
     ).toContain("需审批");
 
     pushEvent({
@@ -441,7 +441,7 @@ describe("权限模式四档（PR-006）", () => {
     });
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "审批策略" }).textContent,
+        screen.getByRole("button", { name: /^审批策略：/ }).textContent,
       ).toContain("只读"),
     );
     expect(
@@ -472,7 +472,7 @@ describe("权限模式四档（PR-006）", () => {
       await screen.findByText("今天想让我做什么？"),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "通知中心" }));
+    await userEvent.click(screen.getByRole("button", { name: /^通知中心/ }));
     await userEvent.click(
       await screen.findByRole("button", { name: /待审批：写入文件/ }),
     );

@@ -55,6 +55,7 @@ export function Dropdown({
   const latestRef = useRef({ options, value });
   latestRef.current = { options, value };
   const current = options.find((option) => option.id === value);
+  const displayValue = current?.label ?? placeholder;
 
   useEffect(() => {
     if (!open) return;
@@ -141,7 +142,7 @@ export function Dropdown({
         className="dropdown-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={ariaLabel}
+        aria-label={`${ariaLabel}：${displayValue}`}
         title={title ?? ariaLabel}
         disabled={disabled}
         onClick={() => {
@@ -162,7 +163,7 @@ export function Dropdown({
       >
         {icon}
         <span className="dropdown-value">
-          {current?.label ?? placeholder}
+          {displayValue}
         </span>
         <Icon name="chevron" size={12} className="dropdown-chevron" />
       </button>

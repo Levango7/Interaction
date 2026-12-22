@@ -67,6 +67,7 @@ function renderSidebar() {
 describe("侧栏 IA", () => {
   it("用量不是主导航：侧栏没有「用量」按钮", () => {
     renderSidebar();
+    expect(screen.getByRole("complementary", { name: "左侧栏" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "用量" })).toBeNull();
   });
 
@@ -104,7 +105,7 @@ describe("侧栏 IA", () => {
     await userEvent.click(screen.getByRole("button", { name: /默认项目/ }));
     expect(onSelectProject).toHaveBeenCalledWith("p1");
 
-    await userEvent.click(screen.getByRole("button", { name: "工作区" }));
+    await userEvent.click(screen.getByRole("button", { name: /^工作区：/ }));
     await userEvent.click(screen.getByRole("option", { name: "默认工作区" }));
     expect(onSelectWorkspace).toHaveBeenCalledWith("w1");
   });

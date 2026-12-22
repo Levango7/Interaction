@@ -1356,7 +1356,7 @@ export function SettingsView({
 
   return (
     <div className="settings-page">
-      <aside className="settings-side">
+      <aside className="settings-side" aria-label="设置导航">
         <button className="settings-back" onClick={onBack}>
           <Icon name="chevron" className="flip-x" size={14} /> 返回工作区
         </button>
