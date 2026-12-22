@@ -96,4 +96,24 @@ describe("工具结果卡", () => {
     expect(screen.getByText("MCP 外部工具")).toBeInTheDocument();
     expect(screen.getByText("外部工具返回结果")).toBeInTheDocument();
   });
+
+  it("取消后结果未知与未执行给不同中文文案", () => {
+    const unknown = render(
+      <ToolCard
+        message={toolMessage("shell_run", {
+          error: "tool_result_unknown",
+          reason: "run_cancelled_while_running",
+        })}
+      />,
+    );
+    expect(
+      screen.getByText("工具已发起但运行被取消，结果未知；请先检查工作区"),
+    ).toBeInTheDocument();
+    unknown.unmount();
+
+    render(
+      <ToolCard message={toolMessage("workspace_write", { error: "run_cancelled" })} />,
+    );
+    expect(screen.getByText("运行已取消，工具未执行")).toBeInTheDocument();
+  });
 });

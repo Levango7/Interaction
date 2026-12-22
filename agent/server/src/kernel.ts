@@ -106,6 +106,8 @@ interface RunState {
   toolCallCounts: Map<string, number>;
   /** 已经计过数的 tool_call_id；审批等待后重入不能重复计数。 */
   countedCalls: Set<string>;
+  /** 已进入 dispatch、结果尚未收口的 tool_call_id；取消时区分「未执行」与「结果未知」。 */
+  inFlightToolCalls: Set<string>;
   duplicateCalls: Map<string, number>;
   consecutiveFailures: number;
   lastError: string | null;
@@ -850,6 +852,7 @@ export class AgentKernel {
       resumeContext: null,
       toolCallCounts: new Map(),
       countedCalls: new Set(),
+      inFlightToolCalls: new Set(),
       duplicateCalls: new Map(),
       consecutiveFailures: 0,
       lastError: null,
@@ -949,6 +952,7 @@ export class AgentKernel {
         resumeContext: null,
         toolCallCounts: new Map(),
         countedCalls: new Set(),
+        inFlightToolCalls: new Set(),
         duplicateCalls: new Map(),
         consecutiveFailures: 0,
         lastError: null,
@@ -1241,7 +1245,12 @@ export class AgentKernel {
     const run = this.runs.get(runId);
     if (!run || run.status === "completed") return false;
     run.controller.abort(new Error("cancelled by user"));
-    this.closeOrphanedToolCalls(run.sessionId, run.id, "run_cancelled");
+    this.closeOrphanedToolCalls(
+      run.sessionId,
+      run.id,
+      "run_cancelled",
+      run.inFlightToolCalls,
+    );
     for (const approval of this.store
       .listApprovals(run.sessionId)
       .filter((item) => item.runId === run.id && item.status === "pending")) {
@@ -1466,6 +1475,7 @@ export class AgentKernel {
     sessionId: string,
     runId: string | undefined,
     reason: string,
+    inFlight?: ReadonlySet<string>,
   ): void {
     const messages = this.store.listMessages(sessionId);
     const assistant = [...messages]
@@ -1484,10 +1494,20 @@ export class AgentKernel {
     );
     for (const call of assistant.toolCalls) {
       if (answered.has(call.id)) continue;
+      /* 取消时已经进入 dispatch 的调用：盘上可能已有副作用，不能轻描淡写成
+         「未执行」；明确标成结果未知，提醒下一轮先查工作区再决定是否重试。 */
+      const content = inFlight?.has(call.id)
+        ? JSON.stringify({
+            error: "tool_result_unknown",
+            reason: "run_cancelled_while_running",
+            message:
+              "tool was dispatched before cancellation; its result is unknown and side effects may exist; inspect the workspace before retrying",
+          })
+        : JSON.stringify({ error: reason });
       const message = this.store.addMessage({
         sessionId,
         role: "tool",
-        content: JSON.stringify({ error: reason }),
+        content,
         toolCallId: call.id,
         toolName: call.name,
       });
@@ -1820,6 +1840,7 @@ export class AgentKernel {
         updateWorkingState: (patch) =>
           this.store.updateWorkingState(run.sessionId, patch),
       };
+      run.inFlightToolCalls.add(call.id);
       let result = await this.tools.dispatch(call.name, parsedArgs, toolContext);
       let retries = 0;
       /* 只读 + 瞬态错误才自动重试；写工具超时/断连必须先查外部状态，
@@ -1836,6 +1857,7 @@ export class AgentKernel {
         if (run.controller.signal.aborted) break;
         result = await this.tools.dispatch(call.name, parsedArgs, toolContext);
       }
+      run.inFlightToolCalls.delete(call.id);
       if (retries > 0) {
         const parsedResult = tryParseJson(result.content);
         if (
@@ -3737,6 +3759,7 @@ export class AgentKernel {
       ),
       toolCallCounts: new Map(),
       countedCalls: new Set(),
+      inFlightToolCalls: new Set(),
       duplicateCalls: new Map(),
       consecutiveFailures: 0,
       lastError: null,

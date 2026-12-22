@@ -124,6 +124,26 @@ describe("取消竞态", () => {
       toolMessages.map((message) => message.toolCallId).sort(),
       ["r1", "w1"],
     );
+    const byId = new Map(
+      toolMessages.map((message) => [
+        message.toolCallId,
+        JSON.parse(message.content) as Record<string, unknown>,
+      ]),
+    );
+    assert.equal(
+      byId.get("r1")?.error,
+      "tool_result_unknown",
+      "已进入 dispatch 的调用被取消时必须标成结果未知",
+    );
+    assert.equal(
+      byId.get("r1")?.reason,
+      "run_cancelled_while_running",
+    );
+    assert.equal(
+      byId.get("w1")?.error,
+      "run_cancelled",
+      "尚未 dispatch 的调用仍是未执行",
+    );
     assert.equal(
       store
         .listEvents(id)

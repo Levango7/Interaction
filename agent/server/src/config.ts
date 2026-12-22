@@ -165,6 +165,11 @@ export interface AppConfig {
   /** 本机 shell 执行器（独立进程）；两项都配置时才注册 shell_run。 */
   shellExecutor?: { url: string; token: string };
   bodyLimitBytes: number;
+  /** HTTP API 限流（按客户端地址固定窗口）；maxRequests=0 关闭。 */
+  rateLimit: {
+    maxRequests: number;
+    windowMs: number;
+  };
   version: string;
   /** 配置的 MCP 服务器列表（AGENT_MCP_SERVERS）。 */
   mcpServers?: McpServerConfig[];
@@ -290,6 +295,16 @@ export function loadConfig(): AppConfig {
         }
       : {}),
     bodyLimitBytes: envNumber("AGENT_BODY_LIMIT_BYTES", 1_000_000),
+    rateLimit: {
+      maxRequests: Math.max(
+        0,
+        Math.floor(envNumber("AGENT_RATE_LIMIT_MAX", 1200)),
+      ),
+      windowMs: Math.max(
+        1000,
+        Math.floor(envNumber("AGENT_RATE_LIMIT_WINDOW_MS", 60_000)),
+      ),
+    },
     version: resolveVersion(),
     schedule: {
       enabled:

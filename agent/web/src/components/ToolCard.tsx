@@ -39,6 +39,10 @@ function summaryOf(name: string, parsed: unknown): string {
   const value = (parsed ?? {}) as Record<string, unknown>;
   if (value.error) {
     if (value.error === "approval_rejected") return "用户拒绝了这次工具调用";
+    if (value.error === "tool_result_unknown") {
+      return "工具已发起但运行被取消，结果未知；请先检查工作区";
+    }
+    if (value.error === "run_cancelled") return "运行已取消，工具未执行";
     if (value.error === "unknown_tool") return "未知工具：" + String(value.tool ?? "");
     if (value.error === "invalid_arguments") return "工具参数不合法";
     return String(value.message ?? value.error);

@@ -184,6 +184,7 @@
 | `too_many_parts` / `too_many_images` / `image_too_large` | 413 | parts/图片数量或体积超限 |
 | `context_budget_exceeded` | 413 | 固定的系统提示 + 工具 schema 已占满预算，裁剪消息后仍无法装配下模型请求 |
 | `unsupported_media_type` | 415 | 非 `application/json` 请求体 |
+| `rate_limited` | 429 | 同一客户端地址超过 `/api/*` 限流窗口配额（响应带 `Retry-After` 秒数） |
 | `internal_error` / `step_limit` | 500 | 未处理异常 / run 步数耗尽 |
 | `empty_model_response` | 502 | 模型连续返回空回复 |
 | `git_provider_error` | 502 | 代码托管服务请求失败 |
@@ -227,6 +228,7 @@
 | 环境变量 `AGENT_CONTEXT_TOKEN_BUDGET` | 上下文 token 预算（缺省 12000） | 缺省即旧行为的安全版 |
 | 环境变量 `AGENT_MAX_TOOL_RESULT_CHARS` | 工具结果送给模型时的字符上限（缺省 40000） | **只裁送给模型的那一份，库里原文不动** |
 | 环境变量 `AGENT_ALLOW_EXTERNAL_WORKSPACE` | `1` 放行工作区根越出 `AGENT_WORKSPACE` 的全部场景 | 缺省：loopback 放行+审计；非 loopback 拒绝 |
+| 环境变量 `AGENT_RATE_LIMIT_MAX` / `AGENT_RATE_LIMIT_WINDOW_MS` | 每个客户端地址的 `/api/*` 固定窗口限流（缺省 1200 次 / 60000 ms；`MAX=0` 关闭） | 超限返回 `429 rate_limited` + `Retry-After`；只按对端地址，不信任转发头 |
 
 > **兼容性规则（写给所有宿主线）**：客户端**必须**忽略未知事件类型，
 > **不得**假设事件集合已穷举。这是当前 `useAgent.ts` 的既有行为，务必保持。

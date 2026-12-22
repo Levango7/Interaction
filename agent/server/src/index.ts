@@ -5,6 +5,7 @@ import path from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
+import { RateLimiter } from "./rate-limit.js";
 import { EventBus } from "./events.js";
 import { AgentKernel, KernelError } from "./kernel.js";
 import { FakeModel, OpenAIModel } from "./model.js";
@@ -24,6 +25,10 @@ import { AUDIT_SESSION_ID } from "./types.js";
 import type { ContentPart, ModelClient, PermissionMode } from "./types.js";
 
 const config = loadConfig();
+const rateLimiter = new RateLimiter({
+  maxRequests: config.rateLimit.maxRequests,
+  windowMs: config.rateLimit.windowMs,
+});
 const store = new AgentStore(config.dbPath, config.workspaceRoot);
 const recovered = store.recoverInterruptedRuns();
 if (recovered.running || recovered.waiting) {
@@ -407,6 +412,14 @@ async function route(
       return;
     }
     sendError(response, 404, "not_found", "not found");
+    return;
+  }
+
+  /* API 限流（按对端地址，不信任可伪造的转发头）：固定窗口，超限 429 + Retry-After。 */
+  const rate = rateLimiter.check(request.socket.remoteAddress ?? "unknown");
+  if (!rate.allowed) {
+    response.setHeader("retry-after", String(rate.retryAfterSeconds));
+    sendError(response, 429, "rate_limited", "too many requests");
     return;
   }
 

@@ -74,6 +74,31 @@ body {
   --muted-2: #6b5a48;
   --shadow: 0 18px 44px rgba(80, 60, 40, 0.12);
   --accent-text: #8a5a00;
+  /* 表面令牌的亮色取值：组件层不再写 :root[data-theme="light"] .某组件 覆盖 */
+  --topbar-bg: rgba(250, 246, 239, 0.9);
+  --sidebar-bg: linear-gradient(180deg, rgba(252, 248, 241, 0.9), rgba(244, 237, 227, 0.94));
+  --inspector-bg: linear-gradient(180deg, #f1e9dc, #ece2d3);
+  --inspector-card-bg: #fffdf8;
+  --inspector-card-line: rgba(74, 54, 34, 0.1);
+  --inspector-card-shadow: 0 1px 2px rgba(80, 60, 40, 0.06);
+  --composer-bg: linear-gradient(170deg, rgba(255, 252, 246, 0.98), rgba(246, 239, 230, 0.98));
+  --composer-shadow: 0 16px 40px rgba(90, 70, 50, 0.12);
+  --composer-shell-bg: linear-gradient(180deg, rgba(247, 242, 235, 0), rgba(247, 242, 235, 0.9) 34%);
+  --command-panel-bg: linear-gradient(160deg, rgba(255, 253, 249, 0.99), rgba(245, 239, 231, 0.99));
+  --utility-panel-bg: linear-gradient(160deg, rgba(255, 253, 249, 0.98), rgba(246, 240, 232, 0.99));
+  --settings-group-bg: rgba(255, 253, 248, 0.9);
+  --settings-group-shadow:
+    0 1px 2px rgba(80, 60, 40, 0.06),
+    0 10px 28px rgba(80, 60, 40, 0.04);
+  --settings-item-bg: rgba(247, 241, 232, 0.5);
+  --attachment-bg: rgba(64, 46, 28, 0.05);
+  --code-bg: #efe8de;
+  /* 亮色值与 --panel-solid 相同是巧合；暗色 --approval-bg 刻意保留凹井原色。 */
+  --approval-bg: #fffdf8;
+  --approval-line: var(--line-strong);
+  --approval-shadow: 0 10px 26px rgba(80, 60, 40, 0.08);
+  --approval-icon-bg: rgba(47, 111, 168, 0.1);
+  --blue-text: #2f6fa8;
   --prism-bg:
     radial-gradient(1000px 640px at 14% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
     radial-gradient(900px 700px at 90% 2%, rgba(127, 185, 232, 0.1), transparent 60%),
@@ -87,74 +112,9 @@ body {
 :root[data-theme="light"][data-accent="rose"] { --accent-text: #b23a50; }
 :root[data-theme="light"][data-accent="violet"] { --accent-text: #6b48b8; }
 
-/* 亮色下这些块在 styles.css 里是硬编码深色，必须逐个覆写 */
-:root[data-theme="light"] .topbar {
-  background: rgba(250, 246, 239, 0.9);
-}
-
-:root[data-theme="light"] .sidebar {
-  background: linear-gradient(180deg, rgba(252, 248, 241, 0.9), rgba(244, 237, 227, 0.94));
-}
-
-:root[data-theme="light"] .inspector {
-  background: linear-gradient(180deg, rgba(252, 248, 241, 0.9), rgba(246, 239, 230, 0.94));
-}
-
-:root[data-theme="light"] .composer {
-  background: linear-gradient(170deg, rgba(255, 252, 246, 0.98), rgba(246, 239, 230, 0.98));
-  box-shadow: 0 16px 40px rgba(90, 70, 50, 0.12);
-}
-
-/* 设置页卡片：亮色下需要可见的边界与很轻的投影，否则一片白 */
-:root[data-theme="light"] .settings-group {
-  background: rgba(255, 253, 248, 0.9);
-  box-shadow:
-    0 1px 2px rgba(80, 60, 40, 0.06),
-    0 10px 28px rgba(80, 60, 40, 0.04);
-}
-
-:root[data-theme="light"] .settings-item {
-  background: rgba(247, 241, 232, 0.5);
-}
-
-:root[data-theme="light"] .composer-shell {
-  background: linear-gradient(180deg, rgba(247, 242, 235, 0), rgba(247, 242, 235, 0.9) 34%);
-}
-
-:root[data-theme="light"] .command-panel {
-  background: linear-gradient(160deg, rgba(255, 253, 249, 0.99), rgba(245, 239, 231, 0.99));
-}
-
-:root[data-theme="light"] .utility-panel {
-  background: linear-gradient(160deg, rgba(255, 253, 249, 0.98), rgba(246, 240, 232, 0.99));
-}
-
-:root[data-theme="light"] .user-attachment {
-  background: rgba(64, 46, 28, 0.05);
-}
-
 :root[data-theme="light"] select option {
   background: #fbf8f3;
   color: #241c14;
-}
-
-:root[data-theme="light"] .assistant-body pre,
-:root[data-theme="light"] .tool-detail pre,
-:root[data-theme="light"] .approval-args pre {
-  background: #efe8de;
-  color: #2a2118;
-}
-
-/* 亮色下审批卡不能继续用硬编码深色底；这是要用户做决定的卡片，先保住内容对比度。 */
-:root[data-theme="light"] .approval-card {
-  border-color: var(--line-strong);
-  background: #fffdf8;
-  box-shadow: 0 10px 26px rgba(80, 60, 40, 0.08);
-}
-
-:root[data-theme="light"] .approval-icon {
-  background: rgba(47, 111, 168, 0.1);
-  color: #2f6fa8;
 }
 
 :root[data-theme="light"] .approval-command {
@@ -462,27 +422,7 @@ pre,
   color: var(--good);
 }
 
-/* ---------- 右栏层次：卡片与右栏底色必须可区分 ----------
- * 暗色：右栏压暗、卡片提亮；亮色：右栏用暖灰、卡片纯白并带轻投影。
- * 只覆盖颜色，不动 Inspector 的布局与滚动结构。 */
-.inspector {
-  background: linear-gradient(180deg, rgba(23, 18, 14, 0.97), rgba(16, 12, 9, 0.99));
-}
-
-.inspector-card {
-  background: color-mix(in srgb, var(--panel-solid) 66%, transparent);
-  border-color: var(--line);
-}
-
-:root[data-theme="light"] .inspector {
-  background: linear-gradient(180deg, #f1e9dc, #ece2d3);
-}
-
-:root[data-theme="light"] .inspector-card {
-  background: #fffdf8;
-  border-color: rgba(74, 54, 34, 0.1);
-  box-shadow: 0 1px 2px rgba(80, 60, 40, 0.06);
-}
+/* ---------- 右栏层次：卡片与右栏底色必须可区分（取值在表面令牌里） ---------- */
 
 /* ---------- 自绘下拉（原生 select 的弹层无法做圆角） ---------- */
 .dropdown {

@@ -114,6 +114,8 @@ never written to SQLite.
 | `AGENT_ALLOWED_HOSTS` | loopback names + bind host | Host allowlist (DNS-rebinding defense) |
 | `AGENT_ALLOW_INSECURE_HTTP` | unset | Required opt-in for non-loopback plaintext HTTP |
 | `AGENT_UI_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Dev CORS allowlist |
+| `AGENT_RATE_LIMIT_MAX` | `1200` | Max `/api/*` requests per client address per window; `0` disables |
+| `AGENT_RATE_LIMIT_WINDOW_MS` | `60000` | Fixed rate-limit window in milliseconds (min 1000) |
 | `AGENT_MAX_STEPS` | `12` | Model/tool loop cap |
 | `AGENT_MAX_CONTEXT_MESSAGES` | `80` | Message-count ceiling for the context window |
 | `AGENT_CONTEXT_TOKEN_BUDGET` | `12000` | Token budget for the assembled context; older history is trimmed **by block** (an assistant message with `tool_calls` and its tool replies are kept or dropped together) |

@@ -21,6 +21,37 @@
   --radius: 18px;
   --radius-sm: 12px;
   --shadow: 0 24px 70px rgba(0, 0, 0, 0.34);
+  /* ---------- 主题表面令牌 ----------
+     组件只引用变量，亮色覆写集中在 theme.css 的 :root[data-theme="light"]；
+     新增组件复用这些令牌时不需要再补亮色选择器。
+     --approval-bg 的暗色值刻意保留「凹井」原色，不要改成 var(--panel-solid)。 */
+  --topbar-bg: rgba(23, 18, 14, 0.86);
+  --sidebar-bg:
+    linear-gradient(180deg, rgba(38, 29, 22, 0.86), rgba(24, 19, 15, 0.92)),
+    radial-gradient(500px 300px at 0 0, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%);
+  --inspector-bg: linear-gradient(180deg, rgba(23, 18, 14, 0.97), rgba(16, 12, 9, 0.99));
+  --inspector-card-bg: color-mix(in srgb, var(--panel-solid) 66%, transparent);
+  --inspector-card-line: var(--line);
+  --inspector-card-shadow: none;
+  --composer-bg: linear-gradient(170deg, rgba(44, 34, 26, 0.94), rgba(30, 23, 18, 0.96));
+  --composer-shadow: 0 16px 50px rgba(0, 0, 0, 0.24);
+  --composer-shell-bg: linear-gradient(180deg, rgba(23, 18, 14, 0), rgba(23, 18, 14, 0.92) 34%);
+  --command-panel-bg:
+    linear-gradient(160deg, rgba(43, 33, 25, 0.99), rgba(25, 19, 15, 0.99)),
+    radial-gradient(400px 220px at 50% 0, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
+  --utility-panel-bg:
+    linear-gradient(160deg, rgba(43, 33, 25, 0.98), rgba(26, 20, 16, 0.99)),
+    radial-gradient(400px 260px at 0 100%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%);
+  --settings-group-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.01));
+  --settings-group-shadow: none;
+  --settings-item-bg: rgba(255, 255, 255, 0.022);
+  --attachment-bg: rgba(24, 18, 13, 0.32);
+  --code-bg: #100d0a;
+  --approval-bg: rgba(15, 20, 24, 0.4);
+  --approval-line: rgba(127, 185, 232, 0.22);
+  --approval-shadow: none;
+  --approval-icon-bg: rgba(127, 185, 232, 0.12);
+  --blue-text: var(--blue);
   --font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   --mono: "Cascadia Code", "SFMono-Regular", ui-monospace, monospace;
 }
@@ -217,8 +248,8 @@ button:disabled {
 
 .eyebrow {
   font-size: 10.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-transform: none;
   color: var(--muted-2);
   font-weight: 650;
 }
@@ -327,9 +358,7 @@ kbd {
   grid-row: 2;
   min-width: 0;
   border-right: 1px solid var(--line);
-  background:
-    linear-gradient(180deg, rgba(38, 29, 22, 0.86), rgba(24, 19, 15, 0.92)),
-    radial-gradient(500px 300px at 0 0, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%);
+  background: var(--sidebar-bg);
   backdrop-filter: blur(18px);
   padding: 18px 14px 14px;
   display: flex;
@@ -345,7 +374,7 @@ kbd {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding-right: 2px;
@@ -358,7 +387,7 @@ kbd {
 .side-block {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -473,7 +502,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 0;
+  padding: 2px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -610,7 +639,7 @@ kbd {
   gap: 14px;
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
-  background: rgba(23, 18, 14, 0.86);
+  background: var(--topbar-bg);
   backdrop-filter: blur(18px) saturate(1.2);
   z-index: 60;
 }
@@ -874,6 +903,9 @@ kbd {
   overflow-y: auto;
   padding: 28px 24px 8px;
   scroll-behavior: smooth;
+  background:
+    radial-gradient(720px 460px at 50% 4%, color-mix(in srgb, var(--accent) 5.5%, transparent), transparent 62%),
+    radial-gradient(620px 420px at 88% 76%, rgba(127, 185, 232, 0.04), transparent 66%);
 }
 
 .timeline-inner {
@@ -886,6 +918,7 @@ kbd {
 }
 
 .empty-state {
+  position: relative;
   max-width: 760px;
   margin: 7vh auto 0;
   text-align: center;
@@ -1020,7 +1053,7 @@ kbd {
   margin-top: 8px;
   border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: 9px;
-  background: rgba(24, 18, 13, 0.32);
+  background: var(--attachment-bg);
   padding: 6px 8px;
   font-size: 10.5px;
 }
@@ -1128,7 +1161,8 @@ kbd {
 }
 
 .assistant-body pre {
-  background: #100d0a;
+  background: var(--code-bg);
+  color: var(--text);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 13px 14px;
@@ -1259,7 +1293,8 @@ kbd {
   font-family: var(--mono);
   font-size: 10.5px;
   line-height: 1.55;
-  background: #100d0a;
+  background: var(--code-bg);
+  color: var(--text);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 10px;
@@ -1282,7 +1317,7 @@ kbd {
 .composer-shell {
   flex: none;
   padding: 14px 24px 14px;
-  background: linear-gradient(180deg, rgba(23, 18, 14, 0), rgba(23, 18, 14, 0.92) 34%);
+  background: var(--composer-shell-bg);
 }
 
 .composer {
@@ -1290,8 +1325,8 @@ kbd {
   margin: 0 auto;
   border-radius: 18px;
   border: 1px solid var(--line-strong);
-  background: linear-gradient(170deg, rgba(44, 34, 26, 0.94), rgba(30, 23, 18, 0.96));
-  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.24);
+  background: var(--composer-bg);
+  box-shadow: var(--composer-shadow);
   padding: 9px 14px 10px;
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
@@ -1391,6 +1426,7 @@ kbd {
 
 .permission-select {
   border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 5%, transparent);
   color: rgba(247, 206, 138, 0.86);
 }
@@ -1499,9 +1535,7 @@ kbd {
   grid-row: 2;
   min-width: 0;
   border-left: 1px solid var(--line);
-  background:
-    linear-gradient(180deg, rgba(31, 24, 18, 0.88), rgba(22, 17, 13, 0.94)),
-    radial-gradient(600px 400px at 100% 0, rgba(127, 185, 232, 0.06), transparent 60%);
+  background: var(--inspector-bg);
   backdrop-filter: blur(18px);
   overflow: hidden;
   padding: 18px 0 18px 14px;
@@ -1527,9 +1561,10 @@ kbd {
 }
 
 .inspector-card {
-  border: 1px solid var(--line);
+  border: 1px solid var(--inspector-card-line);
   border-radius: 15px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012));
+  background: var(--inspector-card-bg);
+  box-shadow: var(--inspector-card-shadow);
   padding: 13px;
 }
 
@@ -1661,9 +1696,10 @@ kbd {
 }
 
 .approval-card {
-  border: 1px solid rgba(127, 185, 232, 0.22);
+  border: 1px solid var(--approval-line);
   border-radius: 13px;
-  background: rgba(15, 20, 24, 0.4);
+  background: var(--approval-bg);
+  box-shadow: var(--approval-shadow);
   padding: 12px;
 }
 
@@ -1719,13 +1755,13 @@ kbd {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  background: rgba(127, 185, 232, 0.12);
-  color: var(--blue);
+  background: var(--approval-icon-bg);
+  color: var(--blue-text);
   flex: none;
 }
 
 .approval-card h3 {
-  font-size: 13px;
+  font-size: 15px;
   margin: 2px 0 0;
 }
 
@@ -1819,12 +1855,12 @@ kbd {
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .approval-target code {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1907,9 +1943,7 @@ kbd {
   width: min(560px, calc(100vw - 32px));
   border: 1px solid var(--line-strong);
   border-radius: 16px;
-  background:
-    linear-gradient(160deg, rgba(43, 33, 25, 0.99), rgba(25, 19, 15, 0.99)),
-    radial-gradient(400px 220px at 50% 0, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
+  background: var(--command-panel-bg);
   box-shadow: var(--shadow);
   overflow: hidden;
   animation: fade-up 160ms ease both;
@@ -2091,9 +2125,7 @@ kbd {
   overflow-y: auto;
   border: 1px solid var(--line-strong);
   border-radius: 18px;
-  background:
-    linear-gradient(160deg, rgba(43, 33, 25, 0.98), rgba(26, 20, 16, 0.99)),
-    radial-gradient(400px 260px at 0 100%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%);
+  background: var(--utility-panel-bg);
   box-shadow: var(--shadow);
   padding: 14px;
   animation: fade-up 180ms ease both;
