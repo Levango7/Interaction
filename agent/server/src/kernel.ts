@@ -164,6 +164,13 @@ const MAX_IMAGE_PARTS = 8;
 const MAX_PARTS_TEXT_CHARS = 20_000;
 /** data URL 最大字节（超过即拒，避免内存膨胀）。 */
 const MAX_IMAGE_DATA_URL_BYTES = 5 * 1024 * 1024;
+/**
+ * 图片 data URL 的字符硬顶：5MB 原始字节的 base64 长度（约 7MB）。
+ * 本地文件路径与直接传入的 data URL 都受这条上限保护；旧的超限库消息
+ * 在装配时会被替换成省略标记，不会把整个请求体撑爆。
+ */
+const MAX_IMAGE_DATA_URL_CHARS =
+  Math.ceil(MAX_IMAGE_DATA_URL_BYTES / 3) * 4 + 512;
 /** 单条技能「做法」截断长度。 */
 const SKILL_PROMPT_MAX = 400;
 /** 子代理默认步数预算。 */
@@ -273,6 +280,21 @@ function contentTokens(content: ModelMessage["content"]): number {
   return 0;
 }
 
+const CONTEXT_TRUNCATION_MARKER = "…[truncated by context budget]";
+
+/** 按字符数剪文本并留可见标记；只用于发给模型的临时副本。 */
+function clipContextText(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return "";
+  if (maxChars <= CONTEXT_TRUNCATION_MARKER.length) {
+    return text.slice(0, maxChars);
+  }
+  return (
+    text.slice(0, maxChars - CONTEXT_TRUNCATION_MARKER.length) +
+    CONTEXT_TRUNCATION_MARKER
+  );
+}
+
 /** 部件数组里纯文本拼接（供消息正文与标题用）。 */
 function flattenPartsText(parts: ContentPart[]): string {
   return parts
@@ -292,7 +314,12 @@ const IMAGE_MIME: Record<string, string> = {
 
 /** 图像 url 解析为 data URL：data/http(s) 原样，相对路径读盘转 base64。 */
 function resolveImageUrl(url: string, workspaceRoot: string): string {
-  if (url.startsWith("data:")) return url;
+  if (url.startsWith("data:")) {
+    if (url.length > MAX_IMAGE_DATA_URL_CHARS) {
+      throw new KernelError("image too large", 413, "image_too_large");
+    }
+    return url;
+  }
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
   const resolved = path.resolve(workspaceRoot, url);
   const rel = path.relative(workspaceRoot, resolved);
@@ -311,7 +338,11 @@ function resolveImageUrl(url: string, workspaceRoot: string): string {
   if (buf.byteLength > MAX_IMAGE_DATA_URL_BYTES) {
     throw new KernelError("image too large", 413, "image_too_large");
   }
-  return "data:" + mime + ";base64," + buf.toString("base64");
+  const dataUrl = "data:" + mime + ";base64," + buf.toString("base64");
+  if (dataUrl.length > MAX_IMAGE_DATA_URL_CHARS) {
+    throw new KernelError("image too large", 413, "image_too_large");
+  }
+  return dataUrl;
 }
 
 /**
@@ -358,6 +389,9 @@ export function normalizeParts(
       const url = part.image_url?.url;
       if (typeof url !== "string" || !url) {
         throw new KernelError("image part needs a url", 400, "bad_parts");
+      }
+      if (url.startsWith("data:") && url.length > MAX_IMAGE_DATA_URL_CHARS) {
+        throw new KernelError("image too large", 413, "image_too_large");
       }
       if (!url.startsWith("data:") && !url.startsWith("http://") && !url.startsWith("https://")) {
         /* 相对路径：摄入期即校验不越界，构建期再读盘。 */
@@ -2355,10 +2389,18 @@ export class AgentKernel {
         ),
       0,
     );
+    /* 运行期还会在装配后追加两段文本：工具结果尾部的 <agent_status> 与
+       完成审计失败/空回复时的 pendingVerification。它们同样进模型请求，
+       所以先从可裁剪预算里扣除，不能让硬上限被这两段「后加内容」击穿。 */
+    const runtimeReserve = run ? this.contextRuntimeReserve(run) : 0;
     /* 需要压缩时预留一段预算给「被省略历史的索引」；
        不压缩就一分不扣。索引里带 handle，模型可按需回读，而不是失忆。 */
     const compressionReserve =
-      totalTokens + systemTokens + toolDefinitionTokens > this.contextTokenBudget
+      totalTokens +
+        systemTokens +
+        toolDefinitionTokens +
+        runtimeReserve >
+      this.contextTokenBudget
         ? 900
         : 0;
     let budget = Math.max(
@@ -2366,6 +2408,7 @@ export class AgentKernel {
       this.contextTokenBudget -
         systemTokens -
         toolDefinitionTokens -
+        runtimeReserve -
         compressionReserve,
     );
     const kept: ChatMessage[][] = [];
@@ -2414,7 +2457,20 @@ export class AgentKernel {
       }
     }
     if (run) this.attachStatusBar(messages, run);
+    /* 选择时的预算是按库里的原始文本估的；工具结果在 toModelMessage 里
+       可能已缩一次，而最新块/状态栏也可能把实际装配推过预算。最终以
+       **真的发给模型的 messages + 工具定义** 再收紧一次，确保硬上限。 */
+    this.fitModelMessagesToBudget(messages, toolDefinitionTokens);
     return messages;
+  }
+
+  /** 运行期附加文本的保守预算：状态栏 + 待注入的校验提示。 */
+  private contextRuntimeReserve(run: RunState): number {
+    let reserve = estimateTokens(this.buildStatusBar(run)) + 16;
+    if (run.pendingVerification) {
+      reserve += estimateTokens(run.pendingVerification) + MESSAGE_OVERHEAD_TOKENS;
+    }
+    return reserve;
   }
 
   /**
@@ -3219,6 +3275,158 @@ export class AgentKernel {
     return total;
   }
 
+  /** 发给模型的单条消息估算（与 contextSnapshot 的分类明细同一口径）。 */
+  private estimateModelMessageTokens(message: ModelMessage): number {
+    return (
+      MESSAGE_OVERHEAD_TOKENS +
+      contentTokens(message.content) +
+      (message.tool_calls ?? []).reduce(
+        (inner, call) =>
+          inner +
+          estimateTokens(call.function.name) +
+          estimateTokens(call.function.arguments),
+        0,
+      )
+    );
+  }
+
+  /**
+   * 最后一道硬门禁：在消息转换与状态栏注入之后，只缩减「发给模型的副本」，
+   * 保证 messages + tool definitions 的估算不超过 contextTokenBudget。
+   *
+   * 先保留压缩索引，只缩真正的内容；实在放不下时再丢弃索引（它是派生历史，
+   * 不是用户原文）。系统提示与工具 schema 不在这里改，若加上它们仍超预算，
+   * 宁可抛 context_budget_exceeded，也不把超预算请求静默发给模型。
+   */
+  private fitModelMessagesToBudget(
+    messages: ModelMessage[],
+    toolDefinitionTokens: number,
+  ): void {
+    const limit = this.contextTokenBudget;
+    const totalTokens = (): number =>
+      toolDefinitionTokens +
+      messages.reduce(
+        (sum, message) => sum + this.estimateModelMessageTokens(message),
+        0,
+      );
+    const compressed = messages.find(
+      (message) =>
+        message.role === "user" &&
+        typeof message.content === "string" &&
+        message.content.startsWith("<compressed_history>"),
+    );
+    type ContextTextSlot = {
+      text: string;
+      shrink: (maxChars: number) => string;
+      apply: (next: string) => void;
+    };
+    const collectSlots = (): ContextTextSlot[] => {
+      const slots: ContextTextSlot[] = [];
+      for (const message of messages) {
+        if (message === compressed || message.role === "system") continue;
+        if (typeof message.content === "string" && message.content.length > 0) {
+          const text = message.content;
+          slots.push({
+            text,
+            shrink:
+              message.role === "tool"
+                ? (maxChars) => this.truncateToolPayload(text, undefined, maxChars)
+                : (maxChars) => clipContextText(text, maxChars),
+            apply: (next) => {
+              message.content = next;
+            },
+          });
+        } else if (Array.isArray(message.content)) {
+          for (const part of message.content) {
+            if (part.type !== "text" || part.text.length === 0) continue;
+            const text = part.text;
+            slots.push({
+              text,
+              shrink: (maxChars) => clipContextText(text, maxChars),
+              apply: (next) => {
+                part.text = next;
+              },
+            });
+          }
+        }
+        for (const call of message.tool_calls ?? []) {
+          const text = call.function.arguments;
+          if (text.length === 0) continue;
+          slots.push({
+            text,
+            shrink: (maxChars) => clipContextText(text, maxChars),
+            apply: (next) => {
+              call.function.arguments = next;
+            },
+          });
+        }
+      }
+      return slots;
+    };
+    const trimPass = (): void => {
+      let guard = 0;
+      while (totalTokens() > limit && guard < 1024) {
+        guard += 1;
+        const slots = collectSlots().sort((a, b) => b.text.length - a.text.length);
+        let changed = false;
+        for (const slot of slots) {
+          const oldContribution = estimateTokens(slot.text);
+          if (oldContribution <= 1) continue;
+          const currentTotal = totalTokens();
+          if (currentTotal <= limit) break;
+          const after = (maxChars: number): number => {
+            const next = slot.shrink(maxChars);
+            return currentTotal - oldContribution + estimateTokens(next);
+          };
+          let low = 0;
+          let high = slot.text.length - 1;
+          let best = -1;
+          while (low <= high) {
+            const mid = Math.floor((low + high) / 2);
+            if (after(mid) <= limit) {
+              best = mid;
+              low = mid + 1;
+            } else {
+              high = mid - 1;
+            }
+          }
+          if (best < 0) {
+            const next = slot.shrink(0);
+            if (estimateTokens(next) >= oldContribution) continue;
+            slot.apply(next);
+            changed = true;
+            break;
+          }
+          const next = slot.shrink(best);
+          if (estimateTokens(next) >= oldContribution) continue;
+          slot.apply(next);
+          changed = true;
+          break;
+        }
+        if (!changed) break;
+      }
+    };
+    if (totalTokens() > limit) {
+      trimPass();
+      if (totalTokens() > limit && compressed) {
+        const index = messages.indexOf(compressed);
+        if (index >= 0) messages.splice(index, 1);
+        trimPass();
+      }
+    }
+    if (totalTokens() > limit) {
+      throw new KernelError(
+        "context exceeds token budget (" +
+          String(totalTokens()) +
+          " > " +
+          String(limit) +
+          ") even after trimming messages",
+        413,
+        "context_budget_exceeded",
+      );
+    }
+  }
+
   /**
    * 上下文占用快照 —— 给 UI 显示与验收指标用。
    * estimatedContextTokens 是**装配后**的估算值，不是模型侧真实占用；
@@ -3241,14 +3449,7 @@ export class AgentKernel {
     let messageTokens = 0;
     let toolResultTokens = 0;
     for (const message of messages) {
-      const cost =
-        MESSAGE_OVERHEAD_TOKENS +
-        contentTokens(message.content) +
-        (message.tool_calls ?? []).reduce(
-          (inner, call) =>
-            inner + estimateTokens(call.function.name) + estimateTokens(call.function.arguments),
-          0,
-        );
+      const cost = this.estimateModelMessageTokens(message);
       if (message.role === "system") systemTokens += cost;
       else if (message.role === "tool") toolResultTokens += cost;
       else messageTokens += cost;
@@ -3343,12 +3544,22 @@ export class AgentKernel {
   ): ContentPart[] | null {
     const parts = message.parts;
     if (!parts || parts.length === 0) return null;
-    return parts.map((part) => {
-      if (part.type === "text") return { type: "text", text: part.text };
-      return {
-        type: "image_url",
-        image_url: { url: resolveImageUrl(part.image_url.url, workspaceRoot) },
-      };
+    return parts.flatMap((part): ContentPart[] => {
+      if (part.type === "text") return [{ type: "text", text: part.text }];
+      try {
+        const url = resolveImageUrl(part.image_url.url, workspaceRoot);
+        if (url.startsWith("data:") && url.length > MAX_IMAGE_DATA_URL_CHARS) {
+          throw new KernelError("image too large", 413, "image_too_large");
+        }
+        return [{ type: "image_url", image_url: { url } }];
+      } catch (error) {
+        /* 库里的旧消息可能早于图片硬顶落库；装配时用文本占位，
+           不让一张超大图把整次模型请求撑爆。 */
+        if (error instanceof KernelError && error.code === "image_too_large") {
+          return [{ type: "text", text: "[image omitted: exceeds image size limit]" }];
+        }
+        throw error;
+      }
     });
   }
 
@@ -3359,8 +3570,12 @@ export class AgentKernel {
    * `{ path, bytes, text }` 这种形状，直接切字符串会切出**非法 JSON**，
    * 模型看到坏 JSON 反而更容易乱猜。裁完仍然是一个合法 JSON，并显式标注裁了多少。
    */
-  private truncateToolPayload(content: string, handle?: string): string {
-    if (content.length <= this.maxToolResultChars) return content;
+  private truncateToolPayload(
+    content: string,
+    handle?: string,
+    maxChars = this.maxToolResultChars,
+  ): string {
+    if (content.length <= maxChars) return content;
 
     const parsed = tryParseJson(content);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -3373,13 +3588,13 @@ export class AgentKernel {
           longestLength = value.length;
         }
       }
-      if (longestKey) {
-        const kept = longestLength - this.maxToolResultChars;
+      if (longestKey && longestLength > maxChars) {
+        const kept = longestLength - maxChars;
         const next: Record<string, unknown> = {
           ...record,
           [longestKey]: (
             record[longestKey] as string
-          ).slice(0, this.maxToolResultChars),
+          ).slice(0, maxChars),
           __truncated: {
             field: longestKey,
             omittedChars: kept,
@@ -3389,12 +3604,24 @@ export class AgentKernel {
         };
         return JSON.stringify(next);
       }
+      /* JSON 对象里没有单个足够长的字符串可裁：整体包成合法 JSON 的
+         preview，而不是把原始 JSON 从中间切坏。 */
+      const preview = content.slice(0, maxChars);
+      return JSON.stringify({
+        __truncated: {
+          field: null,
+          omittedChars: content.length - preview.length,
+          reason: "kernel context budget",
+          ...(handle ? { handle } : {}),
+        },
+        preview,
+      });
     }
 
     return (
-      content.slice(0, this.maxToolResultChars) +
+      content.slice(0, maxChars) +
       "\n\n[truncated by kernel: " +
-      String(content.length - this.maxToolResultChars) +
+      String(content.length - maxChars) +
       " chars omitted" +
       (handle ? "; handle=" + handle : "") +
       "]"
