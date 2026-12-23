@@ -268,6 +268,29 @@ export interface SessionDetail {
   activeRunPermissionMode: PermissionMode | null;
 }
 
+/** 技能草稿（镜像 server/src/types.ts 的 SkillDraft）；批准后落 skills 表生效。 */
+export interface SkillDraft {
+  name: string;
+  description: string;
+  prompt: string;
+  tools: string[];
+  triggers: string[];
+  status: "pending" | "approved" | "rejected";
+  sourceFailures: Array<{ toolName: string; errorCode: string }>;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Skill {
+  name: string;
+  description: string;
+  prompt: string;
+  tools: string[];
+  triggers: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface AgentEvent {
   seq: number;
   sessionId: string;

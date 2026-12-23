@@ -2383,3 +2383,41 @@ button.task-launch-chip:hover {
   color: var(--muted-2);
   font-size: 11px;
 }
+
+/* ---------- 扩展页：技能草稿与 MCP 真实状态 ---------- */
+.extension-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.extension-row.skill-draft-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.skill-draft-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  max-width: 720px;
+}
+
+.skill-draft-copy strong {
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.skill-draft-copy span,
+.skill-draft-copy em {
+  color: var(--muted-2);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.5;
+}
+

@@ -12,6 +12,8 @@ import type {
   Schedule,
   Session,
   SessionDetail,
+  Skill,
+  SkillDraft,
   Task,
   ToolCatalogEntry,
   UsageSnapshot,
@@ -449,6 +451,53 @@ export async function streamEvents(
       boundary = buffer.indexOf("\n\n");
     }
   }
+}
+
+export function listSkillDrafts(
+  status?: "pending" | "approved" | "rejected",
+): Promise<{ drafts: SkillDraft[] }> {
+  const query = status ? "?status=" + encodeURIComponent(status) : "";
+  return request("/api/skill-drafts" + query);
+}
+
+export function proposeSkillDrafts(
+  sessionId?: string,
+): Promise<{ drafts: SkillDraft[] }> {
+  return request("/api/skill-drafts/propose", {
+    method: "POST",
+    body: JSON.stringify(sessionId ? { sessionId } : {}),
+  });
+}
+
+export function proposeClusterSkillDrafts(
+  sessionId?: string,
+): Promise<{ drafts: SkillDraft[] }> {
+  return request("/api/skill-drafts/propose-clusters", {
+    method: "POST",
+    body: JSON.stringify(sessionId ? { sessionId } : {}),
+  });
+}
+
+export function approveSkillDraft(
+  name: string,
+): Promise<{ skill: Skill; draft: SkillDraft }> {
+  return request(
+    "/api/skill-drafts/" + encodeURIComponent(name) + "/approve",
+    { method: "POST" },
+  );
+}
+
+export function rejectSkillDraft(name: string): Promise<{ draft: SkillDraft }> {
+  return request(
+    "/api/skill-drafts/" + encodeURIComponent(name) + "/reject",
+    { method: "POST" },
+  );
+}
+
+export function deleteSkillDraft(name: string): Promise<{ deleted: true }> {
+  return request("/api/skill-drafts/" + encodeURIComponent(name), {
+    method: "DELETE",
+  });
 }
 
 export function compactApproval(approval: Approval): string {
