@@ -135,7 +135,7 @@
 | GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId / activeRunPermissionMode |
 | PATCH | `/api/sessions/:id` | `{ title?, permissionMode? }` 重命名 / 切换会话审批策略（`permissionMode` 为 `ask`·`read-only`·`plan`·`acceptEdits`） |
 | DELETE | `/api/sessions/:id` | 删空闲会话（运行中返回 409） |
-| POST | `/api/sessions/:id/messages` | 起一个 run：`{ content, model?, reasoningEffort?, contextLimit?, permissionMode?, mode? }` |
+| POST | `/api/sessions/:id/messages` | 起一个 run：`{ content?, parts?, model?, reasoningEffort?, contextLimit?, permissionMode?, mode? }`；`parts` 为 `text` / `image_url`（`image_url.url` 可为 data URL、公网 URL 或工作区相对路径），有 `parts` 时 `content` 可为空 |
 | GET | `/api/sessions/:id/events?after=N` | **SSE**，按 seq 回放 |
 | POST | `/api/approvals/:id` | `{ decision: "approve"\|"reject", reason? }` |
 | POST | `/api/runs/:id/cancel` | 中断 run |

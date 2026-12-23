@@ -1,6 +1,7 @@
 import type {
   AgentEvent,
   Approval,
+  ContentPart,
   GitProviderId,
   GitProviderStatus,
   GitRepo,
@@ -327,6 +328,8 @@ export interface SendOptions {
   /** 本次发送的覆盖值；不传则由内核按会话的 permissionMode 处理。 */
   permissionMode?: PermissionMode;
   mode?: "code" | "work" | "design";
+  /** 多模态/文本 parts；有 parts 时 content 可为空字符串。 */
+  parts?: ContentPart[];
 }
 
 export function sendMessage(

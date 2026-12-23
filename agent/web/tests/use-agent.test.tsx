@@ -272,4 +272,24 @@ describe("useAgent", () => {
     expect(result.current.activeId).toBeNull();
     expect(result.current.sessions).toEqual([]);
   });
+
+  it("只有图片 parts 没有文字时 send 仍会放行并透传 parts", async () => {
+    const { result } = await boot();
+    vi.mocked(api.sendMessage).mockResolvedValue({ runId: "run-img" });
+    const parts = [
+      {
+        type: "image_url" as const,
+        image_url: { url: "data:image/png;base64,AAA" },
+      },
+    ];
+    await act(async () => {
+      expect(await result.current.send("", { parts })).toBe(true);
+    });
+    expect(api.sendMessage).toHaveBeenCalledWith(
+      "s1",
+      "",
+      expect.objectContaining({ parts }),
+    );
+    expect(result.current.runId).toBe("run-img");
+  });
 });

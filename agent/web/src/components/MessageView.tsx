@@ -34,10 +34,36 @@ export function MessageView({ message }: { message: ChatMessage }) {
   if (message.role === "system") return null;
   if (message.role === "user") {
     const { text, attachments } = splitAttachments(message.content);
+    const images = (message.parts ?? []).filter(
+      (part): part is Extract<typeof part, { type: "image_url" }> =>
+        part.type === "image_url",
+    );
     return (
       <article className="message user-message">
         <div className="message-avatar user-avatar">你</div>
         <div className="user-bubble">
+          {images.length > 0 && (
+            <div className="user-images" aria-label="图片附件">
+              {images.map((part, index) => {
+                const url = part.image_url.url;
+                if (!/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(url)) {
+                  return (
+                    <span className="user-image-blocked" key={index}>
+                      图片附件（未内嵌，无法预览）
+                    </span>
+                  );
+                }
+                return (
+                  <img
+                    key={index}
+                    className="user-image"
+                    src={url}
+                    alt={"图片附件 " + String(index + 1)}
+                  />
+                );
+              })}
+            </div>
+          )}
           {text && <div className="user-text">{text}</div>}
           {attachments.map((file) => (
             <details className="user-attachment" key={file.name}>
