@@ -257,14 +257,17 @@ than pretending the agent can edit a remote checkout.
 | `workspace_write` | **yes** | Create/overwrite a file up to 200 KB |
 | `workspace_edit` | **yes** | Exact `oldText`→`newText` replacement without rewriting the rest of the file |
 | `workspace_move` | **yes** | Move/rename a file or directory (overwrite is opt-in) |
-| `workspace_delete` | **yes** | Delete a file, or a directory with `recursive=true` |
+| `workspace_delete` | **yes** | Move a file (or directory with `recursive=true`) into workspace `.trash/`, returning `trashedTo` for recovery |
 | `plan_set` | no | Replace the visible plan (max 20 steps) |
 | `shell_run` | **yes** | Run one command through the configured local executor (desktop app starts one automatically; see below) |
 
 All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes
 and known secret paths (`.env*`, `.git`, `.ssh`, keys, credentials) are rejected for
 both reads and writes (the write gate runs after approval, so approving a secret-path
-write still fails with `sensitive paths are not writable`).
+write still fails with `sensitive paths are not writable`). Deletions go to the workspace
+`.trash/` folder (hidden from list/grep) and can be restored with `workspace_move` from the
+returned `trashedTo` path (still approval-gated); deleting a path already inside `.trash/`
+permanently removes it.
 
 **Shell is out-of-process.** The kernel contains **no process-spawning code**;
 `shell_run` is registered only when `AGENT_SHELL_EXECUTOR_URL` and
