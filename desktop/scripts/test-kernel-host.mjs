@@ -189,3 +189,33 @@ test("start 等待握手时 stop 会立刻拒绝 start，而不是等 20s 超时
     await host.stop();
   }
 });
+
+test("shellExecutor 注入 AGENT_SHELL_EXECUTOR_*，并清掉宿主残留变量", () => {
+  const oldUrl = process.env.AGENT_SHELL_EXECUTOR_URL;
+  const oldToken = process.env.AGENT_SHELL_EXECUTOR_TOKEN;
+  try {
+    process.env.AGENT_SHELL_EXECUTOR_URL = "http://127.0.0.1:1/stale";
+    process.env.AGENT_SHELL_EXECUTOR_TOKEN = "stale-token";
+
+    const without = makeHost();
+    const envA = without.buildEnv();
+    assert.equal(envA.AGENT_SHELL_EXECUTOR_URL, undefined);
+    assert.equal(envA.AGENT_SHELL_EXECUTOR_TOKEN, undefined);
+
+    const withExecutor = new KernelHost({
+      entry: "fake-entry.js",
+      workspaceRoot: "C:/fake/workspace",
+      dbPath: "C:/fake/agent.db",
+      model: {},
+      shellExecutor: { url: "http://127.0.0.1:5555", token: "fresh-token" },
+    });
+    const envB = withExecutor.buildEnv();
+    assert.equal(envB.AGENT_SHELL_EXECUTOR_URL, "http://127.0.0.1:5555");
+    assert.equal(envB.AGENT_SHELL_EXECUTOR_TOKEN, "fresh-token");
+  } finally {
+    if (oldUrl === undefined) delete process.env.AGENT_SHELL_EXECUTOR_URL;
+    else process.env.AGENT_SHELL_EXECUTOR_URL = oldUrl;
+    if (oldToken === undefined) delete process.env.AGENT_SHELL_EXECUTOR_TOKEN;
+    else process.env.AGENT_SHELL_EXECUTOR_TOKEN = oldToken;
+  }
+});

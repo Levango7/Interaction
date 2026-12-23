@@ -137,6 +137,7 @@ desktop/
   preload.js                 contextBridge 暴露的最小 API
   lib/
     kernel-host.js           内核子进程生命周期（启动 / 健康检查 / 重启 / 停止）
+    shell-executor.js        本地 shell 执行器（loopback + 随机 token，供 shell_run 使用）
     model-config.js          safeStorage 存模型配置（fail-closed）
     tray-icon.js             内联生成托盘图标（零外部文件依赖，源自旧壳）
   resources/
@@ -151,9 +152,20 @@ desktop/
 
 ---
 
-## 7. 已知边界
+## 7. 本地 shell 执行器
+
+主进程在启动内核前启动 `lib/shell-executor.js`：只监听 `127.0.0.1` 随机端口，使用随机
+Bearer token，并通过 `KernelHost` 注入 `AGENT_SHELL_EXECUTOR_URL/TOKEN`（token 不进渲染进程、
+不落盘）。因此桌面版开箱即可使用 `shell_run`：
+
+- 每条命令仍由内核审批闸门拦下，审批卡展示完整命令，**必须读命令再批准**；
+- Windows 用 PowerShell（`cmd.exe` 兜底）、其它平台用 `$SHELL`/`sh`；PowerShell 输出统一 UTF-8；
+- 默认 30 秒超时、每流 512 KB 输出上限（超限标 `truncated`）；超时/取消会杀掉整个进程树；
+- 命令以当前桌面用户权限运行，不是沙箱；只允许 loopback 且拒绝带 `Origin` 的浏览器请求。
+
+## 8. 已知边界
 
 - **旧工坊（`agent-workbench.html`）已作废**，只做冻结归档；Prism Agent 桌面版是独立的新 Agent 应用，
   不含工坊场景数据模型、仪表盘、scene bridge 或旧 userData 兼容。
-- **定时任务目前只登记不执行**（内核侧能力边界，见 `agent/README.md`）。
+- **定时任务**由内核 schedule runner 触发，在本地工作区执行；没有云端执行器。
 - **多用户 / 隔离不适用**：toC 单机单用户，`node:sqlite` 单文件即全部数据。
