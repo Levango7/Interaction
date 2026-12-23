@@ -15,7 +15,7 @@ describe("功能面板", () => {
   it("列出六个功能入口，顺序与说明一致", () => {
     render(<FunctionPanelContent onOpenView={vi.fn()} />);
     expect(tiles()).toHaveLength(6);
-    expect(tileNames()).toEqual(["浏览器", "轻应用", "文件", "画布", "终端", "Subagents"]);
+    expect(tileNames()).toEqual(["联网检索", "轻应用", "文件", "画布", "终端", "Subagents"]);
     expect(screen.getByRole("heading", { name: "功能面板" })).toBeInTheDocument();
   });
 
@@ -56,5 +56,32 @@ describe("功能面板", () => {
     expect(document.querySelector(".utility-note")?.textContent).toContain(
       "未接入的能力不会伪造执行",
     );
+  });
+
+  it("有真实能力时终端/子代理/联网检索显示对话内可用，不再标记未接入", () => {
+    render(
+      <FunctionPanelContent
+        onOpenView={vi.fn()}
+        capabilities={{
+          shell: true,
+          subagent: true,
+          worktree: true,
+          memory: true,
+          webSearch: true,
+          mcpTools: [],
+        }}
+      />,
+    );
+    const byName = new Map(
+      tiles().map((tile) => [
+        tile.querySelector("strong")?.textContent,
+        tile,
+      ]),
+    );
+    for (const name of ["联网检索", "终端", "Subagents"]) {
+      const tile = byName.get(name);
+      expect(tile?.querySelector("em")?.textContent).toBe("对话内可用");
+      expect(tile?.getAttribute("title")).toContain("在对话中通过工具调用");
+    }
   });
 });

@@ -9,6 +9,7 @@ import type {
   Workspace,
 } from "../lib/types.js";
 import { isPermissionMode } from "../lib/types.js";
+import { deriveCapabilities } from "../lib/capabilities.js";
 import type { AppView } from "../lib/ui-types.js";
 import { compactPath, statusLabel } from "../lib/format.js";
 import { ApprovalCard } from "./ApprovalCard.js";
@@ -78,9 +79,7 @@ export function Inspector({
   const pending = approvals.filter((approval) => approval.status === "pending");
   const todos = tasks.filter((task) => task.status !== "done").slice(0, 6);
   const doing = tasks.filter((task) => task.status === "doing").length;
-  const webTool = tools.find((tool) => tool.name.includes("web"));
-  const memoryTool = tools.find((tool) => tool.name.includes("remember"));
-  const mcpTool = tools.find((tool) => tool.name.startsWith("mcp_"));
+  const capabilities = deriveCapabilities(health, tools);
   const runningSteps = (plan?.steps ?? [])
     .filter((step) => step.status === "running")
     .slice(0, 4);
@@ -140,7 +139,10 @@ export function Inspector({
           <Icon name="x" size={16} />
         </button>
         {mode === "functions" ? (
-          <FunctionPanelContent onOpenView={onOpenView} />
+          <FunctionPanelContent
+            onOpenView={onOpenView}
+            capabilities={capabilities}
+          />
         ) : (
           <>
         {pending.length > 0 && (
@@ -214,19 +216,34 @@ export function Inspector({
 
         <InspectorSection
           id="capabilities"
-          title="检索 · 记忆 · Skill · MCP"
+          title="能力状态"
           className="compact-card"
         >
           <div className="capability-list">
             <div>
               <Icon name="search" size={14} />
-              <span>检索网页</span>
-              <em>{webTool ? "可用" : "未启用"}</em>
+              <span>联网检索</span>
+              <em>{capabilities.webSearch ? "可用" : "未启用"}</em>
             </div>
             <div>
               <Icon name="layers" size={14} />
               <span>记忆系统</span>
-              <em>{memoryTool ? "可用" : "未启用"}</em>
+              <em>{capabilities.memory ? "可用" : "未启用"}</em>
+            </div>
+            <div>
+              <Icon name="terminal" size={14} />
+              <span>本机命令</span>
+              <em>{capabilities.shell ? "可用" : "未启用"}</em>
+            </div>
+            <div>
+              <Icon name="user" size={14} />
+              <span>子代理</span>
+              <em>{capabilities.subagent ? "可用" : "未启用"}</em>
+            </div>
+            <div>
+              <Icon name="layers" size={14} />
+              <span>Worktree</span>
+              <em>{capabilities.worktree ? "可用" : "未启用"}</em>
             </div>
             <div>
               <Icon name="sparkles" size={14} />
@@ -234,9 +251,13 @@ export function Inspector({
               <em>{tools.length} 个工具</em>
             </div>
             <div>
-              <Icon name="terminal" size={14} />
+              <Icon name="globe" size={14} />
               <span>MCP</span>
-              <em>{mcpTool ? "可用" : "未配置"}</em>
+              <em>
+                {capabilities.mcpTools.length > 0
+                  ? capabilities.mcpTools.length + " 个工具"
+                  : "未配置"}
+              </em>
             </div>
           </div>
         </InspectorSection>
