@@ -13,6 +13,7 @@ import { loadTheme } from "../lib/theme.js";
 import { desktopApi } from "../lib/desktop.js";
 import { PERMISSION_NOTES } from "../lib/types.js";
 import type {
+  ContentPart,
   GitProviderId,
   GitProviderStatus,
   GitRepo,
@@ -59,14 +60,34 @@ interface Attachment {
   text: string;
 }
 
+interface ImageAttachment {
+  id: string;
+  name: string;
+  size: number;
+  dataUrl: string;
+}
+
 const MAX_FILE_BYTES = 40_000;
 const MAX_TOTAL_BYTES = 100_000;
+/* 与内核 normalizeParts 的硬顶保持一致：单图 5MB、单消息最多 8 张。 */
+const MAX_IMAGE_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_COUNT = 8;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const CONTEXT_OPTIONS = [20, 40, 80] as const;
 const EFFORT_OPTIONS = [
   { value: "low", label: "低" },
   { value: "medium", label: "中" },
   { value: "high", label: "高" },
 ] as const;
+
+function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
+    reader.readAsDataURL(blob);
+  });
+}
 
 export function Composer({
   disabled,
@@ -99,6 +120,7 @@ export function Composer({
   const [modelOpen, setModelOpen] = useState(false);
   const [modelQuery, setModelQuery] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [images, setImages] = useState<ImageAttachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
   /* 运行位置：本地 = 工作区目录；云端 = 代码托管仓库（连接 + 浏览）。 */
   const [scope, setScope] = useState<"local" | "cloud">("local");
@@ -202,18 +224,52 @@ export function Composer({
     element.style.height = Math.min(element.scrollHeight, 220) + "px";
   }, [value]);
 
-  const addFiles = async (files: FileList | null) => {
+  const addFiles = async (files: FileList | File[] | null) => {
     if (!files) return;
     setAttachError(null);
     const next: Attachment[] = [];
+    const nextImages: ImageAttachment[] = [];
     let total = attachments.reduce((sum, item) => sum + item.size, 0);
+    let imageCount = images.length;
     for (const file of Array.from(files)) {
+      if (file.type.startsWith("image/")) {
+        if (!IMAGE_TYPES.includes(file.type)) {
+          setAttachError(file.name + " 仅支持 PNG/JPEG/GIF/WebP 图片");
+          continue;
+        }
+        if (file.size > MAX_IMAGE_FILE_BYTES) {
+          setAttachError(file.name + " 超过 5 MB，已跳过");
+          continue;
+        }
+        if (imageCount >= MAX_IMAGE_COUNT) {
+          setAttachError("最多附加 " + String(MAX_IMAGE_COUNT) + " 张图片");
+          break;
+        }
+        try {
+          nextImages.push({
+            id:
+              "image-" +
+              String(Date.now()) +
+              "-" +
+              String(imageCount) +
+              "-" +
+              Math.random().toString(36).slice(2, 8),
+            name: file.name || "image.png",
+            size: file.size,
+            dataUrl: await readBlobAsDataUrl(file),
+          });
+          imageCount += 1;
+        } catch {
+          setAttachError(file.name + " 读取失败");
+        }
+        continue;
+      }
       if (file.size > MAX_FILE_BYTES) {
         setAttachError(file.name + " 超过 40 KB，已跳过");
         continue;
       }
       if (total + file.size > MAX_TOTAL_BYTES) {
-        setAttachError("附件总大小超过 100 KB，后面的文件已跳过");
+        setAttachError("文本附件总大小超过 100 KB，后面的文件已跳过");
         break;
       }
       try {
@@ -224,6 +280,7 @@ export function Composer({
       }
     }
     if (next.length) setAttachments((current) => [...current, ...next]);
+    if (nextImages.length) setImages((current) => [...current, ...nextImages]);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -314,7 +371,15 @@ export function Composer({
     /* 云端执行尚未接入：选了“云端仓库”只能浏览/连接代码托管，不能把消息
        误当云端执行——发送仍会落到本地工作区与本地审批。 */
     if (scope === "cloud") return;
-    if ((!text && attachments.length === 0) || disabled || running || sending || demo) return;
+    if (
+      (!text && attachments.length === 0 && images.length === 0) ||
+      disabled ||
+      running ||
+      sending ||
+      demo
+    ) {
+      return;
+    }
     setSending(true);
     const attachmentBlock = formatAttachmentBlock(
       attachments.map((file) => ({
@@ -322,15 +387,28 @@ export function Composer({
         text: file.text.slice(0, MAX_FILE_BYTES),
       })),
     );
-    const accepted = await onSend(text + attachmentBlock, {
+    const content = text + attachmentBlock;
+    const parts: ContentPart[] | undefined =
+      images.length > 0
+        ? [
+            ...(content ? [{ type: "text" as const, text: content }] : []),
+            ...images.map((image) => ({
+              type: "image_url" as const,
+              image_url: { url: image.dataUrl },
+            })),
+          ]
+        : undefined;
+    const accepted = await onSend(content, {
       ...(model ? { model } : {}),
       reasoningEffort: effort,
       contextLimit,
       permissionMode,
+      ...(parts ? { parts } : {}),
     });
     if (accepted) {
       setValue("");
       setAttachments([]);
+      setImages([]);
     }
     setSending(false);
     textareaRef.current?.focus();
@@ -365,12 +443,21 @@ export function Composer({
         setAttachError("截屏失败");
         return;
       }
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "prism-screenshot-" + Date.now() + ".png";
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (images.length >= MAX_IMAGE_COUNT) {
+        setAttachError("最多附加 " + String(MAX_IMAGE_COUNT) + " 张图片");
+        return;
+      }
+      const dataUrl = await readBlobAsDataUrl(blob);
+      const stamp = Date.now();
+      setImages((current) => [
+        ...current,
+        {
+          id: "screenshot-" + String(stamp),
+          name: "screenshot-" + String(stamp) + ".png",
+          size: blob.size,
+          dataUrl,
+        },
+      ]);
     } catch {
       setAttachError("截屏已取消");
     }
@@ -558,6 +645,14 @@ export function Composer({
           }
           rows={1}
           disabled={disabled || demo || scope === "cloud"}
+          onPaste={(event) => {
+            const pastedImages = Array.from(event.clipboardData?.files ?? []).filter(
+              (file) => file.type.startsWith("image/"),
+            );
+            if (pastedImages.length === 0) return;
+            event.preventDefault();
+            void addFiles(pastedImages);
+          }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key !== "Enter" || event.shiftKey) return;
@@ -568,6 +663,35 @@ export function Composer({
             void submit();
           }}
         />
+
+        {images.length > 0 && (
+          <div className="attachment-row image-attachment-row" aria-label="图片附件">
+            {images.map((image) => (
+              <span className="attachment-chip image-chip" key={image.id}>
+                <img
+                  className="image-chip-thumb"
+                  src={image.dataUrl}
+                  alt={image.name}
+                />
+                <span>{image.name}</span>
+                <span className="attachment-size">
+                  {Math.ceil(image.size / 1024)} KB
+                </span>
+                <button
+                  type="button"
+                  aria-label={"移除图片 " + image.name}
+                  onClick={() =>
+                    setImages((current) =>
+                      current.filter((item) => item.id !== image.id),
+                    )
+                  }
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
 
         {attachments.length > 0 && (
           <div className="attachment-row">
@@ -598,8 +722,8 @@ export function Composer({
               type="button"
               className="composer-tool is-icon"
               onClick={() => fileInputRef.current?.click()}
-              title="添加文本附件"
-              aria-label="添加文本附件"
+              title="添加文本或图片附件"
+              aria-label="添加文本或图片附件"
             >
               <Icon name="paperclip" size={14} />
             </button>
@@ -607,8 +731,8 @@ export function Composer({
               type="button"
               className="composer-tool is-icon"
               onClick={() => void captureScreenshot()}
-              title="截屏并下载 PNG"
-              aria-label="截屏并下载 PNG"
+              title="截屏并附加到消息"
+              aria-label="截屏并附加到消息"
             >
               <Icon name="camera" size={14} />
             </button>
@@ -639,7 +763,7 @@ export function Composer({
               type="file"
               multiple
               className="hidden-file-input"
-              accept=".txt,.md,.json,.csv,.log,.yaml,.yml,.ts,.js,.py,.html,.css"
+              accept="image/png,image/jpeg,image/gif,image/webp,.txt,.md,.json,.csv,.log,.yaml,.yml,.ts,.js,.py,.html,.css"
               onChange={(event) => void addFiles(event.target.files)}
             />
           </div>
@@ -883,7 +1007,9 @@ export function Composer({
                   sending ||
                   demo ||
                   scope === "cloud" ||
-                  (!value.trim() && attachments.length === 0)
+                  (!value.trim() &&
+                    attachments.length === 0 &&
+                    images.length === 0)
                 }
                 aria-label="发送"
               >

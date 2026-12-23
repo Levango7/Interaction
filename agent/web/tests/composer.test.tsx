@@ -314,8 +314,8 @@ describe("Composer 输入区", () => {
 
   it("附件与截屏入口是图标按钮，权限提示紧跟在审批按钮右侧", () => {
     renderComposer();
-    expect(screen.getByRole("button", { name: "添加文本附件" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "截屏并下载 PNG" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "添加文本或图片附件" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "截屏并附加到消息" })).toBeInTheDocument();
 
     const note = document.querySelector(".permission-note");
     const select = screen.getByLabelText(/^审批策略：/);
@@ -329,6 +329,50 @@ describe("Composer 输入区", () => {
       note?.closest(".composer-left-tools")?.children ?? [],
     ).indexOf(select.closest(".dropdown") as Element);
     expect(order).toBeGreaterThan(selectOrder);
+  });
+
+  it("图片附件走 parts（text + image_url data URL），并保留文字消息", async () => {
+    const { onSend } = renderComposer();
+    const fileInput = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const image = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", {
+      type: "image/png",
+    });
+    await userEvent.upload(fileInput, image);
+    await waitFor(() => expect(screen.getByText("shot.png")).toBeInTheDocument());
+    await userEvent.type(input(), "看这张图");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+    const [content, options] = onSend.mock.calls[0] as [
+      string,
+      { parts?: Array<Record<string, unknown>> },
+    ];
+    expect(content).toBe("看这张图");
+    expect(options.parts).toHaveLength(2);
+    expect(options.parts?.[0]).toEqual({ type: "text", text: "看这张图" });
+    expect(options.parts?.[1]).toMatchObject({
+      type: "image_url",
+      image_url: { url: expect.stringMatching(/^data:image\/png;base64,/) },
+    });
+    // 发送成功后附件被清空（图片预览与文字输入都复位）
+    await waitFor(() => expect(screen.queryByText("shot.png")).toBeNull());
+
+    // 没有文字、只有图片也可以发送：content 为空，parts 只含 image_url
+    await userEvent.upload(fileInput, image);
+    await waitFor(() => expect(screen.getByText("shot.png")).toBeInTheDocument());
+    const send = screen.getByRole("button", { name: "发送" });
+    expect(send).toBeEnabled();
+    await userEvent.click(send);
+    expect(onSend).toHaveBeenCalledTimes(2);
+    const [content2, options2] = onSend.mock.calls[1] as [
+      string,
+      { parts?: Array<Record<string, unknown>> },
+    ];
+    expect(content2).toBe("");
+    expect(options2.parts).toHaveLength(1);
+    expect(options2.parts?.[0]).toMatchObject({ type: "image_url" });
   });
 
   it("云端仓库仅做代码托管连接与列出，不伪装成云端执行", async () => {

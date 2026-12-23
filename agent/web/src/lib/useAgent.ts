@@ -646,7 +646,8 @@ export function useAgent() {
     async (content: string, options: SendOptions = {}): Promise<boolean> => {
       if (!activeId || runId) return false;
       const text = content.trim();
-      if (!text) return false;
+      const hasParts = (options.parts?.length ?? 0) > 0;
+      if (!text && !hasParts) return false;
       setError(null);
       setActivity("Agent 正在思考");
       /* 新 run 的生效值要等后端 run.started 发布，先清掉上一次的残留。 */

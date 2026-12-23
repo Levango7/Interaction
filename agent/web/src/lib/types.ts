@@ -1,4 +1,9 @@
 export type MessageRole = "system" | "user" | "assistant" | "tool";
+
+/** 用户消息的多模态部件；镜像 server/src/types.ts 的 ContentPart。 */
+export type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
 export type SessionStatus =
   | "idle"
   | "running"
@@ -217,6 +222,7 @@ export interface ChatMessage {
   seq: number;
   role: MessageRole;
   content: string;
+  parts?: ContentPart[];
   createdAt: number;
   toolCalls?: ToolCall[];
   toolCallId?: string;
