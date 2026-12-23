@@ -25,7 +25,8 @@ describe("工作面板真实性", () => {
       />,
     );
 
-    expect(screen.queryByText("子代理")).toBeNull();
+    // 子代理只作为「能力真值」的一行出现，不再是旧的子代理空态卡片。
+    expect(screen.getByText("子代理")).toBeInTheDocument();
     expect(screen.queryByText("交付物")).toBeNull();
     expect(screen.queryByText("多代理编排尚未启用。")).toBeNull();
     expect(screen.queryByText("暂无产物；工具写入后会出现在这里。")).toBeNull();
@@ -156,5 +157,59 @@ describe("工作面板真实性", () => {
     const card = container.querySelector(".approval-card");
     expect(card?.classList.contains("approval-risk-high")).toBe(false);
     expect(card?.classList.contains("approval-risk-low")).toBe(false);
+  });
+
+  it("能力真值从 health/tools 派生：本机命令/子代理/Worktree/MCP 可用", () => {
+    const tool = (name: string): ToolCatalogEntry => ({
+      name,
+      description: name,
+      requiresApproval: true,
+      readOnly: false,
+      parallelSafe: false,
+      autoApproveInAcceptEdits: false,
+      source: "builtin",
+      modes: {},
+    });
+    render(
+      <Inspector
+        session={null}
+        plan={null}
+        approvals={[]}
+        health={{
+          name: "prism-agent",
+          version: "0.1.0",
+          model: { name: "fake", demo: true },
+          defaultModel: "fake",
+          models: [{ name: "fake", demo: true }],
+          workspace: "demo",
+          uptimeMs: 1,
+          shell: { enabled: true },
+        }}
+        projectName={null}
+        workspace={null}
+        tasks={[]}
+        tools={[
+          tool("shell_run"),
+          tool("spawn_agent"),
+          tool("git_worktree_add"),
+          tool("mcp_database_query"),
+        ]}
+        activity={null}
+        mode="workbench"
+        onOpenView={vi.fn()}
+        open={false}
+        onClose={vi.fn()}
+        onDecision={vi.fn()}
+        onTaskStatus={vi.fn()}
+      />,
+    );
+
+    const statusOf = (label: string) =>
+      screen.getByText(label).parentElement?.querySelector("em")?.textContent;
+    expect(statusOf("本机命令")).toBe("可用");
+    expect(statusOf("子代理")).toBe("可用");
+    expect(statusOf("Worktree")).toBe("可用");
+    expect(statusOf("MCP")).toBe("1 个工具");
+    expect(statusOf("联网检索")).toBe("未启用");
   });
 });
