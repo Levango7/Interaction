@@ -250,6 +250,9 @@ describe("权限模式四档（PR-006）", () => {
   it("四档都能在下拉里选到，文案如实且互不重复", async () => {
     render(<App />);
     const listbox = await openPermissionList();
+    const skipLink = screen.getByRole("link", { name: "跳到主要内容" });
+    expect(skipLink).toHaveAttribute("href", "#prism-main");
+    expect(document.getElementById("prism-main")).not.toBeNull();
     const options = within(listbox).getAllByRole("option");
 
     expect(options).toHaveLength(4);

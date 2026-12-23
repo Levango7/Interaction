@@ -75,6 +75,10 @@ describe("侧栏 IA", () => {
     const { onView } = renderSidebar();
     const chat = screen.getByRole("button", { name: "对话" });
     expect(chat).toBeInTheDocument();
+    expect(chat).toHaveAttribute("aria-current", "page");
+    expect(
+      screen.getByRole("button", { name: "任务" }),
+    ).not.toHaveAttribute("aria-current");
     await userEvent.click(chat);
     expect(onView).toHaveBeenCalledWith("chat");
   });

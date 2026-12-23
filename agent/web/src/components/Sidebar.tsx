@@ -71,6 +71,7 @@ export function Sidebar({
               <button
                 key={item.view}
                 className={"side-nav-item" + (view === item.view ? " is-active" : "")}
+                aria-current={view === item.view ? "page" : undefined}
                 onClick={() => {
                   onView(item.view);
                   onClose();

@@ -281,6 +281,9 @@ export default function App() {
         (rightCollapsed ? " right-collapsed" : "")
       }
     >
+      <a className="skip-link" href="#prism-main">
+        跳到主要内容
+      </a>
       <Topbar
         leftOpen={leftOpen}
         rightOpen={rightOpen}
@@ -344,7 +347,7 @@ export default function App() {
         onUtility={setUtility}
       />
 
-      <main className="main">
+      <main className="main" id="prism-main" tabIndex={-1}>
         {showModelSetupHint ? (
           <div className="demo-banner model-setup-banner">
             <Icon name="sparkles" size={14} />
