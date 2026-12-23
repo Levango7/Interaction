@@ -259,28 +259,37 @@ than pretending the agent can edit a remote checkout.
 | `workspace_move` | **yes** | Move/rename a file or directory (overwrite is opt-in) |
 | `workspace_delete` | **yes** | Delete a file, or a directory with `recursive=true` |
 | `plan_set` | no | Replace the visible plan (max 20 steps) |
-| `shell_run` | **yes** | Run one command through a **separately started local executor** (opt-in; see below) |
+| `shell_run` | **yes** | Run one command through the configured local executor (desktop app starts one automatically; see below) |
 
 All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes
 and known secret paths (`.env*`, `.git`, `.ssh`, keys, credentials) are rejected for
 both reads and writes (the write gate runs after approval, so approving a secret-path
 write still fails with `sensitive paths are not writable`).
 
-**Shell is opt-in and out-of-process.** The kernel contains **no process-spawning code**;
+**Shell is out-of-process.** The kernel contains **no process-spawning code**;
 `shell_run` is registered only when `AGENT_SHELL_EXECUTOR_URL` and
-`AGENT_SHELL_EXECUTOR_TOKEN` point at a local executor the user started themselves. The
-executor is loopback-only, requires a Bearer token, and restricts `cwd` to its configured
-root. Every `shell_run` call still stops at the approval gate. Without those env vars the
-terminal only forwards text to the current session.
+`AGENT_SHELL_EXECUTOR_TOKEN` point at a local executor. The **desktop app starts its own
+loopback executor automatically** (`desktop/lib/shell-executor.js`) and injects both env
+vars into the kernel; a standalone kernel deployment can point at its own executor. The
+executor is loopback-only, requires a Bearer token, rejects requests carrying an `Origin`
+header, and checks that `cwd` is an existing directory. Every `shell_run` call still stops
+at the approval gate. Without those env vars the terminal only forwards text to the current
+session.
 
-### Shell executor (optional, separate process)
+### Shell executor (desktop built-in, or external)
 
-The executor is not shipped in this repository. Contract:
+The desktop app ships `desktop/lib/shell-executor.js`: it listens on `127.0.0.1` with a
+random in-memory token, uses PowerShell on Windows (`cmd.exe` fallback) and `$SHELL`/`sh`
+elsewhere, caps output at 512 KB per stream, defaults to a 30 s timeout, and kills the whole
+process tree on timeout/cancel. Commands run with the desktop user's permissions — the
+approval card is the gate, so read the command before approving.
+
+External executors implement the same contract:
 
 ```text
 POST /run   Authorization: Bearer <AGENT_SHELL_EXECUTOR_TOKEN>
             body: { "command": "...", "cwd": "<absolute path>" }
-response: 200 { "exitCode": number|null, "stdout": "...", "stderr": "...", "timedOut": bool }
+response: 200 { "exitCode": number|null, "stdout": "...", "stderr": "...", "timedOut": bool, "truncated"?: bool }
 ```
 
 The kernel never spawns processes itself; `/api/health` reports `shell.enabled`, and the
@@ -300,10 +309,11 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
   API-only for now.
 - There is no cloud runtime: cloud sessions and remote connections are explicit empty
   states. Scheduled tasks are registered but not auto-executed yet.
-- Shell execution requires a separately started local executor (not shipped here); without
-  it there is no command execution. No MCP client, plugin/skill registry, web search, memory system, subagent
-  orchestration, diff/undo or multi-user isolation yet. Those areas are visible in the UI
-  as unavailable, not as working controls.
+- Shell execution: the desktop app starts a built-in local executor automatically; a
+  standalone kernel needs its own executor configured. MCP is env-configured
+  (`AGENT_MCP_SERVERS`) with no management UI yet; plugin registry/skill drafts are not fully
+  surfaced; web search, memory, notes and subagents exist as kernel tools with partial UI
+  management surfaces. Diff/undo and multi-user isolation are not implemented yet.
 - Token accounting is **working but coarse**: the model-reported `usage` is surfaced, and the
   context is trimmed to a token budget; there is no compaction/summarisation yet, so a very long
   session loses old turns instead of summarising them.

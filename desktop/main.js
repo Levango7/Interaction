@@ -29,6 +29,7 @@ const {
 
 const { makeTrayIcon } = require("./lib/tray-icon.js");
 const { KernelHost, resolveKernelEntry, resolveWebDist } = require("./lib/kernel-host.js");
+const { LocalShellExecutor } = require("./lib/shell-executor.js");
 const {
   loadModelConfig,
   saveModelConfig,
@@ -49,6 +50,7 @@ let win = null;
 let tray = null;
 let kernel = null;
 let kernelInfo = null; // { port, token }
+let shellExecutor = null;
 let willQuit = false;
 let lastError = null;
 let kernelRestartPromise = null;
@@ -181,12 +183,30 @@ async function startKernel() {
     );
   }
   const model = loadModelConfig();
+  /* 本地命令执行器：loopback + 随机 token；命令仍由内核逐次审批后才发过来。
+     启动失败不阻塞内核（shell_run 会保持未注册），只把原因写日志。 */
+  if (!shellExecutor) {
+    try {
+      const executor = new LocalShellExecutor({ root: workspaceRoot() });
+      await executor.start();
+      shellExecutor = executor;
+      console.log("[prism-desktop] shell executor ready on " + executor.url);
+    } catch (error) {
+      console.error(
+        "[prism-desktop] shell executor unavailable: " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
   kernel = new KernelHost({
     entry,
     workspaceRoot: workspaceRoot(),
     dbPath: dbPath(),
     model,
     webDir: resolveWebDist(__dirname),
+    ...(shellExecutor
+      ? { shellExecutor: { url: shellExecutor.url, token: shellExecutor.token } }
+      : {}),
     onLog: (line) => console.log("[kernel] " + line),
     onExit: (code) => {
       void handleKernelCrash(code);
@@ -586,6 +606,7 @@ app.on("activate", () => {
 app.on("before-quit", () => {
   willQuit = true;
   if (kernel) kernel.stop();
+  if (shellExecutor) void shellExecutor.stop();
 });
 
 // 隐藏启动已通过 createWindow 的 `show: !START_HIDDEN` 处理；模块底部已无 win。

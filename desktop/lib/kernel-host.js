@@ -36,6 +36,7 @@ class KernelHost {
     this.webDir = options.webDir || null;
     this.externalToolUrl = options.externalToolUrl || null;
     this.externalToolToken = options.externalToolToken || null;
+    this.shellExecutor = options.shellExecutor || null;
     this.onLog = options.onLog || (() => {});
     /** 内核在**成功启动之后**意外退出时通知宿主（主动 stop/restart 不触发）。 */
     this.onExit = options.onExit || (() => {});
@@ -65,6 +66,14 @@ class KernelHost {
     if (this.externalToolUrl) {
       env.AGENT_EXTERNAL_TOOL_URL = this.externalToolUrl;
       env.AGENT_EXTERNAL_TOOL_TOKEN = this.externalToolToken || "";
+    }
+    // shell 执行器：由桌面主进程启动并注入；先清掉宿主进程里可能残留的外部 executor，
+    // 避免用户 shell 里的旧变量把命令指向别的服务。
+    delete env.AGENT_SHELL_EXECUTOR_URL;
+    delete env.AGENT_SHELL_EXECUTOR_TOKEN;
+    if (this.shellExecutor && this.shellExecutor.url && this.shellExecutor.token) {
+      env.AGENT_SHELL_EXECUTOR_URL = this.shellExecutor.url;
+      env.AGENT_SHELL_EXECUTOR_TOKEN = this.shellExecutor.token;
     }
     if (this.model && this.model.key) {
       env.AGENT_MODEL_PROVIDER = "openai";
