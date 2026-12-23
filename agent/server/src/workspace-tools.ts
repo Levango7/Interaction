@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   relativePath,
@@ -657,7 +658,9 @@ export const workspaceTools: ToolDefinition[] = [
   {
     name: "workspace_delete",
     description:
-      "Delete a file or directory inside the workspace. Directories require recursive=true. Requires explicit user approval.",
+      "Delete a file or directory inside the workspace by moving it into the workspace .trash " +
+      "folder (recoverable with workspace_move using trashedTo). Directories require " +
+      "recursive=true. Requires explicit user approval.",
     parameters: {
       type: "object",
       properties: {
@@ -688,7 +691,34 @@ export const workspaceTools: ToolDefinition[] = [
       if (stat.isDirectory() && input.recursive !== true) {
         throw new ToolArgumentError("directory deletion requires recursive=true");
       }
-      await fs.rm(target, { recursive: input.recursive === true, force: false });
+      const rel = relativePath(ctx.workspaceRoot, target).replace(/\\/g, "/");
+      const trashRoot = path.join(ctx.workspaceRoot, ".trash");
+      const insideTrash = rel === ".trash" || rel.startsWith(".trash/");
+      let trashedTo: string | undefined;
+      if (insideTrash) {
+        /* 明确删除回收站里的条目时永久清理，避免把 .trash 移进自身。 */
+        await fs.rm(target, { recursive: input.recursive === true, force: false });
+      } else {
+        await fs.mkdir(trashRoot, { recursive: true });
+        const baseName = path.basename(target) || "item";
+        const trashTarget = path.join(
+          trashRoot,
+          String(Date.now()) + "-" + randomUUID().slice(0, 8) + "-" + baseName,
+        );
+        try {
+          await fs.rename(target, trashTarget);
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== "EXDEV") throw error;
+          if (stat.isDirectory()) {
+            await fs.cp(target, trashTarget, { recursive: true });
+          } else {
+            await fs.copyFile(target, trashTarget);
+          }
+          await fs.rm(target, { recursive: input.recursive === true, force: false });
+        }
+        trashedTo = relativePath(ctx.workspaceRoot, trashTarget).replace(/\\/g, "/");
+      }
       const after = await fs.lstat(target).catch(() => null);
       if (after) {
         throw new ToolArgumentError("delete verification failed");
@@ -699,6 +729,13 @@ export const workspaceTools: ToolDefinition[] = [
             path: relativePath(ctx.workspaceRoot, target),
             deleted: true,
             verified: true,
+            ...(trashedTo
+              ? {
+                  trashedTo,
+                  restoreHint:
+                    "Restore with workspace_move { from: trashedTo, to: path } (requires approval).",
+                }
+              : {}),
           },
           null,
           2,

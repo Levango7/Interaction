@@ -195,14 +195,49 @@ describe("workspace_move / workspace_delete", () => {
 
     const deleted = await dispatch("workspace_delete", { path: "dir", recursive: true });
     assert.notEqual(deleted.isError, true);
-    assert.equal(
-      (JSON.parse(deleted.content) as Record<string, unknown>).verified,
-      true,
-    );
+    const deletedPayload = JSON.parse(deleted.content) as Record<string, unknown>;
+    assert.equal(deletedPayload.verified, true);
+    assert.equal(typeof deletedPayload.trashedTo, "string");
     await assert.rejects(fs.stat(targetOf("dir")));
+
+    // 进回收站后内容仍在，可用 workspace_move 恢复
+    const trashedTo = String(deletedPayload.trashedTo);
+    assert.match(trashedTo, /^\.trash\//);
+    assert.equal(await fs.readFile(targetOf(trashedTo + "/inner.txt"), "utf8"), "x");
+    const restored = await dispatch("workspace_move", {
+      from: trashedTo,
+      to: "restored-dir",
+    });
+    assert.notEqual(restored.isError, true);
+    assert.equal(await fs.readFile(targetOf("restored-dir/inner.txt"), "utf8"), "x");
 
     const sensitive = await dispatch("workspace_delete", { path: ".env" });
     assert.equal(sensitive.isError, true);
     assert.match(sensitive.content, /sensitive paths/);
+  });
+
+  it("回收站条目本身可永久清理，且列表/搜索跳过 .trash", async () => {
+    await write("note.txt", "secret draft");
+    const deleted = await dispatch("workspace_delete", { path: "note.txt" });
+    const payload = JSON.parse(deleted.content) as { trashedTo: string };
+    assert.equal(payload.trashedTo.startsWith(".trash/"), true);
+
+    const listed = await dispatch("workspace_list", {});
+    const listPayload = JSON.parse(listed.content) as {
+      entries: Array<{ name: string }>;
+    };
+    assert.equal(
+      listPayload.entries.some((entry) => entry.name === ".trash"),
+      false,
+    );
+    const grepped = await dispatch("workspace_grep", {
+      pattern: "secret",
+      fixed: true,
+    });
+    assert.equal(JSON.parse(grepped.content).matchCount, 0);
+
+    const purged = await dispatch("workspace_delete", { path: payload.trashedTo });
+    assert.notEqual(purged.isError, true);
+    await assert.rejects(fs.stat(targetOf(payload.trashedTo)));
   });
 });
