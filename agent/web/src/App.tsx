@@ -235,6 +235,7 @@ export default function App() {
       <>
         <SettingsView
           health={agent.health}
+          tools={agent.tools}
           projects={agent.projects}
           currentProject={agent.currentProject}
           currentWorkspace={agent.currentWorkspace}
