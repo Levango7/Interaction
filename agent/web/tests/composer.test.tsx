@@ -123,6 +123,7 @@ describe("Composer 输入区", () => {
       reasoningEffort: "medium",
       contextLimit: 80,
       permissionMode: "ask",
+      mode: "work",
     });
   });
 
@@ -179,6 +180,7 @@ describe("Composer 输入区", () => {
       reasoningEffort: "high",
       contextLimit: 40,
       permissionMode: "read-only",
+      mode: "work",
     });
   });
 
@@ -373,6 +375,33 @@ describe("Composer 输入区", () => {
     expect(content2).toBe("");
     expect(options2.parts).toHaveLength(1);
     expect(options2.parts?.[0]).toMatchObject({ type: "image_url" });
+  });
+
+  it("Composer 内可切换编程/工作/设计模式，持久化并随发送带上", async () => {
+    const { onSend } = renderComposer();
+    window.localStorage.removeItem("prism.mode.v1");
+    const trigger = screen.getByRole("button", { name: /^Agent 模式：/ });
+    expect(trigger.textContent).toContain("工作");
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole("option", { name: /^编程/ }));
+    expect(
+      screen.getByRole("button", { name: /^Agent 模式：/ }).textContent,
+    ).toContain("编程");
+    expect(
+      screen.getByPlaceholderText("描述要修改的代码、要跑的命令或要验证的行为…"),
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem("prism.mode.v1")).toBe("code");
+
+    await userEvent.type(
+      screen.getByPlaceholderText("描述要修改的代码、要跑的命令或要验证的行为…"),
+      "修一个测试",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    expect(onSend).toHaveBeenCalledWith(
+      "修一个测试",
+      expect.objectContaining({ mode: "code" }),
+    );
+    window.localStorage.removeItem("prism.mode.v1");
   });
 
   it("云端仓库仅做代码托管连接与列出，不伪装成云端执行", async () => {
