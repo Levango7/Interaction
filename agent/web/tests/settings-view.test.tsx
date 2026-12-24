@@ -189,6 +189,9 @@ afterEach(() => {
 describe("设置独立页面", () => {
   it("是全屏独立页：左栏按三段分组、五个分组页，默认显示通用", async () => {
     renderSettings();
+    const skipLink = screen.getByRole("link", { name: "跳到主要内容" });
+    expect(skipLink).toHaveAttribute("href", "#settings-main");
+    expect(document.getElementById("settings-main")).not.toBeNull();
     const nav = screen.getByRole("navigation", { name: "设置分类" });
     expect(
       Array.from(nav.querySelectorAll(".settings-nav-title")).map(

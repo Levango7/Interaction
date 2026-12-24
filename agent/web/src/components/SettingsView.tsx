@@ -1356,6 +1356,9 @@ export function SettingsView({
 
   return (
     <div className="settings-page">
+      <a className="skip-link" href="#settings-main">
+        跳到主要内容
+      </a>
       <aside className="settings-side" aria-label="设置导航">
         <button className="settings-back" onClick={onBack}>
           <Icon name="chevron" className="flip-x" size={14} /> 返回工作区
@@ -1418,7 +1421,7 @@ export function SettingsView({
         </div>
       </aside>
 
-      <main className="settings-main">
+      <main className="settings-main" id="settings-main" tabIndex={-1}>
         {!showUsagePanel && (
           <header className="settings-main-head">
             <div>
