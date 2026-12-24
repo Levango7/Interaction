@@ -8,7 +8,7 @@ import {
 } from "../lib/api.js";
 import { formatCost, formatTokens } from "../lib/format.js";
 import { formatAttachmentBlock } from "../lib/attachments.js";
-import { loadMode, modePlaceholder } from "../lib/mode.js";
+import { AGENT_MODES, loadMode, modePlaceholder, saveMode, type AgentModeId } from "../lib/mode.js";
 import { loadTheme } from "../lib/theme.js";
 import { desktopApi } from "../lib/desktop.js";
 import { PERMISSION_NOTES } from "../lib/types.js";
@@ -112,6 +112,7 @@ export function Composer({
   const [value, setValue] = useState("");
   const [sending, setSending] = useState(false);
   const [model, setModel] = useState(defaultModel ?? models[0]?.name ?? "");
+  const [agentMode, setAgentMode] = useState<AgentModeId>(() => loadMode());
   const [effort, setEffort] = useState<"low" | "medium" | "high">("medium");
   const [contextLimit, setContextLimit] = useState<number>(80);
   const [contextOpen, setContextOpen] = useState(false);
@@ -403,6 +404,7 @@ export function Composer({
       reasoningEffort: effort,
       contextLimit,
       permissionMode,
+      mode: agentMode,
       ...(parts ? { parts } : {}),
     });
     if (accepted) {
@@ -508,6 +510,24 @@ export function Composer({
               云端仓库
             </button>
           </div>
+          <Dropdown
+            className="composer-mode"
+            ariaLabel="Agent 模式"
+            title="Agent 模式：编程（改代码、跑测试）/ 工作（任务与资料）/ 设计（界面与文案）"
+            placement="top"
+            icon={<Icon name="sparkles" size={13} />}
+            value={agentMode}
+            options={AGENT_MODES.map((mode) => ({
+              id: mode.id,
+              label: mode.label,
+              meta: mode.hint,
+            }))}
+            onChange={(id) => {
+              const next = id as AgentModeId;
+              setAgentMode(next);
+              saveMode(next);
+            }}
+          />
           {scope === "local" ? (
             <Dropdown
               className="composer-workspace"
@@ -641,7 +661,7 @@ export function Composer({
           placeholder={
             scope === "cloud"
               ? "云端执行尚未接入；切回「本地」后发送"
-              : modePlaceholder(loadMode())
+              : modePlaceholder(agentMode)
           }
           rows={1}
           disabled={disabled || demo || scope === "cloud"}
