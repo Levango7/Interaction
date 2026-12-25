@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/components/SettingsView.js";
 import { getUsageSummary } from "../src/lib/api.js";
 import type { DesktopApi } from "../src/lib/desktop.js";
-import type { Health } from "../src/lib/types.js";
+import type { Health, ToolCatalogEntry } from "../src/lib/types.js";
 
 vi.mock("../src/lib/api.js", () => ({ getUsageSummary: vi.fn() }));
 const mockGetUsageSummary = vi.mocked(getUsageSummary);
@@ -28,6 +28,24 @@ const onlineHealth: Health = {
   provider: { id: "openai", label: "OpenAI" },
 };
 
+const defaultTools: ToolCatalogEntry[] = [
+  "workspace_read",
+  "workspace_write",
+  "spawn_agent",
+  "git_worktree_add",
+  "remember",
+  "web_search",
+].map((name) => ({
+  name,
+  description: name,
+  requiresApproval: false,
+  readOnly: false,
+  parallelSafe: false,
+  autoApproveInAcceptEdits: false,
+  source: "builtin",
+  modes: {},
+}));
+
 beforeEach(() => {
   mockGetUsageSummary.mockReset();
   mockGetUsageSummary.mockResolvedValue({
@@ -46,6 +64,7 @@ type SettingsProps = ComponentProps<typeof SettingsView>;
 function renderSettings(overrides: Partial<SettingsProps> = {}) {
   const props: SettingsProps = {
     health,
+    tools: defaultTools,
     onOpenView: vi.fn(),
     onOpenCommand: vi.fn(),
     onOpenUser: vi.fn(),
@@ -836,7 +855,6 @@ describe("诚实占位说明卡", () => {
     ["钩子", "hooks", "生命周期事件与拦截器"],
     ["数据同步", "sync", "跨设备同步会话与设置"],
     ["归档", "archive", "历史会话与交付物归档"],
-    ["Worktrees", "worktree", "隔离工作树与并行修改"],
   ])("%s 分类有说明卡且文案来自 desc", async (title, categoryId, desc) => {
     renderSettings();
     await openGroup(title);
@@ -860,13 +878,13 @@ describe("诚实占位说明卡", () => {
     expect(row?.querySelector("em")?.textContent ?? "").toContain("未接入");
   });
 
-  it("状态已可用的记忆 / 子智能体 / 向量搜索不渲染未接入说明卡", async () => {
+  it("能力真值派生：记忆/子代理/Worktree 可用，向量搜索诚实标未接入", async () => {
     renderSettings();
     await openGroup("Agent");
     for (const [id, name] of [
       ["memory", "记忆"],
       ["subagent", "Subagent"],
-      ["vector", "向量搜索"],
+      ["worktree", "Worktree"],
     ] as const) {
       expect(
         document.querySelector(
@@ -874,7 +892,22 @@ describe("诚实占位说明卡", () => {
         ),
       ).toBeNull();
       expect(findItem(name).className).not.toContain("is-unavailable");
+      expect(findItem(name).textContent).toContain("可用");
     }
+    expect(findItem("向量搜索").className).toContain("is-unavailable");
+    expect(findItem("向量搜索").textContent).toContain("未接入");
+  });
+
+  it("shell 已启用时终端描述如实说明逐次审批", async () => {
+    renderSettings({ health: { ...onlineHealth, shell: { enabled: true } } });
+    await openGroup("功能");
+    expect(findItem("终端").textContent).toContain("本机 shell 已启用");
+  });
+
+  it("shell 未启用时终端描述保持转发当前会话", async () => {
+    renderSettings({ health: { ...onlineHealth, shell: { enabled: false } } });
+    await openGroup("功能");
+    expect(findItem("终端").textContent).toContain("命令执行未启用");
   });
 });
 

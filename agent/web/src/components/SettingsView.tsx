@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type JSX } from "react";
 import type {
   Health,
   ProjectWithWorkspaces,
+  ToolCatalogEntry,
   Workspace,
 } from "../lib/types.js";
+import { deriveCapabilities } from "../lib/capabilities.js";
 import type { AppView } from "../lib/ui-types.js";
 import { desktopApi, type DesktopModelConfig } from "../lib/desktop.js";
 import { compactPath } from "../lib/format.js";
@@ -45,6 +47,8 @@ import { UsageView } from "./UsageView.js";
 
 interface SettingsViewProps {
   health: Health | null;
+  /** 内核真实工具清单，用于派生能力状态（不传则按未启用展示）。 */
+  tools?: ToolCatalogEntry[];
   projects?: ProjectWithWorkspaces[];
   currentProject?: ProjectWithWorkspaces | null;
   currentWorkspace?: Workspace | null;
@@ -260,6 +264,7 @@ function Segmented<T extends string>({
 
 export function SettingsView({
   health,
+  tools = [],
   currentProject = null,
   currentWorkspace = null,
   onSelectWorkspace,
@@ -309,6 +314,8 @@ export function SettingsView({
   const setFormNoteFor = (scope: FormScope, note: FormNote | null) => {
     setFormNotes((current) => ({ ...current, [scope]: note }));
   };
+
+  const capabilities = deriveCapabilities(health, tools);
 
   const updateTheme = (patch: Partial<ThemePrefs>) => {
     const next = { ...theme, ...patch };
@@ -666,6 +673,15 @@ export function SettingsView({
       hint: "浏览器、控制与任务入口",
       items: [
         { id: "browser", name: "浏览器", desc: "内置网页浏览与页面操作", icon: "globe", status: "未接入" },
+        {
+          id: "web-search",
+          name: "联网检索",
+          desc: capabilities.webSearch
+            ? "web_search / web_fetch（在对话中调用，非页面操作）"
+            : "联网检索工具未启用",
+          icon: "search",
+          status: capabilities.webSearch ? "可用" : "未接入",
+        },
         { id: "device", name: "设备控制", desc: "本机设备与系统级操作", icon: "gauge", status: "未接入" },
         {
           id: "remote",
@@ -678,7 +694,7 @@ export function SettingsView({
         {
           id: "schedules",
           name: "定时任务",
-          desc: "登记计划任务；尚未自动执行",
+          desc: "登记计划任务；由内核 schedule runner 按 cron 触发",
           icon: "clock",
           status: "可登记",
           action: () => onOpenView("scheduled"),
@@ -686,7 +702,9 @@ export function SettingsView({
         {
           id: "command",
           name: "终端",
-          desc: "命令执行未启用；输入转发当前会话",
+          desc: capabilities.shell
+            ? "本机 shell 已启用；命令经 shell_run 逐次审批执行"
+            : "命令执行未启用；输入转发当前会话",
           icon: "terminal",
           status: "可用",
           ready: true,
@@ -713,9 +731,9 @@ export function SettingsView({
           ready: Boolean(desktop),
           control: desktop ? "model-config" : undefined,
         },
-        { id: "subagent", name: "Subagent", desc: "多代理编排与并行执行", icon: "layers", status: "可用" },
-        { id: "worktree", name: "Worktree", desc: "隔离工作树与并行修改", icon: "file", status: "未接入" },
-        { id: "memory", name: "记忆", desc: "跨会话长期记忆", icon: "search", status: "可用" },
+        { id: "subagent", name: "Subagent", desc: "多代理编排与并行执行", icon: "layers", status: capabilities.subagent ? "可用" : "未接入" },
+        { id: "worktree", name: "Worktree", desc: "隔离工作树与并行修改", icon: "file", status: capabilities.worktree ? "可用" : "未接入" },
+        { id: "memory", name: "记忆", desc: "跨会话长期记忆", icon: "search", status: capabilities.memory ? "可用" : "未接入" },
         {
           id: "tools",
           name: "工具",
@@ -749,7 +767,7 @@ export function SettingsView({
           action: () => onOpenView("extensions"),
         },
         { id: "hooks", name: "钩子", desc: "生命周期事件与拦截器", icon: "alert", status: "未接入" },
-        { id: "vector", name: "向量搜索", desc: "语义检索与索引", icon: "search", status: "可用" },
+        { id: "vector", name: "向量搜索", desc: "语义检索与索引（当前为字面/二元组检索兜底）", icon: "search", status: "未接入" },
       ],
     },
     {
