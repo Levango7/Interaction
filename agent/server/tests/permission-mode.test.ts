@@ -469,6 +469,8 @@ describe("权限模式 — HTTP 会话接口", () => {
         runId?: string;
         memories?: Array<{ id: string; scope: string; text: string }>;
         notes?: Array<{ id: string; title: string; content: string }>;
+        task?: { id: string; sessionId?: string | null };
+        tasks?: Array<{ id: string; sessionId?: string | null }>;
       };
       error?: { code: string; message: string };
     };
@@ -761,5 +763,40 @@ describe("权限模式 — HTTP 会话接口", () => {
     const missingNote = await api("DELETE", "/api/notes/missing-note");
     assert.equal(missingNote.status, 404);
     assert.equal(missingNote.json.error?.code, "not_found");
+  });
+
+  it("POST/PATCH /api/tasks 可关联会话；不存在的 sessionId 返回 400", async () => {
+    const sessionId = await createSession();
+    const created = await api("POST", "/api/tasks", {
+      title: "关联任务",
+      sessionId,
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.json.data?.task?.sessionId, sessionId);
+    const taskId = created.json.data?.task?.id as string;
+
+    const cleared = await api("PATCH", "/api/tasks/" + taskId, { sessionId: null });
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.json.data?.task?.sessionId, null);
+
+    const relinked = await api("PATCH", "/api/tasks/" + taskId, { sessionId });
+    assert.equal(relinked.status, 200);
+    assert.equal(relinked.json.data?.task?.sessionId, sessionId);
+
+    /* 删除会话后任务保留但关联被解除，不留悬空引用。 */
+    const deleted = await api("DELETE", "/api/sessions/" + sessionId);
+    assert.equal(deleted.status, 200);
+    const listedTasks = await api("GET", "/api/tasks");
+    assert.equal(
+      listedTasks.json.data?.tasks?.find((item) => item.id === taskId)?.sessionId,
+      null,
+    );
+
+    const bad = await api("POST", "/api/tasks", {
+      title: "坏任务",
+      sessionId: "missing-session",
+    });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.json.error?.code, "bad_request");
   });
 });

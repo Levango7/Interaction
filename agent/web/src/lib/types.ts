@@ -169,6 +169,8 @@ export interface Task {
   title: string;
   status: "todo" | "doing" | "done";
   scheduleAt: number | null;
+  /** 启动该任务时创建的会话 id；未启动或定时登记为 null。 */
+  sessionId?: string | null;
   createdAt: number;
   updatedAt: number;
 }

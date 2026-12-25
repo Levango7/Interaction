@@ -19,7 +19,12 @@ interface TasksViewProps {
   models?: Array<{ name: string; demo: boolean }>;
   defaultModel?: string | null;
   onPermissionModeChange?: (mode: PermissionMode) => void;
-  onStartTask?: (prompt: string, options?: SendOptions) => Promise<boolean>;
+  /** 启动任务并返回承载它的会话 id；未启动返回 null。 */
+  onStartTask?: (prompt: string, options?: SendOptions) => Promise<string | null>;
+  /** 任务启动成功后把任务关联到会话 id。 */
+  onLinkSession?: (taskId: string, sessionId: string) => Promise<boolean> | void;
+  /** 打开任务关联的会话。 */
+  onOpenSession?: (sessionId: string) => void;
   onAdd: (title: string, scheduleAt?: number | null) => Promise<Task | null>;
   onStatus: (id: string, status: Task["status"]) => void;
   onRemove: (id: string) => void;
@@ -72,6 +77,8 @@ export function TasksView({
   defaultModel,
   onPermissionModeChange,
   onStartTask,
+  onLinkSession,
+  onOpenSession,
   onAdd,
   onStatus,
   onRemove,
@@ -119,11 +126,16 @@ export function TasksView({
 
     const title = (text.split("\n")[0] ?? text).slice(0, 80);
     const created = await onAdd(title);
-    const started = onStartTask
+    if (!created) {
+      setBusy(false);
+      return;
+    }
+    const startedSessionId = onStartTask
       ? await onStartTask(text, model ? { model } : undefined)
-      : false;
-    if (created && started) {
+      : null;
+    if (startedSessionId) {
       onStatus(created.id, "doing");
+      if (onLinkSession) await onLinkSession(created.id, startedSessionId);
       setPrompt("");
     }
     setBusy(false);
@@ -289,6 +301,17 @@ export function TasksView({
                   : ""}
               </span>
             </div>
+            {task.sessionId && onOpenSession && (
+              <button
+                type="button"
+                className="icon-button task-open-session"
+                onClick={() => onOpenSession(task.sessionId as string)}
+                aria-label={"打开任务会话 " + task.title}
+                title="打开关联会话"
+              >
+                <Icon name="chat" size={14} />
+              </button>
+            )}
             <select
               className="task-status-select"
               value={task.status}

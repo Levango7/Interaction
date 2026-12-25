@@ -332,6 +332,23 @@ export function useAgent() {
     [],
   );
 
+  /** 把任务关联到启动它的会话（供任务列表跳回对应对话）。 */
+  const linkTaskSession = useCallback(
+    async (taskId: string, sessionId: string): Promise<boolean> => {
+      try {
+        const updated = await updateTask(taskId, { sessionId });
+        setTasks((current) =>
+          current.map((task) => (task.id === taskId ? updated.task : task)),
+        );
+        return true;
+      } catch (cause) {
+        reportError(setError, cause);
+        return false;
+      }
+    },
+    [],
+  );
+
   const removeTask = useCallback(async (taskId: string) => {
     try {
       await deleteTask(taskId);
@@ -711,14 +728,14 @@ export function useAgent() {
    * 两步之间 React 状态还没提交，第二次调用会因「没有活动会话」直接返回 false。
    */
   const startTask = useCallback(
-    async (content: string, options: SendOptions = {}): Promise<boolean> => {
-      if (creatingRef.current) return false;
+    async (content: string, options: SendOptions = {}): Promise<string | null> => {
+      if (creatingRef.current) return null;
       if (runId) {
         setError("当前已有任务在运行，请先停止或等待完成。");
-        return false;
+        return null;
       }
       const text = content.trim();
-      if (!text) return false;
+      if (!text) return null;
       setError(null);
       creatingRef.current = true;
       try {
@@ -747,11 +764,11 @@ export function useAgent() {
         if (activeIdRef.current === target.id) {
           setRunId(result.runId);
         }
-        return true;
+        return target.id;
       } catch (cause) {
         reportError(setError, cause);
         setActivity(null);
-        return false;
+        return null;
       } finally {
         creatingRef.current = false;
       }
@@ -825,6 +842,12 @@ export function useAgent() {
         await deleteSession(id);
         const remaining = sessions.filter((session) => session.id !== id);
         setSessions(remaining);
+        /* 服务端已解除任务的会话关联；本地同步清掉，避免留下悬空入口。 */
+        setTasks((current) =>
+          current.map((task) =>
+            task.sessionId === id ? { ...task, sessionId: null } : task,
+          ),
+        );
         if (activeIdRef.current === id) {
           const next = [...remaining].sort(
             (a, b) => b.updatedAt - a.updatedAt,
@@ -1025,6 +1048,7 @@ export function useAgent() {
     createNewWorkspace,
     addTask,
     setTaskStatus,
+    linkTaskSession,
     removeTask,
     startTask,
     send,

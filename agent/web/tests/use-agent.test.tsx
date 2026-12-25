@@ -455,4 +455,37 @@ describe("useAgent", () => {
     });
     expect(result.current.error).toBeTruthy();
   });
+
+  it("startTask 返回承载会话 id；linkTaskSession 把任务关联到该会话", async () => {
+    const created = makeSession("s-task", "新会话", 3000);
+    vi.mocked(api.createSession).mockResolvedValue({ session: created });
+    vi.mocked(api.getSession).mockImplementation(async (id: string) =>
+      makeDetail(id === "s-task" ? created : SESSION_A, 7),
+    );
+    vi.mocked(api.sendMessage).mockResolvedValue({ runId: "run-task" });
+    vi.mocked(api.updateTask).mockResolvedValue({
+      task: {
+        id: "t1",
+        projectId: "p1",
+        workspaceId: "w1",
+        title: "写报告",
+        status: "doing",
+        scheduleAt: null,
+        sessionId: "s-task",
+        createdAt: 1,
+        updatedAt: 2,
+      },
+    });
+    const { result } = await boot();
+    let sessionId: string | null = null;
+    await act(async () => {
+      sessionId = await result.current.startTask("写报告");
+    });
+    expect(sessionId).toBe("s-task");
+    expect(result.current.runId).toBe("run-task");
+    await act(async () => {
+      expect(await result.current.linkTaskSession("t1", "s-task")).toBe(true);
+    });
+    expect(api.updateTask).toHaveBeenCalledWith("t1", { sessionId: "s-task" });
+  });
 });

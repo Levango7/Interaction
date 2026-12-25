@@ -521,12 +521,17 @@ export default function App() {
             defaultModel={agent.health?.defaultModel ?? null}
             onPermissionModeChange={(mode) => void agent.setPermissionMode(mode)}
             onStartTask={async (prompt, options) => {
-              const started = await agent.startTask(prompt, {
+              const sessionId = await agent.startTask(prompt, {
                 permissionMode,
                 ...options,
               });
-              if (started) setView("chat");
-              return started;
+              if (sessionId) setView("chat");
+              return sessionId;
+            }}
+            onLinkSession={agent.linkTaskSession}
+            onOpenSession={(sessionId) => {
+              void agent.selectSession(sessionId);
+              setView("chat");
             }}
             onAdd={agent.addTask}
             onStatus={(id, status) => void agent.setTaskStatus(id, status)}
