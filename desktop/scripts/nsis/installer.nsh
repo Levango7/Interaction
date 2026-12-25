@@ -23,10 +23,11 @@
     ${endif}
     ; Electron 的 userData 默认取 package.json 的 name → %APPDATA%\prism-agent-desktop；
     ; 旧工坊（name: agent-workbench）的用户数据目录一并清凭据（key 文件名同名）。
-    ; 只删两个 safeStorage 密文文件；model-config.enc 不含 Key，随用户数据保留。
-    Delete "$APPDATA\${APP_PACKAGE_NAME}\model-key.enc"
+    ; 多模型 profile 的 Key 文件为 model-key*.enc（默认 profile 仍是 model-key.enc）。
+    ; 只删 safeStorage 密文凭据；model-config.enc 不含 Key，随用户数据保留。
+    Delete "$APPDATA\${APP_PACKAGE_NAME}\model-key*.enc"
     Delete "$APPDATA\${APP_PACKAGE_NAME}\git-tokens.enc"
-    Delete "$APPDATA\agent-workbench\model-key.enc"
+    Delete "$APPDATA\agent-workbench\model-key*.enc"
     Delete "$APPDATA\agent-workbench\git-tokens.enc"
     DetailPrint "Prism Agent: 已清除凭据文件（用户工作区与数据库保留）。"
     ${if} $installMode == "all"

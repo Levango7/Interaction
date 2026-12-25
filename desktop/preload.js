@@ -24,8 +24,28 @@ contextBridge.exposeInMainWorld("prismDesktop", {
    */
   bootstrap: () => ipcRenderer.invoke("prism:bootstrap"),
 
-  /** 读模型配置（不含明文 Key）。 */
+  /** 读当前生效模型配置（不含明文 Key）与 profile 摘要列表。 */
   getModelConfig: () => ipcRenderer.invoke("prism:get-model-config"),
+
+  /** 列出全部模型 profile 摘要（不含 Key，只含 hasKey）。 */
+  listModelProfiles: () => ipcRenderer.invoke("prism:list-model-profiles"),
+
+  /**
+   * 新建或更新一个模型 profile。
+   * @param {{ id?: string, name?: string, base?: string, model?: string,
+   *   temperature?: number, key?: string | null, priceInput?: number|string,
+   *   priceOutput?: number|string, currency?: string }} cfg
+   *   id 省略 = 新建；保存当前生效 profile 时内核会重启并重新加载窗口。
+   */
+  setModelProfile: (cfg) => ipcRenderer.invoke("prism:set-model-profile", cfg),
+
+  /** 切换生效 profile（内核重启并重新加载窗口）。 */
+  setActiveModelProfile: (id) =>
+    ipcRenderer.invoke("prism:set-active-model-profile", id),
+
+  /** 删除 profile（至少保留一个；删除当前的会自动切到下一个）。 */
+  deleteModelProfile: (id) =>
+    ipcRenderer.invoke("prism:delete-model-profile", id),
 
   /**
    * 保存模型配置并重启内核。

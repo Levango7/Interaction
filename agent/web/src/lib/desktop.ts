@@ -27,7 +27,22 @@ export interface DesktopBootstrap {
   lastError: string | null;
 }
 
+export interface DesktopModelProfileSummary {
+  id: string;
+  name: string;
+  base: string;
+  model: string;
+  temperature: number;
+  hasKey: boolean;
+  active: boolean;
+  priceInput: number | null;
+  priceOutput: number | null;
+  currency: string;
+}
+
 export interface DesktopModelConfig {
+  profileId?: string;
+  profileName?: string;
   base: string;
   model: string;
   temperature: number;
@@ -35,25 +50,53 @@ export interface DesktopModelConfig {
   priceInput?: number | string | null;
   priceOutput?: number | string | null;
   currency?: string;
+  activeId?: string;
+  profiles?: DesktopModelProfileSummary[];
+  /** setModelProfile 返回：实际写入的 profile id（即使它不是当前生效 profile）。 */
+  savedProfileId?: string;
+}
+
+export interface DesktopModelProfileInput {
+  id?: string;
+  name?: string;
+  base?: string;
+  model?: string;
+  temperature?: number;
+  /** 省略 = 保留原 Key；null 或 "" = 清除 Key。 */
+  key?: string | null;
+  priceInput?: number | string;
+  priceOutput?: number | string;
+  currency?: string;
+}
+
+export interface DesktopModelProfileResult {
+  ok: boolean;
+  restarted?: boolean;
+  profile?: DesktopModelConfig;
+  message?: string;
+  code?: string;
 }
 
 export interface DesktopApi {
   isDesktop: true;
   bootstrap(): Promise<DesktopBootstrap>;
   getModelConfig(): Promise<DesktopModelConfig>;
-  setModelConfig(cfg: {
-    base?: string;
-    model?: string;
-    temperature?: number;
-    /** 省略 = 保留原 Key；null 或 "" = 清除 Key。 */
-    key?: string | null;
-    /** 每百万 token 单价，由主进程归一；两档都填才生效。 */
-    priceInput?: number | string;
-    priceOutput?: number | string;
-    currency?: string;
-  }): Promise<{ ok: boolean; hasKey?: boolean; message?: string; code?: string }>;
+  listModelProfiles(): Promise<{
+    activeId: string;
+    profiles: DesktopModelProfileSummary[];
+  }>;
+  setModelProfile(cfg: DesktopModelProfileInput): Promise<DesktopModelProfileResult>;
+  setActiveModelProfile(id: string): Promise<DesktopModelProfileResult>;
+  deleteModelProfile(id: string): Promise<DesktopModelProfileResult>;
+  setModelConfig(cfg: DesktopModelProfileInput): Promise<{
+    ok: boolean;
+    hasKey?: boolean;
+    message?: string;
+    code?: string;
+  }>;
   /** 测试连通性：Key 只在主进程内存里参与本次请求，不落盘、不回传。 */
   testModelConnection(cfg: {
+    profileId?: string;
     base?: string;
     model?: string;
     key?: string;

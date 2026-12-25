@@ -100,3 +100,6 @@ jobs:
 
       - name: Desktop packaging config tests (artifact names + NSIS include)
         run: node --test desktop/scripts/test-packaging-config.mjs
+
+      - name: Desktop model profile storage tests (migration + key isolation)
+        run: node --test desktop/scripts/test-model-profiles.mjs

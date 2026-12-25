@@ -4,7 +4,11 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/components/SettingsView.js";
 import { getUsageSummary } from "../src/lib/api.js";
-import type { DesktopApi } from "../src/lib/desktop.js";
+import type {
+  DesktopApi,
+  DesktopModelConfig,
+  DesktopModelProfileInput,
+} from "../src/lib/desktop.js";
 import type { Health, ToolCatalogEntry } from "../src/lib/types.js";
 
 vi.mock("../src/lib/api.js", () => ({ getUsageSummary: vi.fn() }));
@@ -167,6 +171,23 @@ function installDesktop(
       hasKey: true,
       ...overrides.setResult,
     })),
+    setModelProfile: vi.fn(async (_cfg: DesktopModelProfileInput) => ({
+      ok: true,
+      restarted: false,
+      profile: { savedProfileId: "p-new" } as DesktopModelConfig,
+      ...overrides.setResult,
+    })),
+    setActiveModelProfile: vi.fn(async (_id: string) => ({
+      ok: true,
+      profile: {} as DesktopModelConfig,
+      ...overrides.setResult,
+    })),
+    deleteModelProfile: vi.fn(async (_id: string) => ({
+      ok: true,
+      profile: {} as DesktopModelConfig,
+      ...overrides.setResult,
+    })),
+    listModelProfiles: vi.fn(async () => ({ activeId: "default", profiles: [] })),
     testModelConnection: vi.fn(async () => ({
       ok: true,
       code: "ok",
@@ -599,7 +620,7 @@ describe("模型设置就地字段组", () => {
       Array.from(document.querySelectorAll(".settings-group h2")).map(
         (node) => node.textContent,
       ),
-    ).toEqual(["连接信息", "凭据", "单价（可选）"]);
+    ).toEqual(["模型配置", "连接信息", "凭据", "单价（可选）"]);
     expect((screen.getByLabelText("Base URL") as HTMLInputElement).value).toBe(
       "https://api.example.com/v1",
     );
@@ -674,6 +695,167 @@ describe("模型设置就地字段组", () => {
     expect(
       await screen.findByText(/已清除密钥，正在使用演示内核/),
     ).toBeInTheDocument();
+  });
+
+  it("多模型 profile：选择切换表单、设为当前、删除配置", async () => {
+    const p1 = {
+      id: "p-1",
+      name: "默认模型",
+      base: "https://a.example.com/v1",
+      model: "model-a",
+      temperature: 0.2,
+      hasKey: false,
+      active: true,
+      priceInput: null as number | null,
+      priceOutput: null as number | null,
+      currency: "¥",
+    };
+    const p2 = {
+      id: "p-2",
+      name: "DeepSeek",
+      base: "https://ds.example.com/v1",
+      model: "deepseek-flash",
+      temperature: 0.4,
+      hasKey: true,
+      active: false,
+      priceInput: 1,
+      priceOutput: 2,
+      currency: "¥",
+    };
+    const api = installDesktop({
+      config: {
+        profileId: "p-1",
+        profileName: "默认模型",
+        base: p1.base,
+        model: p1.model,
+        temperature: 0.2,
+        hasKey: false,
+        activeId: "p-1",
+        profiles: [p1, p2],
+      },
+    });
+    api.setActiveModelProfile.mockResolvedValueOnce({
+      ok: true,
+      profile: {
+        activeId: "p-2",
+        base: p2.base,
+        model: p2.model,
+        temperature: p2.temperature,
+        hasKey: true,
+        profiles: [{ ...p1, active: false }, { ...p2, active: true }],
+      },
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    api.deleteModelProfile.mockResolvedValueOnce({
+      ok: true,
+      profile: {
+        activeId: "p-1",
+        base: p1.base,
+        model: p1.model,
+        temperature: 0.2,
+        hasKey: false,
+        profiles: [p1],
+      },
+    });
+    renderSettings({ initialCategoryId: "model" });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Base URL")).toHaveValue(p1.base),
+    );
+    const select = screen.getByLabelText("模型配置");
+    expect(select).toHaveValue("p-1");
+
+    await userEvent.selectOptions(select, "p-2");
+    expect(screen.getByLabelText("Base URL")).toHaveValue("https://ds.example.com/v1");
+    expect(screen.getByLabelText("模型")).toHaveValue("deepseek-flash");
+    expect(screen.getByLabelText("配置名称")).toHaveValue("DeepSeek");
+    expect(screen.getByText("已配置 API Key")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "设为当前" }));
+    expect(api.setActiveModelProfile).toHaveBeenCalledWith("p-2");
+    expect(
+      await screen.findByText("已切换当前模型配置；内核在后台重启。"),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "删除配置" }));
+    expect(confirm).toHaveBeenCalled();
+    expect(api.deleteModelProfile).toHaveBeenCalledWith("p-2");
+    await waitFor(() => expect(screen.getByLabelText("模型配置")).toHaveValue("p-1"));
+    expect(screen.getByLabelText("Base URL")).toHaveValue(p1.base);
+    expect(screen.queryByRole("button", { name: "删除配置" })).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it("新建 profile 走 setModelProfile（不传 id）并回填选中", async () => {
+    const api = installDesktop();
+    const defaultProfile = {
+      id: "default",
+      name: "默认模型",
+      base: "",
+      model: "",
+      temperature: 0.2,
+      hasKey: false,
+      active: true,
+      priceInput: null,
+      priceOutput: null,
+      currency: "¥",
+    };
+    const newProfile = {
+      ...defaultProfile,
+      id: "p-new",
+      name: "新配置",
+      base: "https://new.example.com/v1",
+      model: "new-model",
+      active: false,
+    };
+    api.setModelProfile.mockResolvedValueOnce({
+      ok: true,
+      restarted: false,
+      profile: {
+        savedProfileId: "p-new",
+        activeId: "default",
+        base: defaultProfile.base,
+        model: defaultProfile.model,
+        temperature: defaultProfile.temperature,
+        hasKey: defaultProfile.hasKey,
+        profiles: [defaultProfile, newProfile],
+      },
+    });
+    renderSettings({ initialCategoryId: "model" });
+    await waitFor(() =>
+      expect(screen.getByLabelText("模型配置")).toHaveValue("default"),
+    );
+
+    await userEvent.selectOptions(screen.getByLabelText("模型配置"), "__new__");
+    expect(screen.getByLabelText("配置名称")).toHaveValue("模型 2");
+    await userEvent.clear(screen.getByLabelText("配置名称"));
+    await userEvent.type(screen.getByLabelText("配置名称"), "新配置");
+    await userEvent.type(
+      screen.getByLabelText("Base URL"),
+      "https://new.example.com/v1",
+    );
+    await userEvent.type(screen.getByLabelText("模型"), "new-model");
+    await userEvent.type(screen.getByLabelText("API Key"), "sk-new");
+    await userEvent.click(screen.getByRole("button", { name: "保存配置" }));
+
+    await waitFor(() =>
+      expect(api.setModelProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "新配置",
+          base: "https://new.example.com/v1",
+          model: "new-model",
+          key: "sk-new",
+          priceInput: "",
+          priceOutput: "",
+          currency: "¥",
+        }),
+      ),
+    );
+    expect(api.setModelProfile.mock.calls[0]?.[0]).not.toHaveProperty("id");
+    expect(
+      await screen.findByText("已保存模型配置「新配置」。"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("模型配置")).toHaveValue("p-new");
+    expect(screen.getByRole("button", { name: "设为当前" })).toBeInTheDocument();
   });
 
   it("加密不可用时整条 danger 提示 + 重试，保存按钮禁用", async () => {

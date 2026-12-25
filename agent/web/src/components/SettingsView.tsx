@@ -7,7 +7,12 @@ import type {
 } from "../lib/types.js";
 import { deriveCapabilities } from "../lib/capabilities.js";
 import type { AppView } from "../lib/ui-types.js";
-import { desktopApi, type DesktopModelConfig } from "../lib/desktop.js";
+import {
+  desktopApi,
+  type DesktopModelConfig,
+  type DesktopModelProfileInput,
+  type DesktopModelProfileSummary,
+} from "../lib/desktop.js";
 import { compactPath } from "../lib/format.js";
 import {
   ACCENTS,
@@ -282,6 +287,10 @@ export function SettingsView({
   );
   const [query, setQuery] = useState("");
   const [desktopModel, setDesktopModel] = useState<DesktopModelConfig | null>(null);
+  const [profiles, setProfiles] = useState<DesktopModelProfileSummary[]>([]);
+  /* "__new__" = 新建 profile；其他值为正在编辑的 profile id。 */
+  const [editingProfileId, setEditingProfileId] = useState<string>("");
+  const [profileName, setProfileName] = useState("");
   /* 模型设置表单：Key 输入永远是单次写入值，回填时不回显真实 Key。 */
   const [modelBase, setModelBase] = useState("");
   const [modelName, setModelName] = useState("");
@@ -289,13 +298,12 @@ export function SettingsView({
   const [modelPriceInput, setModelPriceInput] = useState("");
   const [modelPriceOutput, setModelPriceOutput] = useState("");
   const [modelCurrency, setModelCurrency] = useState("¥");
-  const [busyAction, setBusyAction] = useState<"save" | "test" | "clear" | null>(
-    null,
-  );
+  const [busyAction, setBusyAction] = useState<
+    "save" | "test" | "clear" | "switch" | "delete" | null
+  >(null);
   const [encryptionUnavailable, setEncryptionUnavailable] = useState(false);
-  const modelRetryRef = useRef<Parameters<
-    NonNullable<ReturnType<typeof desktopApi>>["setModelConfig"]
-  >[0] | null>(null);
+  const modelRetryRef = useRef<DesktopModelProfileInput | null>(null);
+  const modelRetryModeRef = useRef<"active" | "profile">("active");
   const desktop = desktopApi();
   const [theme, setTheme] = useState<ThemePrefs>(() => loadTheme());
   const [agentMode, setAgentMode] = useState<AgentModeId>(() => loadMode());
@@ -386,27 +394,69 @@ export function SettingsView({
     applyTheme(theme);
   }, [theme]);
 
+  const fillProfileForm = (
+    profile: DesktopModelProfileSummary | null,
+    fallback?: DesktopModelConfig | null,
+  ) => {
+    setProfileName(profile?.name ?? fallback?.profileName ?? "");
+    setModelBase(profile?.base ?? fallback?.base ?? "");
+    setModelName(profile?.model ?? fallback?.model ?? "");
+    const priceInput = profile ? profile.priceInput : fallback?.priceInput ?? null;
+    const priceOutput = profile ? profile.priceOutput : fallback?.priceOutput ?? null;
+    setModelPriceInput(priceInput == null ? "" : String(priceInput));
+    setModelPriceOutput(priceOutput == null ? "" : String(priceOutput));
+    setModelCurrency(profile?.currency ?? fallback?.currency ?? "¥");
+    setModelKey("");
+  };
+
+  const applyLoadedConfig = (config: DesktopModelConfig) => {
+    const list: DesktopModelProfileSummary[] = config.profiles?.length
+      ? config.profiles
+      : [
+          {
+            id: config.profileId ?? "default",
+            name: config.profileName ?? "默认模型",
+            base: config.base ?? "",
+            model: config.model ?? "",
+            temperature: config.temperature ?? 0.2,
+            hasKey: Boolean(config.hasKey),
+            active: true,
+            priceInput: config.priceInput == null ? null : Number(config.priceInput),
+            priceOutput:
+              config.priceOutput == null ? null : Number(config.priceOutput),
+            currency: config.currency ?? "¥",
+          },
+        ];
+    const activeId =
+      config.activeId ??
+      list.find((profile) => profile.active)?.id ??
+      list[0]?.id ??
+      "";
+    setDesktopModel({ ...config, profiles: list, activeId });
+    setProfiles(list);
+    const target =
+      list.find((profile) => profile.id === activeId) ?? list[0] ?? null;
+    setEditingProfileId(target?.id ?? "");
+    fillProfileForm(target, config);
+  };
+
   useEffect(() => {
     if (!desktop) return;
     let cancelled = false;
     void desktop.getModelConfig().then((config) => {
       if (cancelled) return;
-      setDesktopModel(config);
-      setModelBase(config.base ?? "");
-      setModelName(config.model ?? "");
-      setModelPriceInput(config.priceInput == null ? "" : String(config.priceInput));
-      setModelPriceOutput(
-        config.priceOutput == null ? "" : String(config.priceOutput),
-      );
-      setModelCurrency(config.currency || "¥");
-      setModelKey("");
+      applyLoadedConfig(config);
     });
     return () => {
       cancelled = true;
     };
+    // fillProfileForm/applyLoadedConfig 都是纯 setter 包装，跟随 desktop 生命周期即可。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [desktop]);
 
-  const setBusy = (action: "save" | "test" | "clear" | null) => {
+  const setBusy = (
+    action: "save" | "test" | "clear" | "switch" | "delete" | null,
+  ) => {
     setBusyAction(action);
     setFormBusy(action !== null ? "model" : null);
   };
@@ -427,43 +477,142 @@ export function SettingsView({
     }
   };
 
-  const saveModel = async (cfg: Parameters<
-    NonNullable<ReturnType<typeof desktopApi>>["setModelConfig"]
-  >[0]) => {
+  const editingProfile =
+    profiles.find((profile) => profile.id === editingProfileId) ?? null;
+  const editingIsNew = editingProfileId === "__new__";
+
+  const selectProfile = (id: string) => {
+    setFormNoteFor("model", null);
+    setEncryptionUnavailable(false);
+    if (id === "__new__") {
+      setEditingProfileId("__new__");
+      setProfileName("模型 " + String(profiles.length + 1));
+      setModelBase("");
+      setModelName("");
+      setModelPriceInput("");
+      setModelPriceOutput("");
+      setModelCurrency("¥");
+      setModelKey("");
+      return;
+    }
+    const target = profiles.find((profile) => profile.id === id);
+    if (!target) return;
+    setEditingProfileId(id);
+    fillProfileForm(target);
+  };
+
+  const reportSaveFailure = (result: {
+    code?: string;
+    message?: string;
+  }): void => {
+    if (result.code === "encryption_unavailable") {
+      setEncryptionUnavailable(true);
+    } else {
+      /* 只有密钥库不可用才需要保留重试；其他失败不把明文 Key 留在 ref 里。 */
+      modelRetryRef.current = null;
+    }
+    setFormNoteFor("model", {
+      kind: "error",
+      text: result.message || "保存失败，请重试",
+    });
+  };
+
+  const saveModel = async (
+    cfg: DesktopModelProfileInput,
+    mode: "active" | "profile" = "profile",
+  ) => {
     if (!desktop) return;
     modelRetryRef.current = cfg;
+    modelRetryModeRef.current = mode;
     setEncryptionUnavailable(false);
     setFormNoteFor("model", null);
     setBusy("save");
     try {
-      const result = await desktop.setModelConfig(cfg);
-      if (!result.ok) {
-        if (result.code === "encryption_unavailable") {
-          setEncryptionUnavailable(true);
-        } else {
-          /* 只有密钥库不可用才需要保留重试；其他失败不把明文 Key 留在 ref 里。 */
-          modelRetryRef.current = null;
+      if (mode === "active") {
+        /* 兼容既有 IPC：保存当前生效 profile（只走 setModelConfig 的桩也适用）。 */
+        const result = await desktop.setModelConfig(cfg);
+        if (!result.ok) {
+          reportSaveFailure(result);
+          return;
         }
+        setDesktopModel((current) => ({
+          base: cfg.base ?? current?.base ?? "",
+          model: cfg.model ?? current?.model ?? "",
+          temperature: current?.temperature ?? 0,
+          hasKey: result.hasKey ?? true,
+          priceInput: cfg.priceInput ?? null,
+          priceOutput: cfg.priceOutput ?? null,
+          currency: cfg.currency ?? "¥",
+          ...(current?.activeId ? { activeId: current.activeId } : {}),
+          ...(current?.profiles ? { profiles: current.profiles } : {}),
+        }));
+        setProfiles((current) =>
+          current.map((profile) =>
+            profile.active
+              ? {
+                  ...profile,
+                  ...(cfg.name ? { name: cfg.name } : {}),
+                  base: cfg.base ?? profile.base,
+                  model: cfg.model ?? profile.model,
+                  hasKey: result.hasKey ?? profile.hasKey,
+                  priceInput:
+                    cfg.priceInput == null || cfg.priceInput === ""
+                      ? null
+                      : Number(cfg.priceInput),
+                  priceOutput:
+                    cfg.priceOutput == null || cfg.priceOutput === ""
+                      ? null
+                      : Number(cfg.priceOutput),
+                  currency: cfg.currency ?? profile.currency,
+                }
+              : profile,
+          ),
+        );
+        setModelKey("");
+        modelRetryRef.current = null;
         setFormNoteFor("model", {
-          kind: "error",
-          text: result.message || "保存失败，请重试",
+          kind: "ok",
+          text: "已保存并生效；内核在后台重启。",
         });
         return;
       }
-      setDesktopModel((current) => ({
-        base: cfg.base ?? current?.base ?? "",
-        model: cfg.model ?? current?.model ?? "",
-        temperature: current?.temperature ?? 0,
-        hasKey: result.hasKey ?? true,
-        priceInput: cfg.priceInput ?? null,
-        priceOutput: cfg.priceOutput ?? null,
-        currency: cfg.currency ?? "¥",
-      }));
+      const result = await desktop.setModelProfile(cfg);
+      if (!result.ok) {
+        reportSaveFailure(result);
+        return;
+      }
+      const saved = result.profile;
+      if (saved?.profiles) setProfiles(saved.profiles);
       setModelKey("");
       modelRetryRef.current = null;
+      if (result.restarted) {
+        setFormNoteFor("model", {
+          kind: "ok",
+          text: "已保存并生效；内核在后台重启。",
+        });
+        return;
+      }
+      const savedId = saved?.savedProfileId ?? cfg.id ?? editingProfileId;
+      if (saved) {
+        setDesktopModel((current) => ({
+          ...(current ?? saved),
+          activeId: saved.activeId ?? current?.activeId,
+          profiles: saved.profiles ?? current?.profiles,
+          hasKey: saved.hasKey,
+        }));
+      }
+      if (savedId && savedId !== "__new__") {
+        setEditingProfileId(savedId);
+        const summary = saved?.profiles?.find((profile) => profile.id === savedId);
+        if (summary) fillProfileForm(summary);
+      }
+      const savedName =
+        saved?.profiles?.find((profile) => profile.id === savedId)?.name ??
+        cfg.name ??
+        profileName;
       setFormNoteFor("model", {
         kind: "ok",
-        text: "已保存并生效；内核在后台重启。",
+        text: "已保存模型配置「" + savedName + "」。",
       });
     } catch (error) {
       modelRetryRef.current = null;
@@ -483,14 +632,124 @@ export function SettingsView({
       return;
     }
     const key = modelKey.trim();
-    void saveModel({
-      base: modelBase.trim(),
-      model: modelName.trim(),
-      ...(key ? { key } : {}),
-      priceInput: modelPriceInput.trim(),
-      priceOutput: modelPriceOutput.trim(),
-      currency: modelCurrency.trim() || "¥",
-    });
+    const name = profileName.trim();
+    const activeMode = !editingIsNew && editingProfile?.active === true;
+    const includeName =
+      editingIsNew || (Boolean(name) && name !== editingProfile?.name);
+    void saveModel(
+      {
+        ...(activeMode || editingIsNew ? {} : { id: editingProfileId }),
+        ...(includeName && name ? { name } : {}),
+        base: modelBase.trim(),
+        model: modelName.trim(),
+        ...(key ? { key } : {}),
+        priceInput: modelPriceInput.trim(),
+        priceOutput: modelPriceOutput.trim(),
+        currency: modelCurrency.trim() || "¥",
+      },
+      activeMode ? "active" : "profile",
+    );
+  };
+
+  const activateEditingProfile = async () => {
+    if (!desktop || !editingProfile || editingProfile.active || formBusy === "model") {
+      return;
+    }
+    setEncryptionUnavailable(false);
+    setFormNoteFor("model", null);
+    setBusy("switch");
+    try {
+      const result = await desktop.setActiveModelProfile(editingProfile.id);
+      if (!result.ok) {
+        setFormNoteFor("model", {
+          kind: "error",
+          text: result.message || "切换失败，请重试",
+        });
+        return;
+      }
+      if (result.profile?.profiles) setProfiles(result.profile.profiles);
+      setFormNoteFor("model", {
+        kind: "ok",
+        text: "已切换当前模型配置；内核在后台重启。",
+      });
+    } catch (error) {
+      setFormNoteFor("model", {
+        kind: "error",
+        text: error instanceof Error ? error.message : "切换失败，请重试",
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deleteEditingProfile = async () => {
+    if (
+      !desktop ||
+      !editingProfile ||
+      profiles.length <= 1 ||
+      formBusy === "model"
+    ) {
+      return;
+    }
+    if (
+      !window.confirm(
+        "删除模型配置「" +
+          editingProfile.name +
+          "」？对应密钥也会删除，不可恢复。",
+      )
+    ) {
+      return;
+    }
+    const wasActive = editingProfile.active;
+    setEncryptionUnavailable(false);
+    setFormNoteFor("model", null);
+    setBusy("delete");
+    try {
+      const result = await desktop.deleteModelProfile(editingProfile.id);
+      if (!result.ok) {
+        setFormNoteFor("model", {
+          kind: "error",
+          text: result.message || "删除失败，请重试",
+        });
+        return;
+      }
+      const saved = result.profile;
+      if (saved?.profiles) setProfiles(saved.profiles);
+      if (saved) {
+        setDesktopModel((current) => ({
+          ...(current ?? saved),
+          activeId: saved.activeId ?? current?.activeId,
+          profiles: saved.profiles ?? current?.profiles,
+          hasKey: saved.hasKey,
+        }));
+      }
+      const next =
+        saved?.profiles?.find((profile) => profile.active) ??
+        saved?.profiles?.[0] ??
+        null;
+      if (next) {
+        setEditingProfileId(next.id);
+        fillProfileForm(next);
+      }
+      if (wasActive) {
+        setFormNoteFor("model", {
+          kind: "ok",
+          text: "已删除模型配置；内核在后台重启。",
+        });
+        return;
+      }
+      setFormNoteFor("model", {
+        kind: "ok",
+        text: "已删除模型配置「" + editingProfile.name + "」。",
+      });
+    } catch (error) {
+      setFormNoteFor("model", {
+        kind: "error",
+        text: error instanceof Error ? error.message : "删除失败，请重试",
+      });
+    } finally {
+      setBusy(null);
+    }
   };
 
   const testModel = async () => {
@@ -499,6 +758,9 @@ export function SettingsView({
     setBusy("test");
     try {
       const result = await desktop.testModelConnection({
+        ...(editingProfile && !editingIsNew
+          ? { profileId: editingProfileId }
+          : {}),
         base: modelBase.trim(),
         model: modelName.trim(),
         key: modelKey.trim() || undefined,
@@ -519,10 +781,17 @@ export function SettingsView({
 
   const clearModelKey = () => {
     if (!desktop || formBusy === "model" || encryptionUnavailable) return;
+    if (editingIsNew || !editingProfile) {
+      setModelKey("");
+      return;
+    }
+    const activeTarget = editingProfile.active === true;
     setBusy("clear");
     setFormNoteFor("model", null);
-    void desktop
-      .setModelConfig({ key: null })
+    const request = activeTarget
+      ? desktop.setModelConfig({ key: null })
+      : desktop.setModelProfile({ id: editingProfile.id, key: null });
+    void request
       .then((result) => {
         if (!result.ok) {
           if (result.code === "encryption_unavailable") {
@@ -534,22 +803,37 @@ export function SettingsView({
           });
           return;
         }
-        setDesktopModel((current) => ({
-          ...(current ?? {
-            base: "",
-            model: "",
-            temperature: 0,
-            priceInput: null,
-            priceOutput: null,
-            currency: "¥",
-          }),
-          hasKey: false,
-        }));
+        setProfiles((current) =>
+          current.map((profile) =>
+            profile.id === editingProfile.id
+              ? { ...profile, hasKey: false }
+              : profile,
+          ),
+        );
+        if (activeTarget) {
+          setDesktopModel((current) => ({
+            ...(current ?? {
+              base: "",
+              model: "",
+              temperature: 0,
+              priceInput: null,
+              priceOutput: null,
+              currency: "¥",
+              hasKey: false,
+            }),
+            hasKey: false,
+          }));
+          setFormNoteFor("model", {
+            kind: "ok",
+            text: "已清除密钥，正在使用演示内核；内核在后台重启。",
+          });
+        } else {
+          setFormNoteFor("model", {
+            kind: "ok",
+            text: "已清除该模型配置的密钥。",
+          });
+        }
         setModelKey("");
-        setFormNoteFor("model", {
-          kind: "ok",
-          text: "已清除密钥，正在使用演示内核；内核在后台重启。",
-        });
       })
       .catch((error: unknown) => {
         setFormNoteFor("model", {
@@ -1146,7 +1430,11 @@ export function SettingsView({
       );
     }
     if (control === "model-config") {
-      const configured = Boolean(desktopModel?.hasKey);
+      const configured = editingIsNew
+        ? false
+        : editingProfile
+          ? editingProfile.hasKey
+          : Boolean(desktopModel?.hasKey);
       const modelNoteValue = formNotes.model;
       const modelNote =
         modelNoteValue && !encryptionUnavailable ? (
@@ -1164,7 +1452,11 @@ export function SettingsView({
           ? "正在连接…"
           : busyAction === "clear"
             ? "正在清除密钥…"
-            : "正在保存…"
+            : busyAction === "switch"
+              ? "正在切换…"
+              : busyAction === "delete"
+                ? "正在删除…"
+                : "正在保存…"
         : null;
       const noteSlot = (show: boolean, showProgress = false) => (
         <div className="model-setup-note-slot">
@@ -1177,6 +1469,67 @@ export function SettingsView({
       );
       return (
         <div className="model-setup">
+          <section className="settings-group">
+            <header className="settings-group-head">
+              <div>
+                <h2>模型配置</h2>
+              </div>
+            </header>
+            <div className="model-profile-row">
+              <select
+                className="model-profile-select"
+                aria-label="模型配置"
+                value={editingProfileId}
+                disabled={formBusy === "model"}
+                onChange={(event) => selectProfile(event.target.value)}
+              >
+                {profiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.name}
+                    {profile.active ? "（当前）" : ""}
+                  </option>
+                ))}
+                <option value="__new__">＋ 新建模型配置</option>
+              </select>
+              {editingProfile && !editingProfile.active && (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={formBusy === "model"}
+                  onClick={() => void activateEditingProfile()}
+                >
+                  {formBusy === "model" && busyAction === "switch"
+                    ? "切换中…"
+                    : "设为当前"}
+                </button>
+              )}
+              {editingProfile && profiles.length > 1 && (
+                <button
+                  type="button"
+                  className="button subtle"
+                  disabled={formBusy === "model"}
+                  onClick={() => void deleteEditingProfile()}
+                >
+                  {formBusy === "model" && busyAction === "delete"
+                    ? "删除中…"
+                    : "删除配置"}
+                </button>
+              )}
+            </div>
+            <div className="model-setup-field">
+              <span>配置名称</span>
+              <input
+                aria-label="配置名称"
+                placeholder="例如：DeepSeek 主力"
+                value={profileName}
+                onChange={(event) => setProfileName(event.target.value)}
+              />
+              <span className="model-setup-hint">
+                每个配置独立保存 Base URL、模型与密钥；切换后内核自动重启。
+              </span>
+            </div>
+          </section>
+
           <div className="model-setup-status">
             <span
               className={
@@ -1303,8 +1656,12 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() => {
-                  if (modelRetryRef.current) void saveModel(modelRetryRef.current);
-                  else setEncryptionUnavailable(false);
+                  if (modelRetryRef.current) {
+                    void saveModel(
+                      modelRetryRef.current,
+                      modelRetryModeRef.current,
+                    );
+                  } else setEncryptionUnavailable(false);
                 }}
               >
                 重试
@@ -1319,7 +1676,11 @@ export function SettingsView({
               disabled={formBusy === "model" || encryptionUnavailable}
               onClick={submitModel}
             >
-              {formBusy === "model" && busyAction === "save" ? "保存中…" : "保存并生效"}
+              {formBusy === "model" && busyAction === "save"
+                ? "保存中…"
+                : editingIsNew || (editingProfile && !editingProfile.active)
+                  ? "保存配置"
+                  : "保存并生效"}
             </button>
             <button
               type="button"
