@@ -116,20 +116,25 @@ beforeEach(() => {
     mode: "code",
     updatedAt: 10,
   };
+  /* Composer 选中的 agent mode 存在 localStorage；带上它验证续跑沿用当前界面选择。 */
+  window.localStorage.setItem("prism.mode.v1", "code");
   vi.stubGlobal("fetch", fetchRouter);
 });
 
 afterEach(() => {
+  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
 
 describe("可续跑横幅", () => {
-  it("会话详情带 resumable 时显示继续入口；点击 POST /resume 后进入活动 run", async () => {
+  it("会话详情带 resumable 时显示继续入口；点击 POST /resume 带上当前审批策略与模式", async () => {
     render(<App />);
     const banner = await screen.findByTestId("resume-banner");
     expect(banner.textContent).toContain("上次运行未完成");
     await userEvent.click(within(banner).getByRole("button", { name: "继续运行" }));
-    await waitFor(() => expect(resumeBodies).toEqual([{}]));
+    await waitFor(() =>
+      expect(resumeBodies).toEqual([{ permissionMode: "ask", mode: "code" }]),
+    );
     await waitFor(() => expect(screen.queryByTestId("resume-banner")).toBeNull());
   });
 

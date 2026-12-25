@@ -26,6 +26,7 @@ import {
   updateSessionArchived,
   updateSessionPermissionMode,
   updateTask,
+  type ResumeOptions,
   type SendOptions,
 } from "./api.js";
 import { desktopApi, type DesktopBootstrap } from "./desktop.js";
@@ -104,6 +105,8 @@ export function useAgent() {
   const [connection, setConnection] = useState<Connection>("connecting");
   const [activity, setActivity] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resuming, setResuming] = useState(false);
+  const resumingRef = useRef(false);
   const [booting, setBooting] = useState(true);
   const [bootEpoch, setBootEpoch] = useState(0);
   const [desktopInfo, setDesktopInfo] = useState<DesktopBootstrap | null>(null);
@@ -124,6 +127,7 @@ export function useAgent() {
     setStreaming({});
     setRunId(null);
     setActiveRunPermissionMode(null);
+    setResumable(null);
     setError(null);
     setActivity(null);
     try {
@@ -549,6 +553,13 @@ export function useAgent() {
       setStreaming({});
       if (event.type === "run.completed") {
         setResumable(null);
+      } else if (
+        event.type === "run.failed" &&
+        payload.autoResume &&
+        typeof payload.autoResume === "object"
+      ) {
+        /* 已安排自动续跑：等待窗口内不显示手动「继续运行」横幅，避免闪烁。 */
+        setResumable(null);
       } else {
         /* failed / cancelled 都会落 checkpoint；run.started 时再清空。 */
         setResumable({
@@ -903,21 +914,30 @@ export function useAgent() {
     }
   }, [runId]);
 
-  /** 显式从 checkpoint 续跑：不追加用户消息，由服务端重建运行上下文。 */
-  const resume = useCallback(async (): Promise<boolean> => {
-    if (!activeId || runId) return false;
-    setError(null);
-    try {
-      const result = await resumeSession(activeId);
-      if (activeIdRef.current !== activeId) return false;
-      setRunId(result.runId);
-      setResumable(null);
-      return true;
-    } catch (cause) {
-      reportError(setError, cause);
-      return false;
-    }
-  }, [activeId, runId]);
+  /** 显式从 checkpoint 续跑：不追加用户消息，由服务端重建运行上下文。
+      调用方传入当前界面选中的审批策略/mode 时优先于 checkpoint 快照。 */
+  const resume = useCallback(
+    async (options: ResumeOptions = {}): Promise<boolean> => {
+      if (!activeId || runId || resumingRef.current) return false;
+      resumingRef.current = true;
+      setResuming(true);
+      setError(null);
+      try {
+        const result = await resumeSession(activeId, options);
+        if (activeIdRef.current !== activeId) return false;
+        setRunId(result.runId);
+        setResumable(null);
+        return true;
+      } catch (cause) {
+        reportError(setError, cause);
+        return false;
+      } finally {
+        resumingRef.current = false;
+        setResuming(false);
+      }
+    },
+    [activeId, runId],
+  );
 
   const messages = useMemo(() => {
     const base = detail?.messages ?? [];
@@ -990,6 +1010,7 @@ export function useAgent() {
     activity,
     error,
     resumable,
+    resuming,
     booting,
     loadContextUsage,
     sessionsOpen,

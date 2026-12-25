@@ -815,14 +815,17 @@ async function route(
       }
       const activeRunId = kernel.activeRunId(sessionId);
       const checkpoint = store.getLatestRunCheckpoint(sessionId);
+      const activeStatus =
+        detail.session.status === "running" ||
+        detail.session.status === "waiting_approval";
       sendOk(response, {
         ...detail,
         activeRunId,
         activeRunPermissionMode: kernel.activeRunPermissionMode(sessionId),
-        /* 仅在没有活动 run 且存在未完成 checkpoint 时提供续跑入口；
-           语义与 POST /api/sessions/:id/resume 的准入条件一致。 */
+        /* 仅在没有活动 run、会话不处于运行/待审批状态且存在未完成 checkpoint 时
+           提供续跑入口；语义与 POST /api/sessions/:id/resume 的准入条件一致。 */
         resumable:
-          activeRunId || !checkpoint
+          activeRunId || activeStatus || !checkpoint
             ? null
             : {
                 status: checkpoint.status,

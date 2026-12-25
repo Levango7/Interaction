@@ -892,6 +892,11 @@ export class AgentKernel {
     };
     const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
     if (checkpoint) run.resumeContext = this.buildResumeContext(checkpoint, run.mode);
+    this.store.recordRunSettings(sessionId, {
+      mode,
+      permissionMode,
+      reasoningEffort,
+    });
     this.runs.set(runId, run);
     this.store.updateWorkingState(sessionId, { goal: run.goal });
     this.setStatus(sessionId, "running");
@@ -987,6 +992,11 @@ export class AgentKernel {
         waitingSince: null,
         mutations: [],
       };
+      this.store.recordRunSettings(approval.sessionId, {
+        mode: run.mode,
+        permissionMode: run.permissionMode,
+        reasoningEffort: run.reasoningEffort,
+      });
       this.runs.set(run.id, run);
       recoveredFromApproval = true;
     }
@@ -1011,8 +1021,19 @@ export class AgentKernel {
       approval: resolved,
     });
 
-    /* 拒绝一张没有活 run 的旧卡：只落审批状态，不重建 run。 */
-    if (!run) return { runId: approval.runId };
+    /* 拒绝一张没有活 run 的旧卡：只落审批状态，不重建 run。
+       若会话仍停在 waiting_approval（重启后旧卡无活 run），拒绝后要放开状态，
+       否则会话既不能续跑也不能删除。 */
+    if (!run) {
+      if (
+        decision === "rejected" &&
+        !this.activeRun(approval.sessionId) &&
+        this.store.getSession(approval.sessionId)?.status === "waiting_approval"
+      ) {
+        this.setStatus(approval.sessionId, "failed");
+      }
+      return { runId: approval.runId };
+    }
 
     run.status = "running";
     if (run.waitingSince !== null) {
@@ -3730,7 +3751,8 @@ export class AgentKernel {
           error instanceof KernelError &&
           (error.code === "busy" ||
             error.code === "not_resumable" ||
-            error.code === "circuit_open")
+            error.code === "circuit_open" ||
+            error.code === "not_found")
         ) {
           return;
         }
@@ -3850,7 +3872,21 @@ export class AgentKernel {
       lastVerification: null,
       waitingSince: null,
       mutations: [],
+      ...(options.maxCost ?? this.maxCost
+        ? { costBudget: options.maxCost ?? this.maxCost }
+        : {}),
     };
+    this.store.recordRunSettings(sessionId, {
+      mode,
+      permissionMode,
+      reasoningEffort,
+    });
+    if (session.model !== modelName) {
+      const updated = this.store.updateSession(sessionId, { model: modelName });
+      if (updated) {
+        this.emit(sessionId, undefined, "session.updated", { session: updated });
+      }
+    }
     this.runs.set(runId, run);
     this.store.updateWorkingState(sessionId, { goal: run.goal });
     this.setStatus(sessionId, "running");

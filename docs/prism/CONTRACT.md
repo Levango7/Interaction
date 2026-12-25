@@ -178,6 +178,7 @@
 | `not_found` | 404 | 会话/任务/审批/草稿/路由不存在 |
 | `busy` | 409 | 会话已有活动 run / 删除运行中的会话 |
 | `already_resolved` / `stale_approval` | 409 | 审批已被处理 / 审批不属于当前活动 run |
+| `not_resumable` | 409 | `POST /resume` 时该会话没有未完成的 checkpoint |
 | `time_budget` / `cost_budget` | 409 | 超过单次 run 墙钟或成本预算 |
 | `verification_failed` / `tool_failure_loop` | 409 | 完成前核验失败 / 工具连续失败熔断 |
 | `body_too_large` | 413 | 请求体超过 1 MB |
@@ -225,6 +226,7 @@
 | 环境变量 `AGENT_AUTO_RESUME` | `1` 启用控制面自动续跑：run 因**瞬态错误**失败、且没有已落盘的写变更时，按 checkpoint 自动续跑 | 缺省关闭；用户主动发消息会取消待执行的续跑 |
 | 环境变量 `AGENT_AUTO_RESUME_MAX` / `AGENT_AUTO_RESUME_DELAY_MS` | 每个失败链最多续跑次数（缺省 1）/ 延迟毫秒（缺省 2000） | 用尽后保持 `failed` |
 | `run.started` 载荷 `autoResumed: true` | 该 run 由控制面自动续跑启动（不是用户消息触发） | 旧客户端可忽略未知字段 |
+| `run.started` 载荷 `resumed: true` | 该 run 由用户显式「继续运行」从 checkpoint 启动（不追加用户消息） | 同上 |
 | `run.failed` 载荷 `autoResume` | 已调度续跑时带 `{ attempt, delayMs }`；未调度则无此字段 | 同上 |
 | 环境变量 `AGENT_CONTEXT_TOKEN_BUDGET` | 上下文 token 预算（缺省 12000） | 缺省即旧行为的安全版 |
 | 环境变量 `AGENT_MAX_TOOL_RESULT_CHARS` | 工具结果送给模型时的字符上限（缺省 40000） | **只裁送给模型的那一份，库里原文不动** |

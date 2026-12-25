@@ -176,4 +176,72 @@ describe("显式续跑（resumeRun）", () => {
     await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
     assert.ok(resumed.runId.length > 0);
   });
+
+  it("崩溃恢复的 interrupted checkpoint 保留最近一次 run 的模式/审批策略/推理档位与工作记忆", async () => {
+    const id = session();
+    store.recordRunSettings(id, {
+      mode: "code",
+      permissionMode: "acceptEdits",
+      reasoningEffort: "high",
+    });
+    store.updateWorkingState(id, {
+      goal: "refactor the module",
+      addDecisions: ["keep public API"],
+    });
+    store.updateSession(id, { status: "running" });
+    const recovered = store.recoverInterruptedRuns();
+    assert.equal(recovered.running, 1);
+    const checkpoint = store.getLatestRunCheckpoint(id);
+    assert.equal(checkpoint?.status, "interrupted");
+    assert.equal(checkpoint?.mode, "code");
+    assert.equal(checkpoint?.permissionMode, "acceptEdits");
+    assert.equal(checkpoint?.reasoningEffort, "high");
+    assert.match(checkpoint?.workingState ?? "", /keep public API/);
+
+    const seenTools: string[] = [];
+    const model: ModelClient = {
+      name: "post-crash",
+      isDemo: true,
+      async complete(request): Promise<ModelResponse> {
+        seenTools.push(...request.tools.map((tool) => tool.name));
+        return { content: "resumed after crash", toolCalls: [] };
+      },
+    };
+    const kernel = kernelFor(model);
+    kernel.resumeRun(id);
+    await waitFor(() => (store.getSession(id)?.status === "idle" ? true : undefined));
+    /* code 模式可见 git worktree 工具但不暴露记忆工具；审批策略沿用 acceptEdits。 */
+    assert.equal(seenTools.includes("git_worktree_add"), true);
+    assert.equal(seenTools.includes("remember"), false);
+    const starts = store
+      .listEvents(id)
+      .filter((event) => event.type === "run.started")
+      .map((event) => event.payload);
+    assert.equal(starts.at(-1)?.permissionMode, "acceptEdits");
+    assert.equal(starts.at(-1)?.resumed, true);
+  });
+
+  it("没有 lastRun 记录的老库崩溃恢复回退到上一条 checkpoint 的模式设置", async () => {
+    const id = session();
+    store.updateSession(id, { status: "running" });
+    store.saveRunCheckpoint({
+      runId: "old-run",
+      sessionId: id,
+      status: "failed",
+      goal: "old goal",
+      mode: "design",
+      permissionMode: "read-only",
+      reasoningEffort: "low",
+      planSteps: [],
+      toolCounts: {},
+      mutations: [],
+      steps: 0,
+    });
+    store.recoverInterruptedRuns();
+    const checkpoint = store.getLatestRunCheckpoint(id);
+    assert.equal(checkpoint?.status, "interrupted");
+    assert.equal(checkpoint?.mode, "design");
+    assert.equal(checkpoint?.permissionMode, "read-only");
+    assert.equal(checkpoint?.reasoningEffort, "low");
+  });
 });
