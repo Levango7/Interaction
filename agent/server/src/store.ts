@@ -1358,6 +1358,14 @@ export class AgentStore {
     return rows.map(mapMemory);
   }
 
+  /** 跨作用域列出记忆（管理面板用）：按最近更新时间倒序，带上 scopes 供界面区分归属。 */
+  listAllMemories(limit: number): Memory[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM memories ORDER BY updated_at DESC LIMIT ?`)
+      .all(limit) as SqlRow[];
+    return rows.map(mapMemory);
+  }
+
   searchMemories(scopes: string[], query: string): MemoryHit[] {
     const placeholders = scopes.map(() => "?").join(",");
     const rows = this.db

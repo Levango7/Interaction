@@ -2611,3 +2611,13 @@ button.task-launch-chip:hover {
   }
 }
 
+/* 记忆与笔记 */
+.memory-text,
+.note-content {
+  white-space: pre-wrap;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+

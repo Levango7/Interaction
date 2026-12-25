@@ -7,6 +7,7 @@ import { ExtensionsView } from "./components/ExtensionsView.js";
 import { Icon } from "./components/Icon.js";
 import { Inspector } from "./components/Inspector.js";
 import { LibraryView } from "./components/LibraryView.js";
+import { MemoryView } from "./components/MemoryView.js";
 import { ProjectsView } from "./components/ProjectsView.js";
 import { RemoteView } from "./components/RemoteView.js";
 import { SchedulesView } from "./components/SchedulesView.js";
@@ -508,6 +509,8 @@ export default function App() {
             }}
             onArchive={agent.setArchived}
           />
+        ) : view === "memory" ? (
+          <MemoryView />
         ) : view === "tasks" ? (
           <TasksView
             tasks={agent.tasks}

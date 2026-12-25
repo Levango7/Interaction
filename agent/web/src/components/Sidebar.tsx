@@ -32,6 +32,7 @@ const navigation: Array<{ view: AppView; label: string; icon: IconName }> = [
   { view: "scheduled", label: "定时任务", icon: "clock" },
   { view: "extensions", label: "插件 · 技能 · MCP", icon: "sparkles" },
   { view: "library", label: "资料库", icon: "file" },
+  { view: "memory", label: "记忆 · 笔记", icon: "grid" },
   { view: "remote", label: "远程连接", icon: "globe" },
 ];
 

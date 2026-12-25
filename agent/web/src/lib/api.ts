@@ -6,6 +6,8 @@ import type {
   GitProviderStatus,
   GitRepo,
   Health,
+  Memory,
+  Note,
   PermissionMode,
   Project,
   ProjectWithWorkspaces,
@@ -246,6 +248,26 @@ export function deleteSchedule(scheduleId: string): Promise<{ deleted: true }> {
 
 export function getTools(): Promise<{ tools: ToolCatalogEntry[] }> {
   return request("/api/tools");
+}
+
+export function getMemories(): Promise<{ memories: Memory[] }> {
+  return request("/api/memories");
+}
+
+export function deleteMemory(memoryId: string): Promise<{ deleted: true }> {
+  return request("/api/memories/" + encodeURIComponent(memoryId), {
+    method: "DELETE",
+  });
+}
+
+export function getNotes(): Promise<{ notes: Note[] }> {
+  return request("/api/notes");
+}
+
+export function deleteNote(noteId: string): Promise<{ deleted: true }> {
+  return request("/api/notes/" + encodeURIComponent(noteId), {
+    method: "DELETE",
+  });
 }
 
 export function getGitStatus(): Promise<{ providers: GitProviderStatus[] }> {

@@ -84,6 +84,9 @@ describe("侧栏 IA", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "会话历史" }));
     expect(onView).toHaveBeenCalledWith("history");
+
+    await userEvent.click(screen.getByRole("button", { name: "记忆 · 笔记" }));
+    expect(onView).toHaveBeenCalledWith("memory");
   });
 
   it("不再渲染会话列表与「新建会话」行", () => {

@@ -4,6 +4,7 @@ export type AppView =
   | "tasks"
   | "scheduled"
   | "history"
+  | "memory"
   | "extensions"
   | "library"
   | "settings"

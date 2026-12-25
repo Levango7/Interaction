@@ -467,6 +467,8 @@ describe("权限模式 — HTTP 会话接口", () => {
         activeRunPermissionMode?: PermissionMode | null;
         resumable?: { status: string; goal: string; mode: string | null } | null;
         runId?: string;
+        memories?: Array<{ id: string; scope: string; text: string }>;
+        notes?: Array<{ id: string; title: string; content: string }>;
       };
       error?: { code: string; message: string };
     };
@@ -743,5 +745,21 @@ describe("权限模式 — HTTP 会话接口", () => {
     assert.equal(bad.json.error?.code, "bad_request");
     const empty = await api("PATCH", "/api/sessions/" + id, {});
     assert.equal(empty.status, 400);
+  });
+
+  it("GET /api/memories 与 /api/notes 返回列表；DELETE 不存在的条目返回 404", async () => {
+    const memories = await api("GET", "/api/memories");
+    assert.equal(memories.status, 200);
+    assert.ok(Array.isArray(memories.json.data?.memories));
+    const notes = await api("GET", "/api/notes");
+    assert.equal(notes.status, 200);
+    assert.ok(Array.isArray(notes.json.data?.notes));
+
+    const missingMemory = await api("DELETE", "/api/memories/missing-memory");
+    assert.equal(missingMemory.status, 404);
+    assert.equal(missingMemory.json.error?.code, "not_found");
+    const missingNote = await api("DELETE", "/api/notes/missing-note");
+    assert.equal(missingNote.status, 404);
+    assert.equal(missingNote.json.error?.code, "not_found");
   });
 });
