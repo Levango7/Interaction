@@ -102,6 +102,27 @@ if (config.model.provider === "openai" && config.model.apiKey) {
     }),
   );
 }
+for (const extra of config.extraModels ?? []) {
+  if (
+    config.model.provider === "openai" &&
+    config.model.apiKey &&
+    extra.name === config.model.name
+  ) {
+    throw new Error(
+      "AGENT_MODELS entry duplicates primary model name: " + extra.name,
+    );
+  }
+  models.push(
+    new OpenAIModel({
+      baseUrl: extra.baseUrl,
+      apiKey: extra.apiKey,
+      model: extra.name,
+      temperature: extra.temperature,
+      timeoutMs: extra.timeoutMs,
+      minIntervalMs: extra.minIntervalMs,
+    }),
+  );
+}
 models.push(new FakeModel());
 const model = models[0];
 if (!model) throw new Error("no model configured");

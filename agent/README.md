@@ -102,6 +102,26 @@ AGENT_MODEL_TEMPERATURE=0.2
 Secrets are read from the environment only. They are never returned by `/api/health` and
 never written to SQLite.
 
+### Extra models (`AGENT_MODELS`)
+
+Additional OpenAI-compatible models can be registered without writing keys to disk, and
+then selected per message from Composer / Tasks:
+
+```bash
+# apiKey 可直写，也可用 apiKeyEnv 指向另一个环境变量（推荐）
+export AGENT_MODELS='[
+  {"name":"deepseek-flash","baseUrl":"https://api.example.com/v1","apiKeyEnv":"DEEPSEEK_API_KEY"},
+  {"name":"qwen-plus","baseUrl":"https://dashscope.example.com/v1","apiKey":"..."}
+]'
+AGENT_VERIFIER_MODEL=deepseek-flash   # 也可指到额外模型
+```
+
+Each entry requires `name` / `baseUrl` (http/https) / `apiKey` or non-empty `apiKeyEnv`;
+optional `temperature` (0.2), `timeoutMs` (120000), `minIntervalMs` (0). Invalid JSON,
+duplicate names, reserved `prism-demo`, invalid URLs or empty keys fail startup instead of
+being silently ignored. Extra models are seeded after the primary model (`models[0]` wins
+as default when a primary key is configured; otherwise the first extra becomes default).
+
 ## Other configuration
 
 | Variable | Default | Meaning |

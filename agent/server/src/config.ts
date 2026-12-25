@@ -55,6 +55,91 @@ function envBoolean(name: string, fallback: boolean): boolean {
   return fallback;
 }
 
+/** 额外模型配置（AGENT_MODELS）：Key 只来自环境变量本身或 apiKeyEnv 指定的环境变量，不落盘。 */
+export interface ExtraModelConfig {
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  temperature: number;
+  timeoutMs: number;
+  minIntervalMs: number;
+}
+
+const RESERVED_MODEL_NAMES = new Set(["prism-demo"]);
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** 解析 AGENT_MODELS（JSON 数组）：非法配置启动即报错，不静默忽略。 */
+export function parseExtraModels(raw: string | undefined): ExtraModelConfig[] {
+  if (!raw || !raw.trim()) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("AGENT_MODELS must be valid JSON");
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error("AGENT_MODELS must be a JSON array");
+  }
+  const out: ExtraModelConfig[] = [];
+  const seen = new Set<string>();
+  for (const item of parsed) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error("AGENT_MODELS entries must be objects");
+    }
+    const entry = item as Record<string, unknown>;
+    const name = typeof entry.name === "string" ? entry.name.trim() : "";
+    if (!name) throw new Error("AGENT_MODELS entry is missing name");
+    if (RESERVED_MODEL_NAMES.has(name)) {
+      throw new Error("AGENT_MODELS name is reserved: " + name);
+    }
+    if (seen.has(name)) {
+      throw new Error("AGENT_MODELS has duplicate model name: " + name);
+    }
+    const baseUrl = typeof entry.baseUrl === "string" ? entry.baseUrl.trim() : "";
+    if (!baseUrl || !isHttpUrl(baseUrl)) {
+      throw new Error("AGENT_MODELS entry " + name + " has invalid baseUrl");
+    }
+    let apiKey = typeof entry.apiKey === "string" ? entry.apiKey.trim() : "";
+    if (!apiKey && typeof entry.apiKeyEnv === "string" && entry.apiKeyEnv.trim()) {
+      apiKey = envString(entry.apiKeyEnv.trim()) ?? "";
+    }
+    if (!apiKey) {
+      throw new Error(
+        "AGENT_MODELS entry " + name + " has no apiKey (or apiKeyEnv is empty)",
+      );
+    }
+    const readNumber = (field: string, fallback: number, min: number): number => {
+      const value = entry[field];
+      if (value === undefined || value === null) return fallback;
+      if (typeof value !== "number" || !Number.isFinite(value) || value < min) {
+        throw new Error("AGENT_MODELS entry " + name + " has invalid " + field);
+      }
+      return value;
+    };
+    seen.add(name);
+    out.push({
+      name,
+      baseUrl,
+      apiKey,
+      temperature: readNumber("temperature", 0.2, 0),
+      timeoutMs: readNumber("timeoutMs", 120_000, 1000),
+      minIntervalMs: readNumber("minIntervalMs", 0, 0),
+    });
+  }
+  return out;
+}
+
 /** 从 package.json 原文里取出合法版本号；内容损坏或缺字段一律视为「没有版本」。 */
 export function parsePackageVersion(raw: string): string | null {
   try {
@@ -141,6 +226,8 @@ export interface AppConfig {
     /** 用户/宿主配置的单价；两档都配齐才有，否则 undefined（不内置价表）。 */
     pricing?: ModelPricing;
   };
+  /** 额外模型（AGENT_MODELS）：Key 只来自环境变量，仅内存持有。 */
+  extraModels?: ExtraModelConfig[];
   maxSteps: number;
   maxContextMessages: number;
   /** 并发 run 上限（调度层）；缺省 4。 */
@@ -224,6 +311,7 @@ export function loadConfig(): AppConfig {
     "::1",
   ]).map((item) => item.toLowerCase());
   const pricing = readPricing();
+  const extraModels = parseExtraModels(envString("AGENT_MODELS"));
 
   return {
     host,
@@ -251,6 +339,7 @@ export function loadConfig(): AppConfig {
       minIntervalMs: envNumber("AGENT_MODEL_MIN_INTERVAL_MS", 0),
       ...(pricing ? { pricing } : {}),
     },
+    ...(extraModels.length ? { extraModels } : {}),
     maxSteps: envNumber("AGENT_MAX_STEPS", 12),
     maxContextMessages: envNumber("AGENT_MAX_CONTEXT_MESSAGES", 80),
     maxConcurrent: envNumber("AGENT_MAX_CONCURRENT", 4),
