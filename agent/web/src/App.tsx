@@ -11,6 +11,7 @@ import { ProjectsView } from "./components/ProjectsView.js";
 import { RemoteView } from "./components/RemoteView.js";
 import { SchedulesView } from "./components/SchedulesView.js";
 import { SearchPalette } from "./components/SearchPalette.js";
+import { SessionHistoryView } from "./components/SessionHistoryView.js";
 import { SessionMenu } from "./components/SessionMenu.js";
 import { SessionTitle } from "./components/SessionTitle.js";
 import { SettingsView } from "./components/SettingsView.js";
@@ -423,6 +424,7 @@ export default function App() {
                 activeId={agent.activeId}
                 onSelect={(id) => void agent.selectSession(id)}
                 onNew={() => void agent.createNewSession()}
+                onHistory={() => setView("history")}
                 onDelete={(id) => {
                   const target = agent.sessions.find((item) => item.id === id);
                   if (
@@ -490,6 +492,17 @@ export default function App() {
             onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
             onCreateProject={agent.createNewProject}
             onCreateWorkspace={agent.createNewWorkspace}
+          />
+        ) : view === "history" ? (
+          <SessionHistoryView
+            sessions={agent.allSessions}
+            projects={agent.projects}
+            activeId={agent.activeId}
+            onOpen={(id) => {
+              void agent.selectSession(id);
+              setView("chat");
+            }}
+            onArchive={agent.setArchived}
           />
         ) : view === "tasks" ? (
           <TasksView

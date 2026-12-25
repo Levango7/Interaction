@@ -3,6 +3,7 @@ export type AppView =
   | "projects"
   | "tasks"
   | "scheduled"
+  | "history"
   | "extensions"
   | "library"
   | "settings"

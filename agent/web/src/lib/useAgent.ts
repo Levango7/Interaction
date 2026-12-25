@@ -23,6 +23,7 @@ import {
   streamEvents,
   cancelRun,
   renameSession,
+  updateSessionArchived,
   updateSessionPermissionMode,
   updateTask,
   type SendOptions,
@@ -784,6 +785,28 @@ export function useAgent() {
     [activeId],
   );
 
+  const setArchived = useCallback(
+    async (id: string, archived: boolean): Promise<boolean> => {
+      setError(null);
+      try {
+        const { session } = await updateSessionArchived(id, archived);
+        setSessions((current) =>
+          current.map((item) => (item.id === id ? session : item)),
+        );
+        setDetail((current) =>
+          current && current.session.id === id
+            ? { ...current, session }
+            : current,
+        );
+        return true;
+      } catch (cause) {
+        reportError(setError, cause);
+        return false;
+      }
+    },
+    [],
+  );
+
   const removeSession = useCallback(
     async (id: string): Promise<boolean> => {
       setError(null);
@@ -989,6 +1012,7 @@ export function useAgent() {
     stop,
     resume,
     rename,
+    setArchived,
     removeSession,
     clearError: () => setError(null),
     retryBootstrap: () => setBootEpoch((value) => value + 1),

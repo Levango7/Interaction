@@ -190,6 +190,18 @@ function fetchRouter(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
       }
       return Promise.resolve(apply());
     }
+    if (method === "PATCH" && typeof body.archived === "boolean") {
+      const archived = body.archived;
+      sessions = sessions.map((item) =>
+        item.id === id ? { ...item, archived } : item,
+      );
+      return Promise.resolve(
+        jsonResponse({
+          ok: true,
+          data: { session: sessions.find((item) => item.id === id) },
+        }),
+      );
+    }
   }
 
   const messagePath = /^\/api\/sessions\/([^/?]+)\/messages$/.exec(url);
@@ -491,5 +503,26 @@ describe("权限模式四档（PR-006）", () => {
       ).toBeInTheDocument(),
     );
     expect(screen.getAllByText("写入文件").length).toBeGreaterThan(0);
+  });
+
+  it("侧栏可进会话历史；归档走 PATCH 并同步列表与筛选", async () => {
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "会话历史" }));
+    expect(
+      await screen.findByRole("heading", { name: "会话历史" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("询问会话")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "归档会话 询问会话" }));
+    await waitFor(() =>
+      expect(sessions.find((item) => item.id === "s-ask")?.archived).toBe(true),
+    );
+    expect(
+      await screen.findByRole("button", { name: "取消归档会话 询问会话" }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /^已归档/ }));
+    expect(screen.getByText("询问会话")).toBeInTheDocument();
+    expect(screen.queryByText("计划会话")).toBeNull();
   });
 });

@@ -397,6 +397,19 @@ export function updateSessionPermissionMode(
   );
 }
 
+export function updateSessionArchived(
+  sessionId: string,
+  archived: boolean,
+): Promise<{ session: Session }> {
+  return request<{ session: Session }>(
+    "/api/sessions/" + encodeURIComponent(sessionId),
+    {
+      method: "PATCH",
+      body: JSON.stringify({ archived }),
+    },
+  );
+}
+
 export function resolveApproval(
   approvalId: string,
   decision: "approve" | "reject",

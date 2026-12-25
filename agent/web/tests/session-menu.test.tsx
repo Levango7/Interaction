@@ -76,4 +76,48 @@ describe("会话切换器", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("menu", { name: "会话列表" })).toBeNull();
   });
+
+  it("默认列表过滤已归档会话，并可进入全部会话历史", async () => {
+    const onHistory = vi.fn();
+    const archived = {
+      ...session("s3", "已归档会话", 3000),
+      archived: true,
+    };
+    render(
+      <SessionMenu
+        sessions={[
+          session("s1", "当前会话", 1000),
+          session("s2", "普通会话", 2000),
+          archived,
+        ]}
+        activeId="s1"
+        onSelect={() => undefined}
+        onNew={() => undefined}
+        onHistory={onHistory}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
+    expect(screen.queryByRole("menuitemradio", { name: /已归档会话/ })).toBeNull();
+    expect(screen.getByRole("menuitemradio", { name: /普通会话/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: /查看全部会话/ }));
+    expect(onHistory).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu", { name: "会话列表" })).toBeNull();
+  });
+
+  it("当前会话即使已归档也保留在切换器里", async () => {
+    const archived = {
+      ...session("s1", "已归档当前", 1000),
+      archived: true,
+    };
+    render(
+      <SessionMenu
+        sessions={[archived]}
+        activeId="s1"
+        onSelect={() => undefined}
+        onNew={() => undefined}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
+    expect(screen.getByRole("menuitemradio", { name: /已归档当前/ })).toBeInTheDocument();
+  });
 });

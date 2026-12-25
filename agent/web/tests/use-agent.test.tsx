@@ -27,6 +27,7 @@ vi.mock("../src/lib/api.js", async (importOriginal) => {
     sendMessage: vi.fn(),
     streamEvents: vi.fn(),
     updateSessionPermissionMode: vi.fn(),
+    updateSessionArchived: vi.fn(),
     deleteSession: vi.fn(),
     resolveApproval: vi.fn(),
     resumeSession: vi.fn(),
@@ -354,5 +355,28 @@ describe("useAgent", () => {
       });
     });
     expect(result.current.resumable).toBeNull();
+  });
+
+  it("setArchived 同步会话列表与当前详情；拒绝时返回 false 并给出错误", async () => {
+    const { result } = await boot();
+    vi.mocked(api.updateSessionArchived).mockResolvedValueOnce({
+      session: { ...SESSION_A, archived: true },
+    });
+    await act(async () => {
+      expect(await result.current.setArchived("s1", true)).toBe(true);
+    });
+    expect(api.updateSessionArchived).toHaveBeenCalledWith("s1", true);
+    expect(result.current.allSessions.find((item) => item.id === "s1")?.archived).toBe(
+      true,
+    );
+    expect(result.current.activeSession?.archived).toBe(true);
+
+    vi.mocked(api.updateSessionArchived).mockRejectedValueOnce(
+      new ApiError(409, "busy", "cannot archive an active session"),
+    );
+    await act(async () => {
+      expect(await result.current.setArchived("s1", true)).toBe(false);
+    });
+    expect(result.current.error).toBeTruthy();
   });
 });

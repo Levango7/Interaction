@@ -838,8 +838,14 @@ async function route(
       const body = objectBody(await readBody(request, config.bodyLimitBytes));
       const hasTitle = body.title !== undefined;
       const hasMode = body.permissionMode !== undefined;
-      if (!hasTitle && !hasMode) {
-        sendError(response, 400, "bad_request", "title or permissionMode is required");
+      const hasArchived = body.archived !== undefined;
+      if (!hasTitle && !hasMode && !hasArchived) {
+        sendError(
+          response,
+          400,
+          "bad_request",
+          "title, permissionMode or archived is required",
+        );
         return;
       }
       let mode: PermissionMode | undefined;
@@ -855,6 +861,14 @@ async function route(
         }
         mode = body.permissionMode;
       }
+      let archived: boolean | undefined;
+      if (hasArchived) {
+        if (typeof body.archived !== "boolean") {
+          sendError(response, 400, "bad_request", "archived must be a boolean");
+          return;
+        }
+        archived = body.archived;
+      }
       if (hasTitle) {
         if (typeof body.title !== "string") {
           sendError(response, 400, "bad_request", "title must be a string");
@@ -863,6 +877,7 @@ async function route(
         kernel.renameSession(sessionId, body.title);
       }
       if (mode) kernel.setPermissionMode(sessionId, mode);
+      if (archived !== undefined) kernel.setArchived(sessionId, archived);
       sendOk(response, { session: store.getSession(sessionId) });
       return;
     }
