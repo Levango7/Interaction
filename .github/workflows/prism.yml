@@ -103,3 +103,14 @@ jobs:
 
       - name: Desktop model profile storage tests (migration + key isolation)
         run: node --test desktop/scripts/test-model-profiles.mjs
+
+      - name: Agent Web true-browser E2E (Chrome headless + CDP)
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1 \
+            && [ ! -x /usr/bin/google-chrome-stable ] \
+            && ! command -v chromium >/dev/null 2>&1 \
+            && ! command -v chromium-browser >/dev/null 2>&1; then
+            echo "SKIP: no Chrome/Chromium on runner"
+            exit 0
+          fi
+          node scripts/agent-browser-e2e.mjs
