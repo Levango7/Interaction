@@ -119,6 +119,7 @@ function mapTask(row: SqlRow): Task {
     title: asString(row.title),
     status: asString(row.status, "todo") as Task["status"],
     scheduleAt: scheduleAt || null,
+    sessionId: row.session_id ? asString(row.session_id) : null,
     createdAt: asNumber(row.created_at),
     updatedAt: asNumber(row.updated_at),
   };
@@ -610,6 +611,7 @@ const SCHEMA_STATEMENTS = [
     title TEXT NOT NULL,
     status TEXT NOT NULL,
     schedule_at INTEGER,
+    session_id TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
@@ -695,6 +697,8 @@ export class AgentStore {
       "ALTER TABLE sessions ADD COLUMN last_run_mode TEXT",
       "ALTER TABLE sessions ADD COLUMN last_run_permission_mode TEXT",
       "ALTER TABLE sessions ADD COLUMN last_run_reasoning_effort TEXT",
+      /* 老库平滑升级：任务关联启动会话（可空）。 */
+      "ALTER TABLE tasks ADD COLUMN session_id TEXT",
       "ALTER TABLE messages ADD COLUMN parts TEXT",
       "ALTER TABLE run_checkpoints ADD COLUMN working_state TEXT",
       "ALTER TABLE run_checkpoints ADD COLUMN mode TEXT",
@@ -1928,6 +1932,7 @@ export class AgentStore {
     workspaceId: string;
     title: string;
     scheduleAt?: number | null;
+    sessionId?: string | null;
   }): Task {
     const now = Date.now();
     const task: Task = {
@@ -1937,14 +1942,15 @@ export class AgentStore {
       title: input.title.trim() || "未命名任务",
       status: "todo",
       scheduleAt: input.scheduleAt ?? null,
+      sessionId: input.sessionId ?? null,
       createdAt: now,
       updatedAt: now,
     };
     this.db
       .prepare(
         `INSERT INTO tasks
-         (id, project_id, workspace_id, title, status, schedule_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, project_id, workspace_id, title, status, schedule_at, session_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         task.id,
@@ -1953,6 +1959,7 @@ export class AgentStore {
         task.title,
         task.status,
         task.scheduleAt,
+        task.sessionId ?? null,
         task.createdAt,
         task.updatedAt,
       );
@@ -1968,7 +1975,7 @@ export class AgentStore {
 
   updateTask(
     id: string,
-    patch: Partial<Pick<Task, "title" | "status" | "scheduleAt">>,
+    patch: Partial<Pick<Task, "title" | "status" | "scheduleAt" | "sessionId">>,
   ): Task | undefined {
     const current = this.getTask(id);
     if (!current) return undefined;
@@ -1979,10 +1986,17 @@ export class AgentStore {
     };
     this.db
       .prepare(
-        `UPDATE tasks SET title = ?, status = ?, schedule_at = ?, updated_at = ?
-         WHERE id = ?`,
+        `UPDATE tasks SET title = ?, status = ?, schedule_at = ?, session_id = ?,
+         updated_at = ? WHERE id = ?`,
       )
-      .run(next.title, next.status, next.scheduleAt, next.updatedAt, id);
+      .run(
+        next.title,
+        next.status,
+        next.scheduleAt,
+        next.sessionId ?? null,
+        next.updatedAt,
+        id,
+      );
     return next;
   }
 

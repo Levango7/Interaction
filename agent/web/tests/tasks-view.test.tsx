@@ -29,7 +29,8 @@ function renderTasks(overrides: Partial<TasksViewProps> = {}) {
     models: [{ name: "deepseek-v4", demo: true }],
     defaultModel: "deepseek-v4",
     onPermissionModeChange: vi.fn(),
-    onStartTask: vi.fn().mockResolvedValue(true),
+    onStartTask: vi.fn().mockResolvedValue("s-1"),
+    onLinkSession: vi.fn().mockResolvedValue(true),
     onAdd: vi.fn().mockResolvedValue(task()),
     onStatus: vi.fn(),
     onRemove: vi.fn(),
@@ -56,6 +57,24 @@ describe("任务页", () => {
       { model: "deepseek-v4" },
     );
     expect(props.onStatus).toHaveBeenCalledWith("t1", "doing");
+    expect(props.onLinkSession).toHaveBeenCalledWith("t1", "s-1");
+  });
+
+  it("关联了会话的任务可以一键打开对应会话；未关联的任务不显示入口", async () => {
+    const onOpenSession = vi.fn();
+    renderTasks({
+      tasks: [
+        task({ id: "t1", title: "有关联任务", sessionId: "s-9" }),
+        task({ id: "t2", title: "无关联任务" }),
+      ],
+      onOpenSession,
+    });
+    const open = screen.getByRole("button", { name: "打开任务会话 有关联任务" });
+    expect(
+      screen.queryByRole("button", { name: "打开任务会话 无关联任务" }),
+    ).toBeNull();
+    await userEvent.click(open);
+    expect(onOpenSession).toHaveBeenCalledWith("s-9");
   });
 
   it("模板点击只填入输入框，不直接提交", async () => {

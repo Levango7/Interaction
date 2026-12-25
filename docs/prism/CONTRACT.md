@@ -126,8 +126,8 @@
 | POST | `/api/projects` | `{ name, workspaceRoot? }` 建项目与默认工作区 |
 | POST | `/api/projects/:id/workspaces` | `{ name, root, isDefault? }` |
 | GET | `/api/tasks?projectId=&workspaceId=` | 任务列表 |
-| POST | `/api/tasks` | `{ projectId, workspaceId, title, scheduleAt? }` |
-| PATCH | `/api/tasks/:id` | 改 title / status / scheduleAt |
+| POST | `/api/tasks` | `{ projectId, workspaceId, title, scheduleAt?, sessionId? }`（`sessionId` 必须指向已存在会话，否则 400） |
+| PATCH | `/api/tasks/:id` | 改 title / status / scheduleAt / sessionId（传 `null` 解除关联，不存在的 sessionId 返回 400） |
 | DELETE | `/api/tasks/:id` | 删任务 |
 | GET | `/api/workspaces/:id/files?path=.` | **只读**文件列表 |
 | GET | `/api/sessions` | 会话列表 |

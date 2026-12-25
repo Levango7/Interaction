@@ -763,11 +763,24 @@ async function route(
     }
     const scheduleAt =
       typeof body.scheduleAt === "number" ? body.scheduleAt : null;
+    let sessionId: string | null = null;
+    if (body.sessionId !== undefined && body.sessionId !== null) {
+      if (typeof body.sessionId !== "string") {
+        sendError(response, 400, "bad_request", "sessionId must be a string");
+        return;
+      }
+      if (!store.getSession(body.sessionId)) {
+        sendError(response, 400, "bad_request", "session not found");
+        return;
+      }
+      sessionId = body.sessionId;
+    }
     const task = store.createTask({
       projectId,
       workspaceId,
       title: body.title,
       scheduleAt,
+      sessionId,
     });
     sendOk(response, { task }, 201);
     return;
@@ -786,6 +799,7 @@ async function route(
         title?: string;
         status?: "todo" | "doing" | "done";
         scheduleAt?: number | null;
+        sessionId?: string | null;
       } = {};
       if (typeof body.title === "string" && body.title.trim()) {
         patch.title = body.title.trim().slice(0, 160);
@@ -795,6 +809,19 @@ async function route(
       }
       if (typeof body.scheduleAt === "number" || body.scheduleAt === null) {
         patch.scheduleAt = body.scheduleAt as number | null;
+      }
+      if (body.sessionId === null) {
+        patch.sessionId = null;
+      } else if (body.sessionId !== undefined) {
+        if (typeof body.sessionId !== "string") {
+          sendError(response, 400, "bad_request", "sessionId must be a string");
+          return;
+        }
+        if (!store.getSession(body.sessionId)) {
+          sendError(response, 400, "bad_request", "session not found");
+          return;
+        }
+        patch.sessionId = body.sessionId;
       }
       const task = store.updateTask(taskId, patch);
       if (!task) {

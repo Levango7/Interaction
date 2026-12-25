@@ -188,6 +188,7 @@ export function createTask(input: {
   workspaceId: string;
   title: string;
   scheduleAt?: number | null;
+  sessionId?: string | null;
 }): Promise<{ task: Task }> {
   return request("/api/tasks", {
     method: "POST",
@@ -197,7 +198,7 @@ export function createTask(input: {
 
 export function updateTask(
   taskId: string,
-  patch: Partial<Pick<Task, "title" | "status" | "scheduleAt">>,
+  patch: Partial<Pick<Task, "title" | "status" | "scheduleAt" | "sessionId">>,
 ): Promise<{ task: Task }> {
   return request("/api/tasks/" + encodeURIComponent(taskId), {
     method: "PATCH",
