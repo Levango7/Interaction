@@ -33,6 +33,10 @@ const { LocalShellExecutor } = require("./lib/shell-executor.js");
 const {
   loadModelConfig,
   saveModelConfig,
+  getModelProfile,
+  saveModelProfile,
+  setActiveModelProfile,
+  deleteModelProfile,
 } = require("./lib/model-config.js");
 const { testModelConnection } = require("./lib/model-probe.js");
 const {
@@ -393,10 +397,10 @@ ipcMain.handle("prism:bootstrap", async (event) => {
   };
 });
 
-ipcMain.handle("prism:get-model-config", async (event) => {
-  assertTrustedSender(event);
-  const model = loadModelConfig();
+function presentModelConfig(model) {
   return {
+    profileId: model.profileId,
+    profileName: model.profileName,
     base: model.base,
     model: model.model,
     temperature: model.temperature,
@@ -404,7 +408,84 @@ ipcMain.handle("prism:get-model-config", async (event) => {
     priceInput: model.priceInput ?? null,
     priceOutput: model.priceOutput ?? null,
     currency: model.currency ?? "¥",
+    activeId: model.activeId,
+    profiles: model.profiles,
   };
+}
+
+async function restartKernelAndReload() {
+  await restartKernel();
+  // 内核换端口了 ⇒ 主窗口要重新加载到新地址，渲染进程才能拿到新的 token。
+  if (win && kernelInfo) {
+    win.loadURL(kernelInfo.base + "/");
+  }
+  if (setupWindow && !setupWindow.isDestroyed()) {
+    setupWindow.close();
+    setupWindow = null;
+  }
+}
+
+function modelError(error, fallbackCode) {
+  return {
+    ok: false,
+    message: error instanceof Error ? error.message : String(error),
+    code: error && error.code ? error.code : fallbackCode,
+  };
+}
+
+ipcMain.handle("prism:get-model-config", async (event) => {
+  assertTrustedSender(event);
+  return presentModelConfig(loadModelConfig());
+});
+
+ipcMain.handle("prism:list-model-profiles", async (event) => {
+  assertTrustedSender(event);
+  const model = loadModelConfig();
+  return { activeId: model.activeId, profiles: model.profiles };
+});
+
+ipcMain.handle("prism:set-model-profile", async (event, payload) => {
+  assertTrustedSender(event);
+  const input = payload && typeof payload === "object" ? payload : {};
+  try {
+    const before = loadModelConfig();
+    const targetId =
+      typeof input.id === "string" && input.id ? input.id : null;
+    const touchesActive = targetId !== null && targetId === before.activeId;
+    const saved = saveModelProfile(input);
+    if (touchesActive) await restartKernelAndReload();
+    return {
+      ok: true,
+      restarted: touchesActive,
+      profile: saved,
+    };
+  } catch (error) {
+    return modelError(error, "save_failed");
+  }
+});
+
+ipcMain.handle("prism:set-active-model-profile", async (event, id) => {
+  assertTrustedSender(event);
+  try {
+    const saved = setActiveModelProfile(String(id || ""));
+    await restartKernelAndReload();
+    return { ok: true, profile: saved };
+  } catch (error) {
+    return modelError(error, "switch_failed");
+  }
+});
+
+ipcMain.handle("prism:delete-model-profile", async (event, id) => {
+  assertTrustedSender(event);
+  try {
+    const before = loadModelConfig();
+    const targetId = String(id || "");
+    const saved = deleteModelProfile(targetId);
+    if (before.activeId === targetId) await restartKernelAndReload();
+    return { ok: true, profile: saved };
+  } catch (error) {
+    return modelError(error, "delete_failed");
+  }
 });
 
 ipcMain.handle("prism:set-model-config", async (event, payload) => {
@@ -412,29 +493,20 @@ ipcMain.handle("prism:set-model-config", async (event, payload) => {
   const input = payload && typeof payload === "object" ? payload : {};
   try {
     const saved = saveModelConfig(input);
-    await restartKernel();
-    // 内核换端口了 ⇒ 主窗口要重新加载到新地址，渲染进程才能拿到新的 token。
-    if (win && kernelInfo) {
-      win.loadURL(kernelInfo.base + "/");
-    }
-    if (setupWindow && !setupWindow.isDestroyed()) {
-      setupWindow.close();
-      setupWindow = null;
-    }
+    await restartKernelAndReload();
     return { ok: true, hasKey: saved.hasKey };
   } catch (error) {
-    return {
-      ok: false,
-      message: error instanceof Error ? error.message : String(error),
-      code: error && error.code ? error.code : "save_failed",
-    };
+    return modelError(error, "save_failed");
   }
 });
 
 ipcMain.handle("prism:test-model-connection", async (event, payload) => {
   assertTrustedSender(event);
   const input = payload && typeof payload === "object" ? payload : {};
-  const saved = loadModelConfig();
+  const saved =
+    (typeof input.profileId === "string" && input.profileId
+      ? getModelProfile(input.profileId)
+      : null) ?? loadModelConfig();
   const base =
     typeof input.base === "string" && input.base.trim()
       ? input.base.trim()

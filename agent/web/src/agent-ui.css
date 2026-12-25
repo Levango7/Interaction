@@ -1738,6 +1738,30 @@ button.task-launch-chip:hover {
   color: var(--muted-2);
 }
 
+.model-profile-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.model-profile-select {
+  flex: 1;
+  min-width: 180px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.model-profile-row .button {
+  height: 36px;
+}
+
 .model-setup input:hover {
   border-color: var(--line-strong);
 }

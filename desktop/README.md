@@ -106,13 +106,17 @@ npm run dist     # 产出 NSIS 安装包（…-setup.exe）+ 便携版（…-por
 
 - **API Key 不进渲染进程**：只在主进程与系统密钥库之间流动，用 safeStorage 加密后落 userData。
   渲染进程只能读到「有没有配 Key」这个布尔值。
+- **多模型配置（profile）**：设置页「模型设置」可保存多个 profile（名称 / Base URL / 模型名 /
+  单价 / Key），切换即更新 `activeId` 并重启内核。每个 profile 的 Key 独立加密存储：
+  默认 profile 沿用 `model-key.enc`，其余为 `model-key-<id>.enc`；老的「单对象」配置读取时
+  自动迁移为默认 profile，旧 IPC 行为不变。
 - **代码托管 token 同一套纪律**：GitHub / GitLab / Gitee 的访问令牌经 IPC 交主进程，
   safeStorage 加密为 `git-tokens.enc`（0600，fail-closed），启动/重启内核时由主进程
   回填给内核；渲染进程读不回明文。浏览器态（无桌面壳）只存在内核进程内存里，重启即失效。
 - **拿不到系统加密能力就不存**（fail-closed）：宁可保存失败，也不把 Key 写成明文文件。
 - **卸载保留数据、只清凭据**：配置、工作区与数据库都在 `app.getPath("userData")` 下，NSIS 配了
   `deleteAppDataOnUninstall: false`，卸载**不删**工作区文件、数据库与历史记录；
-  `scripts/nsis/installer.nsh`（`build.nsis.include`）在卸载时只删凭据文件 `model-key.enc` /
+  `scripts/nsis/installer.nsh`（`build.nsis.include`）在卸载时只删凭据文件 `model-key*.enc` /
   `git-tokens.enc`，卸载欢迎页写明数据保留位置与彻底删除方式。需要彻底清除时，请在卸载后手动删除
   `%APPDATA%\prism-agent-desktop`（旧工坊目录与本应用无关，不会读写）。
 - **「先用演示内核」也是一条正经出路**：不填 Key 也能把会话、工具、审批全链路跑通。
