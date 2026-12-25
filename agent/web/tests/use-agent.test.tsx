@@ -29,6 +29,7 @@ vi.mock("../src/lib/api.js", async (importOriginal) => {
     updateSessionPermissionMode: vi.fn(),
     deleteSession: vi.fn(),
     resolveApproval: vi.fn(),
+    resumeSession: vi.fn(),
     renameSession: vi.fn(),
     cancelRun: vi.fn(),
     createTask: vi.fn(),
@@ -291,5 +292,67 @@ describe("useAgent", () => {
       expect.objectContaining({ parts }),
     );
     expect(result.current.runId).toBe("run-img");
+  });
+
+  it("会话详情的 resumable 快照进入状态；resume 调用续跑接口并带上活动 run", async () => {
+    vi.mocked(api.getSession).mockImplementation(async (id: string) => ({
+      ...makeDetail(id === SESSION_B.id ? SESSION_B : SESSION_A, 5),
+      resumable: {
+        status: "failed",
+        goal: "fix the build",
+        lastError: "ECONNRESET",
+        mode: "code",
+        updatedAt: 1,
+      },
+    }));
+    vi.mocked(api.resumeSession).mockResolvedValue({ runId: "run-resumed" });
+    const { result } = await boot();
+    expect(result.current.resumable?.status).toBe("failed");
+
+    await act(async () => {
+      expect(await result.current.resume()).toBe(true);
+    });
+    expect(api.resumeSession).toHaveBeenCalledWith("s1");
+    expect(result.current.runId).toBe("run-resumed");
+    expect(result.current.resumable).toBeNull();
+  });
+
+  it("run.failed 给出可续跑提示，run.completed 清空；续跑失败写中文错误", async () => {
+    const { result } = await boot();
+    const onEvent = streamCalls[0]!.onEvent;
+    await act(async () => {
+      onEvent({
+        seq: 6,
+        sessionId: "s1",
+        type: "run.failed",
+        payload: { runId: "r1", message: "ECONNRESET" },
+        createdAt: 0,
+      });
+    });
+    expect(result.current.resumable?.status).toBe("failed");
+    expect(result.current.error).toBeTruthy();
+
+    vi.mocked(api.resumeSession).mockRejectedValueOnce(
+      new ApiError(409, "not_resumable", "no resumable checkpoint"),
+    );
+    await act(async () => {
+      expect(await result.current.resume()).toBe(false);
+    });
+    expect(result.current.resumable?.status).toBe("failed");
+
+    vi.mocked(api.resumeSession).mockResolvedValueOnce({ runId: "r2" });
+    await act(async () => {
+      expect(await result.current.resume()).toBe(true);
+    });
+    await act(async () => {
+      onEvent({
+        seq: 7,
+        sessionId: "s1",
+        type: "run.completed",
+        payload: { runId: "r2" },
+        createdAt: 0,
+      });
+    });
+    expect(result.current.resumable).toBeNull();
   });
 });

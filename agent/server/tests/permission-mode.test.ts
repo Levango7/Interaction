@@ -465,6 +465,8 @@ describe("权限模式 — HTTP 会话接口", () => {
         events?: Array<{ type: string; payload: { type?: string } }>;
         activeRunId?: string | null;
         activeRunPermissionMode?: PermissionMode | null;
+        resumable?: { status: string; goal: string; mode: string | null } | null;
+        runId?: string;
       };
       error?: { code: string; message: string };
     };
@@ -706,5 +708,20 @@ describe("权限模式 — HTTP 会话接口", () => {
     assert.equal(read.modes.plan.blocked, false);
     assert.equal(read.modes.acceptEdits.approvalRequired, false);
     assert.equal(read.source, "builtin");
+  });
+
+  it("POST /api/sessions/:id/resume：无 checkpoint 返回 409；详情暴露 resumable 字段", async () => {
+    const id = await createSession();
+    const detail = await api("GET", "/api/sessions/" + id);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.json.data?.resumable ?? null, null);
+
+    const none = await api("POST", "/api/sessions/" + id + "/resume", {});
+    assert.equal(none.status, 409);
+    assert.equal(none.json.error?.code, "not_resumable");
+
+    const bad = await api("POST", "/api/sessions/" + id + "/resume", { mode: "chaos" });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.json.error?.code, "invalid_mode");
   });
 });

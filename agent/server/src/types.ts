@@ -294,6 +294,12 @@ export interface RunCheckpoint {
   sessionId: string;
   status: "interrupted" | "failed" | "cancelled";
   goal: string;
+  /** 失败那次 run 的 agent mode；旧 checkpoint 行没有该列，恢复时回退到 work。 */
+  mode?: "code" | "work" | "design";
+  /** 失败那次 run 生效的审批策略（含单次覆盖）；旧行缺省时恢复回退到会话设置。 */
+  permissionMode?: PermissionMode;
+  /** 失败那次 run 的推理档位；旧行缺省时恢复回退到 medium。 */
+  reasoningEffort?: "low" | "medium" | "high";
   planSteps: PlanStep[];
   /**
    * 权威跨 run 状态的序列化快照（working_states 整表）。

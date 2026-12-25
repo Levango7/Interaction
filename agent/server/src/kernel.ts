@@ -2816,6 +2816,9 @@ export class AgentKernel {
       sessionId: run.sessionId,
       status,
       goal: run.goal,
+      mode: run.mode,
+      permissionMode: run.permissionMode,
+      reasoningEffort: run.reasoningEffort,
       planSteps: plan.steps,
       workingState,
       lastError,
@@ -3697,8 +3700,16 @@ export class AgentKernel {
     const timer = setTimeout(() => {
       this.autoResumeTimers.delete(run.sessionId);
       try {
-        this.startResumedRun(run.sessionId, options);
+        this.resumeRun(run.sessionId, options, { auto: true });
       } catch (error) {
+        if (
+          error instanceof KernelError &&
+          (error.code === "busy" ||
+            error.code === "not_resumable" ||
+            error.code === "circuit_open")
+        ) {
+          return;
+        }
         console.warn(
           "[prism-agent] auto resume failed for session " +
             run.sessionId +
@@ -3712,25 +3723,80 @@ export class AgentKernel {
     return { attempt, delayMs: config.delayMs };
   }
 
-  /** 从 checkpoint 续跑：不追加用户消息，goal 沿用原目标。 */
-  private startResumedRun(sessionId: string, options: RunOptions): void {
-    const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
-    if (!checkpoint) return;
+  /**
+   * 从 checkpoint 续跑：不追加用户消息，goal 沿用原目标。
+   * 用户显式「继续」与自动续跑共用同一实现，区别只在 run.started 的标记与续跑预算。
+   */
+  resumeRun(
+    sessionId: string,
+    options: RunOptions = {},
+    meta: { auto?: boolean } = {},
+  ): { runId: string } {
     const session = this.store.getSession(sessionId);
-    if (!session) return;
+    if (!session) throw new KernelError("session not found", 404, "not_found");
+    const checkpoint = this.store.getLatestRunCheckpoint(sessionId);
+    if (!checkpoint) {
+      throw new KernelError("no resumable checkpoint", 409, "not_resumable");
+    }
     if (session.status === "running" || session.status === "waiting_approval") {
-      return;
+      throw new KernelError("session already has an active run", 409, "busy");
     }
     for (const run of this.runs.values()) {
-      if (run.sessionId === sessionId && run.status !== "completed") return;
+      if (run.sessionId === sessionId && run.status !== "completed") {
+        throw new KernelError("session already has an active run", 409, "busy");
+      }
     }
-    // 重试熔断：开路期间跳过续跑（注定失败的瞬态重试不再安排）。
-    if (this.scheduler.isOpen()) return;
-    this.closeOrphanedToolCalls(sessionId, undefined, "previous_run_interrupted");
+    // 重试熔断：开路期间拒绝续跑（注定失败的瞬态重试不再安排）。
+    if (this.scheduler.isOpen()) {
+      throw new KernelError("circuit breaker open", 503, "circuit_open");
+    }
     const modelName =
-      options.model && this.models.has(options.model)
-        ? options.model
-        : this.defaultModelName;
+      options.model ??
+      (this.models.has(session.model) ? session.model : this.defaultModelName);
+    if (!this.models.has(modelName)) {
+      throw new KernelError("unknown model", 400, "unknown_model");
+    }
+    const reasoningEffort =
+      options.reasoningEffort ?? checkpoint.reasoningEffort ?? "medium";
+    if (
+      reasoningEffort !== "low" &&
+      reasoningEffort !== "medium" &&
+      reasoningEffort !== "high"
+    ) {
+      throw new KernelError("invalid reasoning effort", 400, "invalid_reasoning");
+    }
+    const permissionMode =
+      options.permissionMode ??
+      checkpoint.permissionMode ??
+      session.permissionMode;
+    if (!isPermissionMode(permissionMode)) {
+      throw new KernelError("invalid permission mode", 400, "invalid_permission_mode");
+    }
+    const mode = options.mode ?? checkpoint.mode ?? "work";
+    if (mode !== "code" && mode !== "work" && mode !== "design") {
+      throw new KernelError("invalid agent mode", 400, "invalid_mode");
+    }
+    const requestedContext = options.contextLimit ?? this.maxContextMessages;
+    const contextLimit = Math.max(
+      MIN_CONTEXT_MESSAGES,
+      Math.min(
+        this.maxContextMessages,
+        MAX_CONTEXT_MESSAGES,
+        Math.floor(
+          Number.isFinite(requestedContext)
+            ? requestedContext
+            : this.maxContextMessages,
+        ),
+      ),
+    );
+    // 显式继续时取消待执行的自动续跑，并重置该会话的续跑预算。
+    const pendingResume = this.autoResumeTimers.get(sessionId);
+    if (pendingResume) {
+      clearTimeout(pendingResume);
+      this.autoResumeTimers.delete(sessionId);
+    }
+    if (!meta.auto) this.autoResumeAttempts.delete(sessionId);
+    this.closeOrphanedToolCalls(sessionId, undefined, "previous_run_interrupted");
     const runId = randomUUID();
     const run: RunState = {
       id: runId,
@@ -3738,25 +3804,16 @@ export class AgentKernel {
       controller: new AbortController(),
       status: "running",
       modelName,
-      reasoningEffort: options.reasoningEffort ?? "medium",
-      contextLimit: Math.max(
-        MIN_CONTEXT_MESSAGES,
-        Math.min(
-          this.maxContextMessages,
-          MAX_CONTEXT_MESSAGES,
-          Math.floor(options.contextLimit ?? this.maxContextMessages),
-        ),
-      ),
-      permissionMode: options.permissionMode ?? session.permissionMode,
+      reasoningEffort,
+      contextLimit,
+      permissionMode,
       workspaceRoot: session.workspace,
-      mode: options.mode ?? "work",
+      gitDir: session.gitDir,
+      mode,
       goal: checkpoint.goal.slice(0, 500),
       startedAt: Date.now(),
       steps: 0,
-      resumeContext: this.buildResumeContext(
-        checkpoint,
-        options.mode ?? "work",
-      ),
+      resumeContext: this.buildResumeContext(checkpoint, mode),
       toolCallCounts: new Map(),
       countedCalls: new Set(),
       inFlightToolCalls: new Set(),
@@ -3775,7 +3832,7 @@ export class AgentKernel {
     this.setStatus(sessionId, "running");
     this.emit(sessionId, runId, "run.started", {
       runId,
-      autoResumed: true,
+      ...(meta.auto ? { autoResumed: true } : { resumed: true }),
       permissionMode: run.permissionMode,
     });
     this.scheduler.submit({
@@ -3788,6 +3845,7 @@ export class AgentKernel {
         );
       },
     });
+    return { runId };
   }
 
   private setStatus(sessionId: string, status: SessionStatus): void {

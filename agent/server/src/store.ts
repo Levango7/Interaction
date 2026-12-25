@@ -404,6 +404,23 @@ function mapRunCheckpoint(row: SqlRow): RunCheckpoint {
     status:
       status === "interrupted" || status === "cancelled" ? status : "failed",
     goal: asString(row.goal),
+    mode:
+      row.mode === "code" || row.mode === "work" || row.mode === "design"
+        ? row.mode
+        : undefined,
+    permissionMode:
+      row.permission_mode === "ask" ||
+      row.permission_mode === "read-only" ||
+      row.permission_mode === "plan" ||
+      row.permission_mode === "acceptEdits"
+        ? row.permission_mode
+        : undefined,
+    reasoningEffort:
+      row.reasoning_effort === "low" ||
+      row.reasoning_effort === "medium" ||
+      row.reasoning_effort === "high"
+        ? row.reasoning_effort
+        : undefined,
     planSteps: parseJson<PlanStep[]>(row.plan_steps, []),
     workingState:
       typeof row.working_state === "string" ? row.working_state : null,
@@ -526,6 +543,9 @@ const SCHEMA_STATEMENTS = [
     session_id TEXT NOT NULL,
     status TEXT NOT NULL,
     goal TEXT NOT NULL,
+    mode TEXT,
+    permission_mode TEXT,
+    reasoning_effort TEXT,
     plan_steps TEXT NOT NULL,
     last_error TEXT,
     tool_counts TEXT NOT NULL,
@@ -651,6 +671,9 @@ export class AgentStore {
       "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
       "ALTER TABLE messages ADD COLUMN parts TEXT",
       "ALTER TABLE run_checkpoints ADD COLUMN working_state TEXT",
+      "ALTER TABLE run_checkpoints ADD COLUMN mode TEXT",
+      "ALTER TABLE run_checkpoints ADD COLUMN permission_mode TEXT",
+      "ALTER TABLE run_checkpoints ADD COLUMN reasoning_effort TEXT",
       "ALTER TABLE tool_call_outcomes ADD COLUMN error_kind TEXT",
     ]) {
       try {
@@ -1604,6 +1627,9 @@ export class AgentStore {
     sessionId: string;
     status: RunCheckpoint["status"];
     goal: string;
+    mode?: RunCheckpoint["mode"];
+    permissionMode?: RunCheckpoint["permissionMode"];
+    reasoningEffort?: RunCheckpoint["reasoningEffort"];
     planSteps: PlanStep[];
     workingState?: string | null;
     lastError?: string | null;
@@ -1617,11 +1643,14 @@ export class AgentStore {
     this.db
       .prepare(
         `INSERT INTO run_checkpoints
-         (run_id, session_id, status, goal, plan_steps, working_state, last_error, tool_counts, mutations, steps, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (run_id, session_id, status, goal, mode, permission_mode, reasoning_effort, plan_steps, working_state, last_error, tool_counts, mutations, steps, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(run_id) DO UPDATE SET
            status = excluded.status,
            goal = excluded.goal,
+           mode = excluded.mode,
+           permission_mode = excluded.permission_mode,
+           reasoning_effort = excluded.reasoning_effort,
            plan_steps = excluded.plan_steps,
            working_state = excluded.working_state,
            last_error = excluded.last_error,
@@ -1635,6 +1664,9 @@ export class AgentStore {
         input.sessionId,
         input.status,
         input.goal,
+        input.mode ?? null,
+        input.permissionMode ?? null,
+        input.reasoningEffort ?? null,
         JSON.stringify(input.planSteps),
         input.workingState ?? null,
         input.lastError ?? null,
@@ -1659,6 +1691,9 @@ export class AgentStore {
       sessionId: input.sessionId,
       status: input.status,
       goal: input.goal,
+      ...(input.mode ? { mode: input.mode } : {}),
+      ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+      ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
       planSteps: input.planSteps,
       workingState: input.workingState ?? null,
       lastError: input.lastError ?? null,

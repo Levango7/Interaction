@@ -17,6 +17,7 @@ import {
   getTools,
   listSessions,
   resolveApproval,
+  resumeSession,
   sendMessage,
   setAuthToken,
   streamEvents,
@@ -36,6 +37,7 @@ import type {
   PermissionMode,
   Plan,
   ProjectWithWorkspaces,
+  ResumableRun,
   Session,
   SessionDetail,
   Task,
@@ -91,6 +93,8 @@ export function useAgent() {
   /* 本次 run 实际生效的审批策略：只来自后端发布的事件/详情，绝不由前端推断。 */
   const [activeRunPermissionMode, setActiveRunPermissionMode] =
     useState<PermissionMode | null>(null);
+  /* 可续跑快照：来自会话详情或 run 终态事件；只在无活动 run 时提供「继续」入口。 */
+  const [resumable, setResumable] = useState<ResumableRun | null>(null);
   /* 本次 run 的估算花费：累计 usage.updated 载荷里的 cost.total（每次模型调用发一次），
      新 run 重置、run 结束定格；token 统计仍只走 /api/usage/summary，不做第二套口径。 */
   const [runCost, setRunCost] = useState<{ total: number; currency: string } | null>(
@@ -127,6 +131,7 @@ export function useAgent() {
       lastSeqRef.current = data.lastSeq;
       setDetail(data);
       setRunId(data.activeRunId ?? null);
+      setResumable(data.resumable ?? null);
       setActiveRunPermissionMode(
         isPermissionMode(data.activeRunPermissionMode)
           ? data.activeRunPermissionMode
@@ -528,6 +533,7 @@ export function useAgent() {
       );
       /* 新 run 从零累计花费；run 结束不清零，让结束后的花费落点留在界面上。 */
       setRunCost(null);
+      setResumable(null);
       setActivity("Agent 正在思考");
       return;
     }
@@ -540,6 +546,19 @@ export function useAgent() {
       setActiveRunPermissionMode(null);
       setActivity(null);
       setStreaming({});
+      if (event.type === "run.completed") {
+        setResumable(null);
+      } else {
+        /* failed / cancelled 都会落 checkpoint；run.started 时再清空。 */
+        setResumable({
+          status: event.type === "run.cancelled" ? "cancelled" : "failed",
+          goal: "",
+          lastError:
+            typeof payload.message === "string" ? payload.message : null,
+          mode: null,
+          updatedAt: Date.now(),
+        });
+      }
       if (event.type === "run.failed") {
         setError(errorMessage(payload.message ?? "Agent run failed"));
       }
@@ -786,6 +805,7 @@ export function useAgent() {
             setStreaming({});
             setRunId(null);
             setActiveRunPermissionMode(null);
+            setResumable(null);
             setActivity(null);
           }
         }
@@ -860,6 +880,22 @@ export function useAgent() {
     }
   }, [runId]);
 
+  /** 显式从 checkpoint 续跑：不追加用户消息，由服务端重建运行上下文。 */
+  const resume = useCallback(async (): Promise<boolean> => {
+    if (!activeId || runId) return false;
+    setError(null);
+    try {
+      const result = await resumeSession(activeId);
+      if (activeIdRef.current !== activeId) return false;
+      setRunId(result.runId);
+      setResumable(null);
+      return true;
+    } catch (cause) {
+      reportError(setError, cause);
+      return false;
+    }
+  }, [activeId, runId]);
+
   const messages = useMemo(() => {
     const base = detail?.messages ?? [];
     const extra: ChatMessage[] = [];
@@ -930,6 +966,7 @@ export function useAgent() {
     connection,
     activity,
     error,
+    resumable,
     booting,
     loadContextUsage,
     sessionsOpen,
@@ -950,6 +987,7 @@ export function useAgent() {
     setPermissionMode,
     approve,
     stop,
+    resume,
     rename,
     removeSession,
     clearError: () => setError(null),

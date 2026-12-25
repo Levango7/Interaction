@@ -348,6 +348,28 @@ export function sendMessage(
   );
 }
 
+export interface ResumeOptions {
+  model?: string;
+  reasoningEffort?: "low" | "medium" | "high";
+  contextLimit?: number;
+  permissionMode?: PermissionMode;
+  mode?: "code" | "work" | "design";
+}
+
+/** 从最新 checkpoint 显式续跑；不追加用户消息。 */
+export function resumeSession(
+  sessionId: string,
+  options: ResumeOptions = {},
+): Promise<{ runId: string }> {
+  return request<{ runId: string }>(
+    "/api/sessions/" + encodeURIComponent(sessionId) + "/resume",
+    {
+      method: "POST",
+      body: JSON.stringify(options),
+    },
+  );
+}
+
 export function renameSession(
   sessionId: string,
   title: string,

@@ -257,6 +257,15 @@ export interface Approval {
   permissionMode?: PermissionMode;
 }
 
+/** 服务端给出的可续跑快照摘要（对应最新一条未完成 checkpoint）。 */
+export interface ResumableRun {
+  status: "interrupted" | "failed" | "cancelled";
+  goal: string;
+  lastError: string | null;
+  mode: "code" | "work" | "design" | null;
+  updatedAt: number;
+}
+
 export interface SessionDetail {
   session: Session;
   messages: ChatMessage[];
@@ -266,6 +275,8 @@ export interface SessionDetail {
   activeRunId: string | null;
   /** 活动 run 的生效权限模式（含单次覆盖）；无活动 run 为 null。 */
   activeRunPermissionMode: PermissionMode | null;
+  /** 有未完成 checkpoint 且当前无活动 run 时非 null；老内核缺省视为 null。 */
+  resumable?: ResumableRun | null;
 }
 
 /** 技能草稿（镜像 server/src/types.ts 的 SkillDraft）；批准后落 skills 表生效。 */
