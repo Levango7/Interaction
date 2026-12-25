@@ -883,7 +883,8 @@ kbd {
 }
 
 .demo-banner,
-.error-banner {
+.error-banner,
+.resume-banner {
   flex: none;
   display: flex;
   align-items: center;
@@ -918,6 +919,25 @@ kbd {
   display: grid;
   place-items: center;
   padding: 2px;
+}
+
+.resume-banner {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.resume-banner .model-setup-action {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  padding: 2px 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.resume-banner .model-setup-action:hover {
+  text-decoration: underline;
 }
 
 .timeline {

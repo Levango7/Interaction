@@ -394,6 +394,26 @@ export default function App() {
           </div>
         )}
 
+        {view === "chat" && agent.resumable && !agent.runId && (
+          <div className="resume-banner" role="status" data-testid="resume-banner">
+            <Icon name="refresh" size={14} />
+            <span>
+              {agent.resumable.status === "cancelled"
+                ? "上次运行已取消，可从断点继续。"
+                : agent.resumable.status === "interrupted"
+                  ? "上次运行被中断，可从断点继续。"
+                  : "上次运行未完成，可从断点继续。"}
+            </span>
+            <button
+              type="button"
+              className="model-setup-action"
+              onClick={() => void agent.resume()}
+            >
+              继续运行
+            </button>
+          </div>
+        )}
+
         {view === "chat" ? (
           <>
             <div className="chat-session-head">

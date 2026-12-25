@@ -813,10 +813,24 @@ async function route(
         sendError(response, 404, "not_found", "session not found");
         return;
       }
+      const activeRunId = kernel.activeRunId(sessionId);
+      const checkpoint = store.getLatestRunCheckpoint(sessionId);
       sendOk(response, {
         ...detail,
-        activeRunId: kernel.activeRunId(sessionId),
+        activeRunId,
         activeRunPermissionMode: kernel.activeRunPermissionMode(sessionId),
+        /* 仅在没有活动 run 且存在未完成 checkpoint 时提供续跑入口；
+           语义与 POST /api/sessions/:id/resume 的准入条件一致。 */
+        resumable:
+          activeRunId || !checkpoint
+            ? null
+            : {
+                status: checkpoint.status,
+                goal: checkpoint.goal,
+                lastError: checkpoint.lastError,
+                mode: checkpoint.mode ?? null,
+                updatedAt: checkpoint.updatedAt,
+              },
       });
       return;
     }
@@ -945,6 +959,95 @@ async function route(
         permissionMode: requestedMode,
       });
     }
+    sendOk(response, result, 202);
+    return;
+  }
+
+  /* 显式续跑：从最新 checkpoint 继续，不追加用户消息。
+     与自动续跑共用内核实现；仅在没有活动 run 时允许。 */
+  const resumeMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/resume$/);
+  if (resumeMatch && method === "POST") {
+    const sessionId = resumeMatch[1];
+    if (!sessionId) {
+      sendError(response, 400, "bad_request", "missing session id");
+      return;
+    }
+    const body = objectBody(await readBody(request, config.bodyLimitBytes));
+    let requestedMode: PermissionMode | undefined;
+    if (body.permissionMode !== undefined && body.permissionMode !== null) {
+      if (!isPermissionMode(body.permissionMode)) {
+        sendError(
+          response,
+          400,
+          "invalid_permission_mode",
+          "permissionMode must be ask, read-only, plan or acceptEdits",
+        );
+        return;
+      }
+      requestedMode = body.permissionMode;
+    }
+    if (body.mode !== undefined && body.mode !== null) {
+      if (body.mode !== "code" && body.mode !== "work" && body.mode !== "design") {
+        sendError(
+          response,
+          400,
+          "invalid_mode",
+          "mode must be code, work or design",
+        );
+        return;
+      }
+    }
+    if (
+      body.reasoningEffort !== undefined &&
+      body.reasoningEffort !== null &&
+      body.reasoningEffort !== "low" &&
+      body.reasoningEffort !== "medium" &&
+      body.reasoningEffort !== "high"
+    ) {
+      sendError(
+        response,
+        400,
+        "invalid_reasoning",
+        "reasoningEffort must be low, medium or high",
+      );
+      return;
+    }
+    if (body.model !== undefined && body.model !== null && typeof body.model !== "string") {
+      sendError(response, 400, "bad_request", "model must be a string");
+      return;
+    }
+    if (
+      body.contextLimit !== undefined &&
+      body.contextLimit !== null &&
+      (typeof body.contextLimit !== "number" ||
+        !Number.isFinite(body.contextLimit))
+    ) {
+      sendError(response, 400, "bad_request", "contextLimit must be a finite number");
+      return;
+    }
+    const result = kernel.resumeRun(sessionId, {
+      ...(typeof body.model === "string" ? { model: body.model } : {}),
+      ...(body.reasoningEffort === "low" ||
+      body.reasoningEffort === "medium" ||
+      body.reasoningEffort === "high"
+        ? { reasoningEffort: body.reasoningEffort }
+        : {}),
+      ...(typeof body.contextLimit === "number"
+        ? { contextLimit: body.contextLimit }
+        : {}),
+      ...(requestedMode ? { permissionMode: requestedMode } : {}),
+      ...(body.mode === "code" || body.mode === "work" || body.mode === "design"
+        ? { mode: body.mode }
+        : {}),
+    });
+    audit("run.resumed", {
+      sessionId,
+      runId: result.runId,
+      ...(requestedMode ? { permissionMode: requestedMode } : {}),
+      ...(body.mode === "code" || body.mode === "work" || body.mode === "design"
+        ? { mode: body.mode }
+        : {}),
+    });
     sendOk(response, result, 202);
     return;
   }
