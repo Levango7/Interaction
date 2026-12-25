@@ -8,6 +8,7 @@ import type {
   DesktopApi,
   DesktopModelConfig,
   DesktopModelProfileInput,
+  UpdateCheckResult,
 } from "../src/lib/desktop.js";
 import type { Health, ToolCatalogEntry } from "../src/lib/types.js";
 
@@ -204,6 +205,15 @@ function installDesktop(
     openModelSetup: vi.fn(),
     getAutoLaunch: vi.fn(),
     setAutoLaunch: vi.fn(),
+    checkForUpdates: vi.fn(
+      async (): Promise<UpdateCheckResult> => ({
+        ok: true,
+        updateAvailable: false,
+        currentVersion: "0.1.0",
+        latestVersion: null,
+        message: "当前已是最新版本（v0.1.0）",
+      }),
+    ),
   };
   Object.defineProperty(window, "prismDesktop", {
     configurable: true,
@@ -1031,6 +1041,63 @@ describe("版本真面板", () => {
     renderSettings({ health: { ...onlineHealth, uptimeMs: ms } });
     await openVersionPanel();
     expect(screen.getByTestId("version-uptime")).toHaveTextContent(label);
+  });
+});
+
+describe("桌面更新检查", () => {
+  it("无 Prism 发布记录时如实说明，不误报旧工坊版本", async () => {
+    const api = installDesktop();
+    api.checkForUpdates.mockResolvedValueOnce({
+      ok: true,
+      updateAvailable: false,
+      currentVersion: "0.1.0",
+      latestVersion: null,
+      message:
+        "尚无 Prism Agent 桌面版发布记录（旧 v3.7.x 属于旧工坊，不会误报为更新）",
+    });
+    renderSettings({ health: onlineHealth });
+    await openVersionPanel();
+    await userEvent.click(screen.getByRole("button", { name: "检查更新" }));
+    await waitFor(() => expect(api.checkForUpdates).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId("update-result")).toHaveTextContent(
+      "尚无 Prism Agent 桌面版发布记录",
+    );
+    expect(screen.queryByRole("button", { name: "打开下载页" })).toBeNull();
+  });
+
+  it("发现新版本时展示版本号并可打开下载页（仍手动安装）", async () => {
+    const api = installDesktop();
+    const url =
+      "https://github.com/Levango7/Interaction/releases/tag/prism-agent-v0.2.0";
+    api.checkForUpdates.mockResolvedValueOnce({
+      ok: true,
+      updateAvailable: true,
+      currentVersion: "0.1.0",
+      latestVersion: "0.2.0",
+      url,
+    });
+    renderSettings({ health: onlineHealth });
+    await openVersionPanel();
+    await userEvent.click(screen.getByRole("button", { name: "检查更新" }));
+    expect(await screen.findByTestId("update-result")).toHaveTextContent(
+      "发现新版本 v0.2.0（当前 v0.1.0）",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "打开下载页" }));
+    expect(api.openExternal).toHaveBeenCalledWith(url);
+  });
+
+  it("检查失败就地报错，不伪装成最新", async () => {
+    const api = installDesktop();
+    api.checkForUpdates.mockResolvedValueOnce({
+      ok: false,
+      error: "更新服务返回 HTTP 503",
+    });
+    renderSettings({ health: onlineHealth });
+    await openVersionPanel();
+    await userEvent.click(screen.getByRole("button", { name: "检查更新" }));
+    const result = await screen.findByRole("alert");
+    expect(result).toHaveTextContent("更新服务返回 HTTP 503");
+    expect(screen.queryByText(/最新版本/)).toBeNull();
   });
 });
 

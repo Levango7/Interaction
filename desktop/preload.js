@@ -81,4 +81,10 @@ contextBridge.exposeInMainWorld("prismDesktop", {
 
   getAutoLaunch: () => ipcRenderer.invoke("prism:get-autolaunch"),
   setAutoLaunch: (on) => ipcRenderer.invoke("prism:set-autolaunch", Boolean(on)),
+
+  /**
+   * 检查更新（只读查询 GitHub Releases 中 prism-agent-v* 发布记录，不自动安装）。
+   * 返回 { ok, updateAvailable?, currentVersion?, latestVersion?, url?, message? , error? }。
+   */
+  checkForUpdates: () => ipcRenderer.invoke("prism:check-for-updates"),
 });

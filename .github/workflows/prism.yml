@@ -114,3 +114,6 @@ jobs:
             exit 0
           fi
           node scripts/agent-browser-e2e.mjs
+
+      - name: Desktop update check tests (semver + prism-agent-v* filter)
+        run: node --test desktop/scripts/test-update-check.mjs
