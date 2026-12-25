@@ -53,6 +53,8 @@ export interface Session {
   gitDir?: string;
   scope: "local" | "cloud";
   permissionMode: PermissionMode;
+  /** 归档只隐藏会话（不删除消息）；旧库/旧行缺省视为未归档。 */
+  archived?: boolean;
   createdAt: number;
   updatedAt: number;
 }

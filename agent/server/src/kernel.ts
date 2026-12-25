@@ -742,6 +742,30 @@ export class AgentKernel {
     return updated;
   }
 
+  /**
+   * 归档/取消归档：只隐藏会话，不删除消息与运行数据。
+   * 运行中的会话不允许归档（避免把仍在写的会话藏出视野）；取消归档随时可做。
+   */
+  setArchived(sessionId: string, archived: boolean): Session {
+    const current = this.store.getSession(sessionId);
+    if (!current) throw new KernelError("session not found", 404, "not_found");
+    if (
+      archived &&
+      (current.status === "running" || current.status === "waiting_approval")
+    ) {
+      throw new KernelError(
+        "cannot archive an active session",
+        409,
+        "busy",
+      );
+    }
+    const updated = this.store.updateSession(sessionId, { archived });
+    if (!updated) throw new KernelError("session not found", 404, "not_found");
+    this.emit(sessionId, undefined, "session.updated", { session: updated });
+    this.audit("session.archived", { sessionId, archived });
+    return updated;
+  }
+
   async startRun(
     sessionId: string,
     content: string,

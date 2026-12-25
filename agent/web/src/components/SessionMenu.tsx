@@ -9,6 +9,8 @@ interface SessionMenuProps {
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete?: (id: string) => void;
+  /** 打开完整会话历史（含归档）视图。 */
+  onHistory?: () => void;
 }
 
 /**
@@ -21,10 +23,12 @@ export function SessionMenu({
   onSelect,
   onNew,
   onDelete,
+  onHistory,
 }: SessionMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const recent = [...sessions]
+    .filter((session) => !session.archived || session.id === activeId)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 12);
 
@@ -120,6 +124,23 @@ export function SessionMenu({
           ))}
           {recent.length === 0 && (
             <p className="session-menu-empty">还没有会话</p>
+          )}
+          {onHistory && (
+            <>
+              <div className="session-menu-sep" />
+              <button
+                type="button"
+                role="menuitem"
+                className="session-menu-new"
+                onClick={() => {
+                  setOpen(false);
+                  onHistory();
+                }}
+              >
+                <Icon name="layers" size={13} />
+                <span>查看全部会话</span>
+              </button>
+            </>
           )}
         </div>
       )}

@@ -133,7 +133,7 @@
 | GET | `/api/sessions` | 会话列表 |
 | POST | `/api/sessions` | `{ workspaceId? }` |
 | GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId / activeRunPermissionMode / resumable（无活动 run 且存在未完成 checkpoint 时给出 `{ status, goal, lastError, mode, updatedAt }`，否则 null） |
-| PATCH | `/api/sessions/:id` | `{ title?, permissionMode? }` 重命名 / 切换会话审批策略（`permissionMode` 为 `ask`·`read-only`·`plan`·`acceptEdits`） |
+| PATCH | `/api/sessions/:id` | `{ title?, permissionMode?, archived? }` 重命名 / 切换会话审批策略（`permissionMode` 为 `ask`·`read-only`·`plan`·`acceptEdits`）/ 归档或取消归档（`archived` 仅隐藏会话不删消息；运行中归档返回 409 `busy`） |
 | DELETE | `/api/sessions/:id` | 删空闲会话（运行中返回 409） |
 | POST | `/api/sessions/:id/messages` | 起一个 run：`{ content?, parts?, model?, reasoningEffort?, contextLimit?, permissionMode?, mode? }`；`parts` 为 `text` / `image_url`（`image_url.url` 可为 data URL、公网 URL 或工作区相对路径），有 `parts` 时 `content` 可为空 |
 | POST | `/api/sessions/:id/resume` | 从最新 checkpoint 显式续跑（不追加用户消息）：`{ model?, reasoningEffort?, contextLimit?, permissionMode?, mode? }`，缺省沿用 checkpoint 记录的 mode/审批策略/推理档位；无 checkpoint 409 `not_resumable`，有活动 run 409 `busy`，熔断开路 503 `circuit_open` |

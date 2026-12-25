@@ -458,8 +458,8 @@ describe("权限模式 — HTTP 会话接口", () => {
     json: {
       ok: boolean;
       data?: {
-        session?: { id: string; status: string; permissionMode: PermissionMode };
-        sessions?: Array<{ id: string; permissionMode: PermissionMode }>;
+        session?: { id: string; status: string; permissionMode: PermissionMode; archived?: boolean };
+        sessions?: Array<{ id: string; permissionMode: PermissionMode; archived?: boolean }>;
         messages?: Array<{ content: string }>;
         approvals?: Array<{ id: string; toolName: string; status: string }>;
         events?: Array<{ type: string; payload: { type?: string } }>;
@@ -723,5 +723,25 @@ describe("权限模式 — HTTP 会话接口", () => {
     const bad = await api("POST", "/api/sessions/" + id + "/resume", { mode: "chaos" });
     assert.equal(bad.status, 400);
     assert.equal(bad.json.error?.code, "invalid_mode");
+  });
+
+  it("PATCH archived 归档/取消归档；非法类型 400", async () => {
+    const id = await createSession();
+    const archived = await api("PATCH", "/api/sessions/" + id, { archived: true });
+    assert.equal(archived.status, 200);
+    assert.equal(archived.json.data?.session?.archived, true);
+    const listed = await api("GET", "/api/sessions");
+    assert.equal(
+      listed.json.data?.sessions?.find((item) => item.id === id)?.archived,
+      true,
+    );
+    const restored = await api("PATCH", "/api/sessions/" + id, { archived: false });
+    assert.equal(restored.status, 200);
+    assert.equal(restored.json.data?.session?.archived, false);
+    const bad = await api("PATCH", "/api/sessions/" + id, { archived: "yes" });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.json.error?.code, "bad_request");
+    const empty = await api("PATCH", "/api/sessions/" + id, {});
+    assert.equal(empty.status, 400);
   });
 });

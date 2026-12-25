@@ -81,6 +81,9 @@ describe("侧栏 IA", () => {
     ).not.toHaveAttribute("aria-current");
     await userEvent.click(chat);
     expect(onView).toHaveBeenCalledWith("chat");
+
+    await userEvent.click(screen.getByRole("button", { name: "会话历史" }));
+    expect(onView).toHaveBeenCalledWith("history");
   });
 
   it("不再渲染会话列表与「新建会话」行", () => {

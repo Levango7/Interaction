@@ -27,6 +27,7 @@ interface SidebarProps {
 
 const navigation: Array<{ view: AppView; label: string; icon: IconName }> = [
   { view: "chat", label: "对话", icon: "chat" },
+  { view: "history", label: "会话历史", icon: "layers" },
   { view: "tasks", label: "任务", icon: "check" },
   { view: "scheduled", label: "定时任务", icon: "clock" },
   { view: "extensions", label: "插件 · 技能 · MCP", icon: "sparkles" },

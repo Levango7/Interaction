@@ -137,6 +137,8 @@ export interface Session {
   updatedAt: number;
   /** 内核默认 ask；旧会话/旧缓存可能没有此字段，读取方需回退。 */
   permissionMode?: PermissionMode;
+  /** 归档只隐藏会话，不删除消息；旧内核缺省视为未归档。 */
+  archived?: boolean;
 }
 
 export interface Project {
