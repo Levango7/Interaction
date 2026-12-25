@@ -213,6 +213,18 @@ export interface WorkspaceFile {
   type: "file" | "dir";
 }
 
+/** GET /api/export 返回的数据备份快照（不含密钥/凭据；其余字段结构随版本演进）。 */
+export interface BackupSnapshot {
+  schemaVersion: number;
+  exportedAt: number;
+  sessions?: unknown[];
+  messages?: unknown[];
+  tasks?: unknown[];
+  memories?: unknown[];
+  notes?: unknown[];
+  [key: string]: unknown;
+}
+
 export type GitProviderId = "github" | "gitlab" | "gitee";
 
 export interface GitProviderStatus {

@@ -543,6 +543,19 @@ async function route(
     return;
   }
 
+  if (pathname === "/api/export" && method === "GET") {
+    const backup = store.exportBackup();
+    audit("export.created", {
+      sessions: backup.sessions.length,
+      messages: backup.messages.length,
+      tasks: backup.tasks.length,
+      memories: backup.memories.length,
+      notes: backup.notes.length,
+    });
+    sendOk(response, backup);
+    return;
+  }
+
   if (pathname === "/api/audit" && method === "GET") {
     const limit = Number(url.searchParams.get("limit") ?? "100");
     const capped = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 500) : 100;

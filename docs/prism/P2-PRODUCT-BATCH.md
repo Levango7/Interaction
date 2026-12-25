@@ -31,8 +31,8 @@
 ## P2-C 数据备份导出
 
 - 目标：服务端 `GET /api/export` 导出当前内核 SQLite 中的用户数据（sessions / messages /
-  events / tasks / projects / workspaces / memories / notes / schedules / skills /
-  working_states / usage_records；**不含**任何密钥、token、审批密文或宿主凭据），前端设置页
+  tasks / projects / workspaces / memories / notes / schedules / skills / workingStates /
+  usage 聚合；**不含**任何密钥、token、审批记录、事件流或宿主凭据），前端设置页
   提供「导出备份」下载 JSON；导出带 schema 版本与时间戳。
 - 验收：导出包含会话/消息/任务/记忆/笔记等、明确排除密钥字段；HTTP 测试与 UI 测试；
   大表分页/上限有界。

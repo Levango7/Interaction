@@ -2645,3 +2645,12 @@ button.task-launch-chip:hover {
   overflow-wrap: anywhere;
 }
 
+/* 备份导出 */
+.settings-export-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+

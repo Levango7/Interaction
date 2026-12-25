@@ -141,6 +141,7 @@
 | POST | `/api/approvals/:id` | `{ decision: "approve"\|"reject", reason? }` |
 | POST | `/api/runs/:id/cancel` | 中断 run |
 | GET | `/api/tools` | 工具元数据（含 `requiresApproval` / `readOnly` / `source` 与四档模式派生事实） |
+| GET | `/api/export` | 用户数据备份快照：`schemaVersion` / `exportedAt` / projects / workspaces / sessions / messages / tasks / memories / notes / schedules / skills / workingStates / usage / truncated；**不含**密钥、令牌、宿主凭据、审批记录与事件流；messages 2 万、memories/notes 5 千有界截断并标记；导出写审计 `export.created` |
 | GET | `/api/memories?limit=` | 跨作用域长期记忆列表（管理面板用；按更新时间倒序，limit 缺省 100 / 上限 500） |
 | DELETE | `/api/memories/:id` | 删除一条记忆并写审计（不存在 404 `not_found`） |
 | GET | `/api/notes?limit=` | 知识库笔记列表（按更新时间倒序，limit 缺省 100 / 上限 500） |

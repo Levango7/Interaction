@@ -2280,6 +2280,72 @@ export class AgentStore {
   }
 
   /**
+   * 导出用户数据快照（备份用）：不含任何密钥/令牌/宿主凭据与审批密文。
+   * 大表有界：messages / memories / notes 超过上限时截断并在 truncated 标记。
+   */
+  exportBackup(): {
+    schemaVersion: 1;
+    exportedAt: number;
+    projects: Project[];
+    workspaces: Workspace[];
+    sessions: Session[];
+    messages: ChatMessage[];
+    tasks: Task[];
+    memories: Memory[];
+    notes: Note[];
+    schedules: Schedule[];
+    skills: Skill[];
+    workingStates: WorkingState[];
+    usage: ReturnType<AgentStore["getUsageAggregate"]>;
+    truncated: { messages: boolean; memories: boolean; notes: boolean };
+  } {
+    const LIMITS = { messages: 20_000, memories: 5_000, notes: 5_000 };
+    const projects = this.listProjects();
+    const workspaces = projects.flatMap((project) =>
+      this.listWorkspaces(project.id),
+    );
+    const sessions = this.listSessions();
+    const messages: ChatMessage[] = [];
+    let truncatedMessages = false;
+    for (const session of sessions) {
+      for (const message of this.listMessages(session.id)) {
+        if (messages.length >= LIMITS.messages) {
+          truncatedMessages = true;
+          break;
+        }
+        messages.push(message);
+      }
+      if (truncatedMessages) break;
+    }
+    const memoryRows = this.listAllMemories(LIMITS.memories + 1);
+    const truncatedMemories = memoryRows.length > LIMITS.memories;
+    const noteRows = this.listNotes(LIMITS.notes + 1);
+    const truncatedNotes = noteRows.length > LIMITS.notes;
+    return {
+      schemaVersion: 1,
+      exportedAt: Date.now(),
+      projects,
+      workspaces,
+      sessions,
+      messages,
+      tasks: this.listTasks(),
+      memories: memoryRows.slice(0, LIMITS.memories),
+      notes: noteRows.slice(0, LIMITS.notes),
+      schedules: this.listSchedules(),
+      skills: this.listSkills(),
+      workingStates: sessions.map((session) =>
+        this.getWorkingState(session.id),
+      ),
+      usage: this.getUsageAggregate(),
+      truncated: {
+        messages: truncatedMessages,
+        memories: truncatedMemories,
+        notes: truncatedNotes,
+      },
+    };
+  }
+
+  /**
    * 跨会话聚合：成功回报 usage 的模型调用次数 + token 总和。
    * 空表返回全 0（路由再用 modelCalls 决定 hasUsage）。
    */

@@ -13,6 +13,8 @@ import {
   type DesktopModelProfileInput,
   type DesktopModelProfileSummary,
 } from "../lib/desktop.js";
+import { exportBackupData } from "../lib/api.js";
+import { errorMessage } from "../lib/errorMessage.js";
 import { compactPath } from "../lib/format.js";
 import {
   ACCENTS,
@@ -102,7 +104,8 @@ interface SettingsItem {
     | "workspace-select"
     | "workspace-create"
     | "project-create"
-    | "model-config";
+    | "model-config"
+    | "export-data";
 }
 
 interface SettingsDataGroup {
@@ -304,6 +307,11 @@ export function SettingsView({
   const [encryptionUnavailable, setEncryptionUnavailable] = useState(false);
   const modelRetryRef = useRef<DesktopModelProfileInput | null>(null);
   const modelRetryModeRef = useRef<"active" | "profile">("active");
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportNote, setExportNote] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
   const desktop = desktopApi();
   const [theme, setTheme] = useState<ThemePrefs>(() => loadTheme());
   const [agentMode, setAgentMode] = useState<AgentModeId>(() => loadMode());
@@ -844,6 +852,46 @@ export function SettingsView({
       .finally(() => setBusy(null));
   };
 
+  const downloadExport = async () => {
+    if (exportBusy) return;
+    setExportBusy(true);
+    setExportNote(null);
+    try {
+      const snapshot = await exportBackupData();
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download =
+        "prism-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      const sessions = Array.isArray(snapshot.sessions)
+        ? snapshot.sessions.length
+        : 0;
+      const messages = Array.isArray(snapshot.messages)
+        ? snapshot.messages.length
+        : 0;
+      setExportNote({
+        kind: "ok",
+        text:
+          "已导出备份：会话 " +
+          String(sessions) +
+          " 个、消息 " +
+          String(messages) +
+          " 条（不含密钥与凭据）。",
+      });
+    } catch (cause) {
+      setExportNote({ kind: "error", text: errorMessage(cause) });
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
   const groups: SettingsDataGroup[] = [
     {
       id: "general",
@@ -1130,6 +1178,14 @@ export function SettingsView({
           icon: "folder",
           status: "工作区",
           action: () => onOpenView("library"),
+        },
+        {
+          id: "export",
+          name: "备份导出",
+          desc: "导出会话、消息、任务、记忆与笔记为 JSON（不含密钥与凭据）",
+          icon: "copy",
+          status: "可导出",
+          control: "export-data",
         },
         {
           id: "version",
@@ -1427,6 +1483,31 @@ export function SettingsView({
             </span>
           )}
         </form>
+      );
+    }
+    if (control === "export-data") {
+      return (
+        <div className="settings-export-control">
+          <button
+            type="button"
+            className="button"
+            disabled={exportBusy}
+            onClick={() => void downloadExport()}
+          >
+            {exportBusy ? "导出中…" : "导出备份"}
+          </button>
+          {exportNote && (
+            <span
+              className={
+                "settings-form-note " +
+                (exportNote.kind === "ok" ? "is-ok" : "is-error")
+              }
+              role={exportNote.kind === "error" ? "alert" : "status"}
+            >
+              {exportNote.text}
+            </span>
+          )}
+        </div>
       );
     }
     if (control === "model-config") {
