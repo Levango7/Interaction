@@ -24,6 +24,15 @@ const ERROR_MESSAGES: Record<string, string> = {
   internal_error: "服务内部错误，请稍后重试",
   read_only_mode: "当前处于只读模式，只能读取，不能修改",
   plan_mode_write_blocked: "当前为计划模式，只出计划，不执行写入",
+  not_resumable: "没有可继续的运行（缺少未完成检查点）",
+  busy: "当前会话正在运行，请稍后再试",
+  circuit_open: "连续失败过多，已暂时熔断，请稍后再试",
+  unknown_model: "未知模型",
+  invalid_mode: "无效的 Agent 模式",
+  invalid_permission_mode: "无效的审批策略",
+  invalid_reasoning: "无效的推理档位",
+  stale_approval: "审批已过期，请重新发起",
+  already_resolved: "该审批已被处理，无需重复操作",
 };
 
 const NETWORK_ERROR_MESSAGE = "网络连接失败，请检查网络后重试";

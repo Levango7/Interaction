@@ -55,6 +55,10 @@ export interface Session {
   permissionMode: PermissionMode;
   /** 归档只隐藏会话（不删除消息）；旧库/旧行缺省视为未归档。 */
   archived?: boolean;
+  /** 最近一次 run 的生效设置：崩溃恢复时用来还原 checkpoint 的 mode/审批策略/推理档位。 */
+  lastRunMode?: "code" | "work" | "design";
+  lastRunPermissionMode?: PermissionMode;
+  lastRunReasoningEffort?: "low" | "medium" | "high";
   createdAt: number;
   updatedAt: number;
 }

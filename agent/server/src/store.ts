@@ -69,6 +69,21 @@ function mapSession(row: SqlRow): Session {
     // 持久化读取是边界：库里出现未知值（旧版本/手工改动）时安全回落到 ask。
     permissionMode: isPermissionMode(row.permission_mode) ? row.permission_mode : "ask",
     archived: asNumber(row.archived) === 1,
+    lastRunMode:
+      row.last_run_mode === "code" ||
+      row.last_run_mode === "work" ||
+      row.last_run_mode === "design"
+        ? row.last_run_mode
+        : undefined,
+    lastRunPermissionMode: isPermissionMode(row.last_run_permission_mode)
+      ? row.last_run_permission_mode
+      : undefined,
+    lastRunReasoningEffort:
+      row.last_run_reasoning_effort === "low" ||
+      row.last_run_reasoning_effort === "medium" ||
+      row.last_run_reasoning_effort === "high"
+        ? row.last_run_reasoning_effort
+        : undefined,
     createdAt: asNumber(row.created_at),
     updatedAt: asNumber(row.updated_at),
   };
@@ -447,6 +462,9 @@ const SCHEMA_STATEMENTS = [
     scope TEXT NOT NULL DEFAULT 'local',
     permission_mode TEXT NOT NULL DEFAULT 'ask',
     archived INTEGER NOT NULL DEFAULT 0,
+    last_run_mode TEXT,
+    last_run_permission_mode TEXT,
+    last_run_reasoning_effort TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
@@ -673,6 +691,10 @@ export class AgentStore {
       "ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'",
       /* 老库平滑升级：归档标记非空 + 默认 0，旧行视为未归档。 */
       "ALTER TABLE sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
+      /* 老库平滑升级：记录最近一次 run 的生效设置（可空，旧行回退到 checkpoint/会话默认）。 */
+      "ALTER TABLE sessions ADD COLUMN last_run_mode TEXT",
+      "ALTER TABLE sessions ADD COLUMN last_run_permission_mode TEXT",
+      "ALTER TABLE sessions ADD COLUMN last_run_reasoning_effort TEXT",
       "ALTER TABLE messages ADD COLUMN parts TEXT",
       "ALTER TABLE run_checkpoints ADD COLUMN working_state TEXT",
       "ALTER TABLE run_checkpoints ADD COLUMN mode TEXT",
@@ -994,17 +1016,51 @@ export class AgentStore {
         lastError = message.content.slice(0, 220);
       }
     }
+    /* 崩溃前最近一次 run 的生效设置优先；老库/未记录时回退到上一条 checkpoint。
+       不能这里留空：空值会让续跑落回 work/会话默认，可能比崩溃前更宽。 */
+    const mode = session.lastRunMode ?? previous?.mode;
+    const permissionMode =
+      session.lastRunPermissionMode ?? previous?.permissionMode;
+    const reasoningEffort =
+      session.lastRunReasoningEffort ?? previous?.reasoningEffort;
     this.saveRunCheckpoint({
       runId: "interrupted:" + session.id,
       sessionId: session.id,
       status: "interrupted",
       goal: goal.slice(0, 500),
+      ...(mode ? { mode } : {}),
+      ...(permissionMode ? { permissionMode } : {}),
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       planSteps: this.getPlan(session.id).steps,
+      /* working_states 是权威跨 run 状态：崩溃恢复也要带上快照，别让续跑丢上下文。 */
+      workingState: JSON.stringify(this.getWorkingState(session.id)),
       lastError,
       toolCounts,
       mutations: previous?.mutations ?? [],
       steps,
     });
+  }
+
+  /** 记录最近一次 run 的生效设置：启动时崩溃恢复用它还原 checkpoint 的 mode/审批策略/推理档位。 */
+  recordRunSettings(
+    sessionId: string,
+    settings: {
+      mode?: Session["lastRunMode"];
+      permissionMode?: Session["lastRunPermissionMode"];
+      reasoningEffort?: Session["lastRunReasoningEffort"];
+    },
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE sessions SET last_run_mode = ?, last_run_permission_mode = ?,
+         last_run_reasoning_effort = ? WHERE id = ?`,
+      )
+      .run(
+        settings.mode ?? null,
+        settings.permissionMode ?? null,
+        settings.reasoningEffort ?? null,
+        sessionId,
+      );
   }
 
   addMessage(input: {

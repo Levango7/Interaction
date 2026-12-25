@@ -19,6 +19,7 @@ import { Sidebar } from "./components/Sidebar.js";
 import { TasksView } from "./components/TasksView.js";
 import { Topbar } from "./components/Topbar.js";
 import { UtilityPanel, type UtilityPanelKind } from "./components/UtilityPanel.js";
+import { loadMode } from "./lib/mode.js";
 import type { PermissionMode } from "./lib/types.js";
 import type { AppView } from "./lib/ui-types.js";
 import { useAgent } from "./lib/useAgent.js";
@@ -408,9 +409,12 @@ export default function App() {
             <button
               type="button"
               className="model-setup-action"
-              onClick={() => void agent.resume()}
+              disabled={agent.resuming}
+              onClick={() =>
+                void agent.resume({ permissionMode, mode: loadMode() })
+              }
             >
-              继续运行
+              {agent.resuming ? "继续中…" : "继续运行"}
             </button>
           </div>
         )}

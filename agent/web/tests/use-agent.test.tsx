@@ -311,9 +311,14 @@ describe("useAgent", () => {
     expect(result.current.resumable?.status).toBe("failed");
 
     await act(async () => {
-      expect(await result.current.resume()).toBe(true);
+      expect(
+        await result.current.resume({ permissionMode: "read-only", mode: "code" }),
+      ).toBe(true);
     });
-    expect(api.resumeSession).toHaveBeenCalledWith("s1");
+    expect(api.resumeSession).toHaveBeenCalledWith("s1", {
+      permissionMode: "read-only",
+      mode: "code",
+    });
     expect(result.current.runId).toBe("run-resumed");
     expect(result.current.resumable).toBeNull();
   });
@@ -340,6 +345,7 @@ describe("useAgent", () => {
       expect(await result.current.resume()).toBe(false);
     });
     expect(result.current.resumable?.status).toBe("failed");
+    expect(result.current.error).toBe("没有可继续的运行（缺少未完成检查点）");
 
     vi.mocked(api.resumeSession).mockResolvedValueOnce({ runId: "r2" });
     await act(async () => {
@@ -355,6 +361,76 @@ describe("useAgent", () => {
       });
     });
     expect(result.current.resumable).toBeNull();
+  });
+
+  it("切换会话时立即清空上一会话的可续跑状态", async () => {
+    vi.mocked(api.getSession).mockImplementation(async (id: string) => ({
+      ...makeDetail(id === SESSION_B.id ? SESSION_B : SESSION_A, 5),
+      resumable:
+        id === SESSION_A.id
+          ? {
+              status: "failed",
+              goal: "fix the build",
+              lastError: "ECONNRESET",
+              mode: "code",
+              updatedAt: 1,
+            }
+          : null,
+    }));
+    const { result } = await boot();
+    expect(result.current.resumable?.status).toBe("failed");
+    await act(async () => {
+      await result.current.selectSession("s2");
+    });
+    expect(result.current.resumable).toBeNull();
+  });
+
+  it("autoResume 等待窗口不显示继续横幅；并发点击继续只发一次请求", async () => {
+    const { result } = await boot();
+    const onEvent = streamCalls[0]!.onEvent;
+    await act(async () => {
+      onEvent({
+        seq: 6,
+        sessionId: "s1",
+        type: "run.failed",
+        payload: {
+          runId: "r1",
+          message: "ECONNRESET",
+          autoResume: { attempt: 1, delayMs: 2000 },
+        },
+        createdAt: 0,
+      });
+    });
+    expect(result.current.resumable).toBeNull();
+
+    await act(async () => {
+      onEvent({
+        seq: 7,
+        sessionId: "s1",
+        type: "run.failed",
+        payload: { runId: "r2", message: "bad" },
+        createdAt: 0,
+      });
+    });
+    expect(result.current.resumable?.status).toBe("failed");
+    let resolveResume: (value: { runId: string }) => void = () => undefined;
+    vi.mocked(api.resumeSession).mockImplementationOnce(
+      () =>
+        new Promise<{ runId: string }>((resolve) => {
+          resolveResume = resolve;
+        }),
+    );
+    let first: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      first = result.current.resume();
+      expect(await result.current.resume()).toBe(false);
+    });
+    expect(api.resumeSession).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveResume({ runId: "r3" });
+      expect(await first).toBe(true);
+    });
+    expect(result.current.runId).toBe("r3");
   });
 
   it("setArchived 同步会话列表与当前详情；拒绝时返回 false 并给出错误", async () => {
