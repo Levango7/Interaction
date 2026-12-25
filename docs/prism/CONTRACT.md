@@ -141,6 +141,10 @@
 | POST | `/api/approvals/:id` | `{ decision: "approve"\|"reject", reason? }` |
 | POST | `/api/runs/:id/cancel` | 中断 run |
 | GET | `/api/tools` | 工具元数据（含 `requiresApproval` / `readOnly` / `source` 与四档模式派生事实） |
+| GET | `/api/memories?limit=` | 跨作用域长期记忆列表（管理面板用；按更新时间倒序，limit 缺省 100 / 上限 500） |
+| DELETE | `/api/memories/:id` | 删除一条记忆并写审计（不存在 404 `not_found`） |
+| GET | `/api/notes?limit=` | 知识库笔记列表（按更新时间倒序，limit 缺省 100 / 上限 500） |
+| DELETE | `/api/notes/:id` | 删除一条笔记并写审计（不存在 404 `not_found`） |
 | GET | `/api/usage/summary` | 跨会话累计真实模型用量 |
 | GET | `/api/git/status` | 当前 Git 托管接入状态 |
 | POST | `/api/git/connect` | `{ provider, token }` 连接 GitHub / GitLab / Gitee（凭据只由宿主保存，不落会话库） |

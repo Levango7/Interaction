@@ -539,6 +539,60 @@ async function route(
     return;
   }
 
+  if (pathname === "/api/memories" && method === "GET") {
+    const requested = Number(url.searchParams.get("limit") ?? "");
+    const limit =
+      Number.isFinite(requested) && requested > 0
+        ? Math.min(Math.floor(requested), 500)
+        : 100;
+    sendOk(response, { memories: store.listAllMemories(limit) });
+    return;
+  }
+
+  const memoryMatch = pathname.match(/^\/api\/memories\/([^/]+)$/);
+  if (memoryMatch && method === "DELETE") {
+    const memoryId = memoryMatch[1];
+    if (!memoryId) {
+      sendError(response, 400, "bad_request", "missing memory id");
+      return;
+    }
+    const deleted = store.deleteMemory(memoryId);
+    if (!deleted) {
+      sendError(response, 404, "not_found", "memory not found");
+      return;
+    }
+    audit("memory.deleted", { memoryId });
+    sendOk(response, { deleted: true });
+    return;
+  }
+
+  if (pathname === "/api/notes" && method === "GET") {
+    const requested = Number(url.searchParams.get("limit") ?? "");
+    const limit =
+      Number.isFinite(requested) && requested > 0
+        ? Math.min(Math.floor(requested), 500)
+        : 100;
+    sendOk(response, { notes: store.listNotes(limit) });
+    return;
+  }
+
+  const noteMatch = pathname.match(/^\/api\/notes\/([^/]+)$/);
+  if (noteMatch && method === "DELETE") {
+    const noteId = noteMatch[1];
+    if (!noteId) {
+      sendError(response, 400, "bad_request", "missing note id");
+      return;
+    }
+    const deleted = store.deleteNote(noteId);
+    if (!deleted) {
+      sendError(response, 404, "not_found", "note not found");
+      return;
+    }
+    audit("note.deleted", { noteId });
+    sendOk(response, { deleted: true });
+    return;
+  }
+
   if (pathname === "/api/git/status" && method === "GET") {
     sendOk(response, { providers: gitRepos.status() });
     return;

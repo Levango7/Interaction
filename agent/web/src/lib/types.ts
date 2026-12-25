@@ -173,6 +173,26 @@ export interface Task {
   updatedAt: number;
 }
 
+/** 长期记忆条目（/api/memories）；scope 为 global / project:<id> / session:<id>。 */
+export interface Memory {
+  id: string;
+  scope: string;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** 知识库笔记（/api/notes）。 */
+export interface Note {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  category?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** 内核定时计划（/api/schedules）；cron 为 5 字段 UTC 表达式。 */
 export interface Schedule {
   id: string;
