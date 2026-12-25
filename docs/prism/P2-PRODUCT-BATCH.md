@@ -4,10 +4,10 @@
 
 | 编号 | 事项 | 分支 | 认领 | 状态 |
 |---|---|---|---|---|
-| P2-A | 桌面设置页多模型 profile 图形化管理 | `feat/prism-desktop-model-profiles` | Levango7 | ACTIVE |
-| P2-B | 桌面更新检查与签名/发布口径收口 | `feat/prism-desktop-update` | Levango7 | ACTIVE |
-| P2-C | 数据备份导出（含前端入口） | `feat/prism-data-export` | Levango7 | ACTIVE |
-| P2-D | 真浏览器端到端冒烟（agent web 关键链路） | `feat/prism-browser-e2e` | Levango7 | ACTIVE |
+| P2-A | 桌面设置页多模型 profile 图形化管理 | `feat/prism-desktop-model-profiles` | Levango7 | DONE（PR #131 → main `2d338961`） |
+| P2-B | 桌面更新检查与签名/发布口径收口 | `feat/prism-desktop-update` | Levango7 | DONE（PR #133 → main `5f5901f0`） |
+| P2-C | 数据备份导出（含前端入口） | `feat/prism-data-export` | Levango7 | DONE（PR #132 → main `73b7a313`） |
+| P2-D | 真浏览器端到端冒烟（agent web 关键链路） | `feat/prism-browser-e2e` | Levango7 | DONE（PR #134 → main `8f037d3d`） |
 
 ## P2-A 桌面多模型 profile 图形化管理
 
