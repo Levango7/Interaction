@@ -953,6 +953,10 @@ export class AgentStore {
       this.db
         .prepare(`DELETE FROM tool_call_outcomes WHERE session_id = ?`)
         .run(id);
+      /* 任务不能留悬空会话引用：删会话时解除关联，任务本身保留。 */
+      this.db
+        .prepare(`UPDATE tasks SET session_id = NULL WHERE session_id = ?`)
+        .run(id);
       this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
       this.db.exec("COMMIT");
     } catch (error) {

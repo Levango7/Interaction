@@ -842,6 +842,12 @@ export function useAgent() {
         await deleteSession(id);
         const remaining = sessions.filter((session) => session.id !== id);
         setSessions(remaining);
+        /* 服务端已解除任务的会话关联；本地同步清掉，避免留下悬空入口。 */
+        setTasks((current) =>
+          current.map((task) =>
+            task.sessionId === id ? { ...task, sessionId: null } : task,
+          ),
+        );
         if (activeIdRef.current === id) {
           const next = [...remaining].sort(
             (a, b) => b.updatedAt - a.updatedAt,

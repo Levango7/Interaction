@@ -470,6 +470,7 @@ describe("权限模式 — HTTP 会话接口", () => {
         memories?: Array<{ id: string; scope: string; text: string }>;
         notes?: Array<{ id: string; title: string; content: string }>;
         task?: { id: string; sessionId?: string | null };
+        tasks?: Array<{ id: string; sessionId?: string | null }>;
       };
       error?: { code: string; message: string };
     };
@@ -781,6 +782,15 @@ describe("权限模式 — HTTP 会话接口", () => {
     const relinked = await api("PATCH", "/api/tasks/" + taskId, { sessionId });
     assert.equal(relinked.status, 200);
     assert.equal(relinked.json.data?.task?.sessionId, sessionId);
+
+    /* 删除会话后任务保留但关联被解除，不留悬空引用。 */
+    const deleted = await api("DELETE", "/api/sessions/" + sessionId);
+    assert.equal(deleted.status, 200);
+    const listedTasks = await api("GET", "/api/tasks");
+    assert.equal(
+      listedTasks.json.data?.tasks?.find((item) => item.id === taskId)?.sessionId,
+      null,
+    );
 
     const bad = await api("POST", "/api/tasks", {
       title: "坏任务",
