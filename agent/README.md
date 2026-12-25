@@ -381,6 +381,21 @@ Run them with `npm test` (server workspace). The tests are type-checked separate
 `npm run typecheck:test -w server` (`tsconfig.test.json`), because the build tsconfig
 excludes `tests/`.
 
+### True-browser E2E smoke
+
+```bash
+# 仓库根目录执行；需要本机 Chrome/Chromium（或 CHROME_PATH 指定）
+node scripts/agent-browser-e2e.mjs
+```
+
+`scripts/agent-browser-e2e.mjs` 是零 npm 依赖的真浏览器冒烟：自动按需构建 server/web →
+起真内核（临时 SQLite + 工作区）→ 起本地假 OpenAI SSE 端点（避免真实 Key/网络）→
+headless Chrome 经 CDP 打开构建后的界面，验证首页加载、侧栏视图切换（会话历史 / 任务 /
+记忆·笔记 / 插件·技能·MCP / 定时任务 / 资料库）、Composer 发送消息并收到流式回复、
+1440×900 与 390×844 无横向溢出、无未捕获异常与 console.error。退出码：0 通过、1 失败
+（打印失败截图路径）、78 未找到浏览器。CI 的 `Prism Agent` workflow 在本机有
+Chrome/Chromium 时自动运行该脚本，否则打印 SKIP。
+
 ### Web tests
 
 The web workspace has its own Vitest suite (jsdom + Testing Library):
