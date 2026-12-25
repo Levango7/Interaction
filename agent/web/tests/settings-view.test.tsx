@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/components/SettingsView.js";
-import { getUsageSummary } from "../src/lib/api.js";
+import { exportBackupData, getUsageSummary } from "../src/lib/api.js";
 import type {
   DesktopApi,
   DesktopModelConfig,
@@ -11,8 +11,12 @@ import type {
 } from "../src/lib/desktop.js";
 import type { Health, ToolCatalogEntry } from "../src/lib/types.js";
 
-vi.mock("../src/lib/api.js", () => ({ getUsageSummary: vi.fn() }));
+vi.mock("../src/lib/api.js", () => ({
+  getUsageSummary: vi.fn(),
+  exportBackupData: vi.fn(),
+}));
 const mockGetUsageSummary = vi.mocked(getUsageSummary);
+const mockExportBackupData = vi.mocked(exportBackupData);
 
 const health: Health = {
   name: "prism-agent",
@@ -1112,5 +1116,44 @@ describe("跳转文案统一", () => {
     const rowText = item.textContent ?? "";
     expect(rowText).not.toContain("未接入");
     expect(rowText).not.toContain("未配置");
+  });
+});
+
+describe("数据备份导出", () => {
+  it("设置页点击导出备份：调用 /api/export 并触发 JSON 下载", async () => {
+    mockExportBackupData.mockResolvedValueOnce({
+      schemaVersion: 1,
+      exportedAt: 123,
+      sessions: [{ id: "s1" }],
+      messages: [{ id: "m1" }, { id: "m2" }],
+    });
+    const createObjectURL = vi.fn(() => "blob:prism-backup");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(globalThis.URL, "createObjectURL", {
+      configurable: true,
+      value: createObjectURL,
+    });
+    Object.defineProperty(globalThis.URL, "revokeObjectURL", {
+      configurable: true,
+      value: revokeObjectURL,
+    });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    try {
+      renderSettings();
+      await openGroup("数据");
+      await userEvent.click(screen.getByRole("button", { name: "导出备份" }));
+      await waitFor(() => expect(mockExportBackupData).toHaveBeenCalledTimes(1));
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(
+        await screen.findByText(
+          "已导出备份：会话 1 个、消息 2 条（不含密钥与凭据）。",
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      click.mockRestore();
+    }
   });
 });

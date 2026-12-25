@@ -1,6 +1,7 @@
 import type {
   AgentEvent,
   Approval,
+  BackupSnapshot,
   ContentPart,
   GitProviderId,
   GitProviderStatus,
@@ -249,6 +250,11 @@ export function deleteSchedule(scheduleId: string): Promise<{ deleted: true }> {
 
 export function getTools(): Promise<{ tools: ToolCatalogEntry[] }> {
   return request("/api/tools");
+}
+
+/** 导出用户数据备份（不含密钥/凭据；服务端有界截断并在 truncated 标记）。 */
+export function exportBackupData(): Promise<BackupSnapshot> {
+  return request("/api/export");
 }
 
 export function getMemories(): Promise<{ memories: Memory[] }> {

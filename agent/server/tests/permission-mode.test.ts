@@ -799,4 +799,34 @@ describe("权限模式 — HTTP 会话接口", () => {
     assert.equal(bad.status, 400);
     assert.equal(bad.json.error?.code, "bad_request");
   });
+
+  it("GET /api/export 返回备份快照并写审计（无密钥字段）", async () => {
+    const res = await api("GET", "/api/export");
+    assert.equal(res.status, 200);
+    const data = res.json.data as unknown as Record<string, unknown>;
+    assert.equal(data.schemaVersion, 1);
+    assert.equal(typeof data.exportedAt, "number");
+    for (const key of [
+      "projects",
+      "workspaces",
+      "sessions",
+      "messages",
+      "tasks",
+      "memories",
+      "notes",
+      "schedules",
+      "skills",
+      "workingStates",
+    ]) {
+      assert.ok(Array.isArray(data[key]), key + " 应为数组");
+    }
+    assert.equal(JSON.stringify(data).includes("apiKey"), false);
+    const trail = await api("GET", "/api/audit?limit=20");
+    assert.equal(
+      (trail.json.data?.events ?? []).some(
+        (event) => event.payload?.type === "export.created",
+      ),
+      true,
+    );
+  });
 });
