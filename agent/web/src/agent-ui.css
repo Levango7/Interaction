@@ -2654,3 +2654,28 @@ button.task-launch-chip:hover {
   flex-wrap: wrap;
 }
 
+/* 版本更新检查 */
+.version-update-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.version-update-row [data-testid="update-result"] {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.version-update-row .is-ready {
+  color: var(--accent-text);
+}
+
+.version-update-note {
+  margin-top: 10px;
+  color: var(--muted-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+

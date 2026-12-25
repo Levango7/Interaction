@@ -77,6 +77,18 @@ export interface DesktopModelProfileResult {
   code?: string;
 }
 
+export interface UpdateCheckResult {
+  ok: boolean;
+  updateAvailable?: boolean;
+  currentVersion?: string;
+  latestVersion?: string | null;
+  url?: string | null;
+  publishedAt?: string | null;
+  notes?: string | null;
+  message?: string;
+  error?: string;
+}
+
 export interface DesktopApi {
   isDesktop: true;
   bootstrap(): Promise<DesktopBootstrap>;
@@ -114,6 +126,8 @@ export interface DesktopApi {
   openModelSetup(): Promise<{ ok: boolean }>;
   getAutoLaunch(): Promise<{ openAtLogin: boolean }>;
   setAutoLaunch(on: boolean): Promise<{ openAtLogin: boolean }>;
+  /** 检查更新（只读查询，不自动安装）；仅桌面端可用。 */
+  checkForUpdates(): Promise<UpdateCheckResult>;
 }
 
 declare global {

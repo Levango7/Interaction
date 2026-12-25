@@ -12,6 +12,7 @@ import {
   type DesktopModelConfig,
   type DesktopModelProfileInput,
   type DesktopModelProfileSummary,
+  type UpdateCheckResult,
 } from "../lib/desktop.js";
 import { exportBackupData } from "../lib/api.js";
 import { errorMessage } from "../lib/errorMessage.js";
@@ -171,6 +172,26 @@ function SettingsPlaceholderNote({
 }
 
 function VersionPanel({ health }: { health: Health | null }): JSX.Element {
+  const desktop = desktopApi();
+  const [checking, setChecking] = useState(false);
+  const [update, setUpdate] = useState<UpdateCheckResult | null>(null);
+
+  const checkUpdate = async () => {
+    if (!desktop || checking) return;
+    setChecking(true);
+    try {
+      const result = await desktop.checkForUpdates();
+      setUpdate(result);
+    } catch (error) {
+      setUpdate({
+        ok: false,
+        error: error instanceof Error ? error.message : "检查更新失败",
+      });
+    } finally {
+      setChecking(false);
+    }
+  };
+
   return (
     <div className="version-panel" data-testid="version-panel">
       <div className="usage-head">
@@ -238,6 +259,58 @@ function VersionPanel({ health }: { health: Health | null }): JSX.Element {
             <dd data-testid="version-uptime">{formatUptime(health.uptimeMs)}</dd>
           </div>
         </dl>
+      )}
+      <div className="usage-head">
+        <h2>更新检查</h2>
+      </div>
+      {desktop ? (
+        <>
+          <div className="version-update-row">
+            <button
+              type="button"
+              className="button"
+              disabled={checking}
+              onClick={() => void checkUpdate()}
+            >
+              {checking ? "检查中…" : "检查更新"}
+            </button>
+            {update && (
+              <span
+                className={
+                  update.ok && update.updateAvailable ? "is-ready" : ""
+                }
+                role={update.ok ? "status" : "alert"}
+                data-testid="update-result"
+              >
+                {update.ok
+                  ? update.updateAvailable
+                    ? "发现新版本 v" +
+                      String(update.latestVersion) +
+                      "（当前 v" +
+                      String(update.currentVersion) +
+                      "）"
+                    : update.message ?? "当前已是最新版本"
+                  : update.error ?? "检查更新失败"}
+              </span>
+            )}
+            {update?.ok && update.updateAvailable && update.url && (
+              <button
+                type="button"
+                className="button subtle"
+                onClick={() => void desktop.openExternal(update.url as string)}
+              >
+                打开下载页
+              </button>
+            )}
+          </div>
+          <p className="version-update-note">
+            只检查 prism-agent-v* 发布记录；当前版本不自动下载/安装，请从下载页手动安装（未签名构建会在发布页说明）。
+          </p>
+        </>
+      ) : (
+        <p className="version-update-note">
+          浏览器态不支持检查更新；桌面版可在设置 → 版本更新中检查（仅核对发布记录，不自动安装）。
+        </p>
       )}
     </div>
   );

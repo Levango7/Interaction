@@ -121,6 +121,18 @@ npm run dist     # 产出 NSIS 安装包（…-setup.exe）+ 便携版（…-por
   `%APPDATA%\prism-agent-desktop`（旧工坊目录与本应用无关，不会读写）。
 - **「先用演示内核」也是一条正经出路**：不填 Key 也能把会话、工具、审批全链路跑通。
 
+### 代码签名、发布与更新口径
+
+- **签名**：electron-builder 在提供 `CSC_LINK` + `CSC_KEY_PASSWORD`（或 `WIN_CSC_LINK` +
+  `WIN_CSC_KEY_PASSWORD`）时会给 Windows 安装包签名；本仓库不保存证书与密码。缺少证书构建出的
+  包是**未签名**的，发布说明必须如实标注「未签名构建」，不得对外宣称已签名。
+- **发布 tag 约定**：桌面发布使用 `prism-agent-v<version>`（例如 `prism-agent-v0.1.0`），并与
+  `desktop/package.json` 的 `version` 对齐；旧工坊的 `v3.7.x` Release 与 Prism Agent 无关。
+- **检查更新**：设置 → 数据 → 版本更新提供「检查更新」，只读查询 GitHub Releases API 并仅匹配
+  `prism-agent-v*` 标签，不自动下载/安装；发现新版本时打开下载页由用户手动安装。可用
+  `PRISM_UPDATE_FEED_URL` 指向镜像 feed（非默认地址不会附带 `GITHUB_TOKEN`），`GITHUB_TOKEN`
+  仅用于默认 GitHub feed 规避匿名限流。
+
 ---
 
 ## 5. 与旧工坊的关系：不兼容、不共享数据

@@ -39,6 +39,7 @@ const {
   deleteModelProfile,
 } = require("./lib/model-config.js");
 const { testModelConnection } = require("./lib/model-probe.js");
+const { checkForUpdate, DEFAULT_RELEASES_URL } = require("./lib/update-check.js");
 const {
   loadGitTokens,
   saveGitToken,
@@ -527,6 +528,26 @@ ipcMain.handle("prism:test-model-connection", async (event, payload) => {
         ? input.model
         : saved.model,
     key,
+  });
+});
+
+ipcMain.handle("prism:check-for-updates", async (event) => {
+  assertTrustedSender(event);
+  const override =
+    typeof process.env.PRISM_UPDATE_FEED_URL === "string" &&
+    process.env.PRISM_UPDATE_FEED_URL.trim()
+      ? process.env.PRISM_UPDATE_FEED_URL.trim()
+      : null;
+  const releasesUrl = override ?? DEFAULT_RELEASES_URL;
+  /* GITHUB_TOKEN 只发给默认 GitHub feed；覆盖成镜像/内网地址时不带 token，避免外泄。 */
+  const token =
+    !override && typeof process.env.GITHUB_TOKEN === "string"
+      ? process.env.GITHUB_TOKEN
+      : undefined;
+  return await checkForUpdate({
+    currentVersion: app.getVersion(),
+    releasesUrl,
+    ...(token ? { token } : {}),
   });
 });
 
