@@ -301,7 +301,7 @@ function killTree(child) {
 async function clickNav(cdp, label) {
   const clicked = await cdp.eval(`(() => {
     const target = ${JSON.stringify(label)};
-    const buttons = Array.from(document.querySelectorAll("button"));
+    const buttons = Array.from(document.querySelectorAll(".pr-app button"));
     const button = buttons.find((item) => {
       const text = (item.textContent || "").replace(/\\s+/g, " ").trim();
       return text === target || text.startsWith(target + " ");
@@ -311,6 +311,16 @@ async function clickNav(cdp, label) {
     return true;
   })()`);
   if (!clicked) throw new Error("找不到导航按钮：" + label);
+}
+
+async function clickEval(cdp, selector) {
+  const clicked = await cdp.eval(`(() => {
+    const button = document.querySelector(${JSON.stringify(selector)});
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!clicked) throw new Error("找不到界面控件：" + selector);
 }
 
 async function waitForHeading(cdp, text, timeoutMs = 8000) {
@@ -445,7 +455,7 @@ async function main() {
     await cdp.send("Page.navigate", { url: appUrl });
     await waitFor(
       () =>
-        cdp.eval(`Boolean(document.querySelector(".app") && document.querySelector(".side-nav"))`),
+        cdp.eval(`Boolean(document.querySelector(".pr-app") && document.querySelector(".pr-home textarea"))`),
       15_000,
       "app boot",
     );
@@ -460,25 +470,65 @@ async function main() {
     }
     log("桌面 1440×900 无横向溢出");
 
-    // 2) 侧栏视图切换
-    const views = [
-      ["会话历史", "会话历史"],
-      ["任务", "今天想让我做什么"],
-      ["记忆 · 笔记", "记忆与笔记"],
-      ["插件 · 技能 · MCP", "插件 · 技能 · MCP"],
-      ["定时任务", "内核调度"],
-      ["资料库", "资料库"],
-    ];
-    for (const [buttonLabel, heading] of views) {
+    // 2) 新信息架构：三个主入口 + 开发者工具 + 全部对话 + 设置
+    for (const [buttonLabel, heading] of [
+      ["任务", "任务"],
+      ["资料", "资料"],
+      ["自动化", "自动化"],
+    ]) {
       await clickNav(cdp, buttonLabel);
       await waitForHeading(cdp, heading);
-      log("视图可打开：" + buttonLabel);
+      if (buttonLabel === "资料") {
+        await waitFor(
+          () => cdp.eval(`Boolean(document.querySelector(".pr-knowledge-tabs"))`),
+          8_000,
+          "knowledge tabs",
+        );
+      }
+      log("主入口可打开：" + buttonLabel);
     }
-    await clickNav(cdp, "对话");
+    await clickEval(cdp, ".pr-view-all");
+    await waitForHeading(cdp, "全部对话");
+    log("全部对话可打开");
+    await clickEval(cdp, ".pr-more-btn");
     await waitFor(
-      () => cdp.eval(`Boolean(document.querySelector("textarea"))`),
+      () => cdp.eval(`Boolean(document.querySelector(".pr-more-switch"))`),
+      5_000,
+      "developer switch",
+    );
+    await clickEval(cdp, ".pr-more-switch");
+    await waitFor(
+      () => cdp.eval(`Boolean(document.querySelector(".pr-side-nav-advanced"))`),
+      5_000,
+      "developer nav after switch",
+    );
+    for (const [buttonLabel, heading] of [
+      ["项目与文件夹", "项目与文件夹"],
+      ["扩展与工具", "扩展与工具"],
+      ["远程连接", "远程连接"],
+    ]) {
+      await clickNav(cdp, buttonLabel);
+      await waitForHeading(cdp, heading);
+      log("开发者入口可打开：" + buttonLabel);
+    }
+    await clickEval(cdp, ".pr-header [aria-label='设置']");
+    await waitFor(
+      () => cdp.eval(`Boolean(document.querySelector(".settings-page"))`),
+      10_000,
+      "settings page",
+    );
+    log("设置页可打开");
+    await clickEval(cdp, ".settings-back");
+    await waitFor(
+      () => cdp.eval(`Boolean(document.querySelector(".pr-app"))`),
       8_000,
-      "composer textarea",
+      "back from settings",
+    );
+    await clickEval(cdp, ".pr-new-chat");
+    await waitFor(
+      () => cdp.eval(`Boolean(document.querySelector(".pr-home textarea"))`),
+      8_000,
+      "home composer after new chat",
     );
 
     // 3) 发送消息 → 假模型流式回复
