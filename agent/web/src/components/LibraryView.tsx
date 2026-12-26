@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { getWorkspaceFiles } from "../lib/api.js";
 import type { Workspace, WorkspaceFile } from "../lib/types.js";
 import { Icon } from "./Icon.js";
+import { FilePreviewDialog } from "../ui/FilePreview.js";
 
 export function LibraryView({ workspace }: { workspace: Workspace | null }) {
   const [path, setPath] = useState(".");
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
 
   const load = async (target: string) => {
     if (!workspace) return;
@@ -51,7 +53,7 @@ export function LibraryView({ workspace }: { workspace: Workspace | null }) {
         <div>
           <span className="eyebrow">资料库</span>
           <h1>资料库</h1>
-          <p>当前工作区的文件索引；目录可进入，文件仅展示（预览尚未接入），读取动作仍由 Agent 工具执行。</p>
+          <p>当前工作区里的文件。目录可以逐层进入，文件可以直接打开只读预览；需要修改时仍由 Agent 在审批后执行。</p>
         </div>
         <div className="view-stat">
           <strong>{files.length}</strong>
@@ -92,15 +94,21 @@ export function LibraryView({ workspace }: { workspace: Workspace | null }) {
             <button
               key={file.path}
               className="file-row"
+              aria-label={"进入目录 " + file.name}
               onClick={() => void load(file.path)}
             >
               {content}
             </button>
           ) : (
-            /* 文件预览尚未接入：静态行，不做成点了没反应的按钮。 */
-            <div key={file.path} className="file-row file-row-static">
+            <button
+              key={file.path}
+              type="button"
+              className="file-row"
+              aria-label={"预览文件 " + file.path}
+              onClick={() => setPreviewPath(file.path)}
+            >
               {content}
-            </div>
+            </button>
           );
         })}
         {files.length === 0 && !loading && (
@@ -111,6 +119,11 @@ export function LibraryView({ workspace }: { workspace: Workspace | null }) {
         )}
         {loading && <div className="view-loading">读取目录…</div>}
       </div>
+      <FilePreviewDialog
+        workspace={workspace}
+        path={previewPath}
+        onClose={() => setPreviewPath(null)}
+      />
     </section>
   );
 }

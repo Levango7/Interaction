@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Icon } from "../components/Icon.js";
 import { compactPath } from "../lib/format.js";
 import type {
@@ -8,6 +9,7 @@ import type {
   Workspace,
 } from "../lib/types.js";
 import { deriveFileTouches, planProgress, PERMISSION_LABELS } from "./derive.js";
+import { FilePreviewDialog } from "./FilePreview.js";
 
 interface RightRailProps {
   plan: Plan | null;
@@ -46,6 +48,7 @@ export function RightRail({
   const progress = planProgress(plan);
   const touches = deriveFileTouches(messages);
   const pending = approvals.filter((approval) => approval.status === "pending");
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
 
   return (
     <aside className="pr-rail" aria-label="执行现场">
@@ -144,15 +147,35 @@ export function RightRail({
           </div>
           {touches.length > 0 ? (
             <ul className="pr-touch-list">
-              {touches.map((touch) => (
-                <li key={touch.path}>
-                  <span className="pr-touch-icon">
-                    <Icon name="file" size={14} />
-                  </span>
-                  <code title={touch.path}>{compactPath(touch.path, 34)}</code>
-                  <span className={"pr-touch-action is-" + touch.action}>{touch.action}</span>
-                </li>
-              ))}
+              {touches.map((touch) => {
+                const body = (
+                  <>
+                    <span className="pr-touch-icon">
+                      <Icon name="file" size={14} />
+                    </span>
+                    <code title={touch.path}>{compactPath(touch.path, 34)}</code>
+                    <span className={"pr-touch-action is-" + touch.action}>{touch.action}</span>
+                  </>
+                );
+                return (
+                  <li key={touch.path}>
+                    {touch.action === "删除" ? (
+                      <div className="pr-touch-row is-static">{body}</div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="pr-touch-row"
+                        aria-label={"预览 " + touch.path}
+                        title="打开只读预览"
+                        onClick={() => setPreviewPath(touch.path)}
+                      >
+                        {body}
+                        <Icon name="chevron" size={12} />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="pr-rail-empty">还没有改动任何文件。写入或修改前都会先征求你的同意。</p>
@@ -197,6 +220,11 @@ export function RightRail({
         <Icon name="shield" size={13} />
         <span>写操作默认需要你确认；拒绝后不会执行。</span>
       </footer>
+      <FilePreviewDialog
+        workspace={workspace}
+        path={previewPath}
+        onClose={() => setPreviewPath(null)}
+      />
     </aside>
   );
 }

@@ -151,11 +151,15 @@ export function deriveFileTouches(messages: ChatMessage[]): FileTouch[] {
     const value = (parsed ?? {}) as Record<string, unknown>;
     let touch: FileTouch | null = null;
     if (message.toolName === "workspace_write" || message.toolName === "workspace_edit") {
-      if (typeof value.path === "string") touch = { path: value.path, action: "修改" };
+      if (typeof value.path === "string") {
+        touch = { path: value.path.replace(/\\/g, "/"), action: "修改" };
+      }
     } else if (message.toolName === "workspace_delete") {
-      if (typeof value.path === "string") touch = { path: value.path, action: "删除" };
+      if (typeof value.path === "string") {
+        touch = { path: value.path.replace(/\\/g, "/"), action: "删除" };
+      }
     } else if (message.toolName === "workspace_move" && typeof value.to === "string") {
-      touch = { path: value.to, action: "移动" };
+      touch = { path: value.to.replace(/\\/g, "/"), action: "移动" };
     }
     if (touch) {
       byPath.delete(touch.path);

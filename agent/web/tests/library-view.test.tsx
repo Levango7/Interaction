@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LibraryView } from "../src/components/LibraryView.js";
@@ -33,6 +33,19 @@ beforeEach(() => {
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
     const url = String(input);
     calls.push(url);
+    if (url.includes("/api/workspaces/w-1/file?path=")) {
+      const requested = decodeURIComponent(url.split("?path=")[1] ?? "");
+      const content =
+        requested === "README.md" ? "# 首页说明\n" : requested === "docs/note.txt" ? "笔记内容\n" : null;
+      if (content !== null) {
+        return Promise.resolve(
+          jsonResponse({
+            ok: true,
+            data: { path: requested, size: new TextEncoder().encode(content).length, content },
+          }),
+        );
+      }
+    }
     if (url.endsWith("/api/workspaces/w-1/files?path=docs")) {
       return Promise.resolve(
         jsonResponse({
@@ -66,20 +79,31 @@ afterEach(() => {
 });
 
 describe("LibraryView 资料库", () => {
-  it("目录可点击进入；文件仅静态展示，不是无效按钮", async () => {
+  it("目录可点击进入；文件可打开只读预览并关闭", async () => {
     render(<LibraryView workspace={workspace} />);
 
-    expect(await screen.findByText(/预览尚未接入/)).toBeInTheDocument();
-    const dirButton = await screen.findByRole("button", { name: /docs/ });
-    expect(screen.getByText("README.md").closest("button")).toBeNull();
-    expect(screen.getByText("README.md").closest(".file-row-static")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: /README\.md/ })).toBeNull();
+    const readmeButton = await screen.findByRole("button", {
+      name: /预览文件 README\.md/,
+    });
+    await userEvent.click(readmeButton);
+    const dialog = await screen.findByRole("dialog", { name: /README\.md/ });
+    expect(await within(dialog).findByText("# 首页说明")).toBeInTheDocument();
+    expect(within(dialog).getByText("15 B")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "关闭文件预览" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
 
+    const dirButton = await screen.findByRole("button", { name: /进入目录 docs/ });
     await userEvent.click(dirButton);
     await waitFor(() =>
       expect(calls.some((url) => url.endsWith("/api/workspaces/w-1/files?path=docs"))).toBe(true),
     );
-    expect(await screen.findByText("note.txt")).toBeInTheDocument();
-    expect(screen.getByText("note.txt").closest("button")).toBeNull();
+    const noteButton = await screen.findByRole("button", {
+      name: /预览文件 docs\/note\.txt/,
+    });
+    await userEvent.click(noteButton);
+    expect(await screen.findByText("笔记内容")).toBeInTheDocument();
+    expect(calls.some((url) => url.includes("/api/workspaces/w-1/file?path=docs%2Fnote.txt"))).toBe(
+      true,
+    );
   });
 });
