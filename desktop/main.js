@@ -45,6 +45,7 @@ const {
   saveGitToken,
   clearGitToken,
 } = require("./lib/git-config.js");
+const { revealTarget } = require("./lib/reveal-path.js");
 
 const APP_NAME = "Prism Agent";
 /* 开机自启/托盘启动参数：窗口一开始就不 show（避免 show 后再 hide 的闪烁）。
@@ -582,6 +583,11 @@ ipcMain.handle("prism:clear-git-token", async (event, provider) => {
 ipcMain.handle("prism:open-external", async (event, url) => {
   assertTrustedSender(event);
   return { ok: openExternalSafe(String(url || "")) };
+});
+
+ipcMain.handle("prism:reveal-file", async (event, workspaceRoot, relativePath) => {
+  assertTrustedSender(event);
+  return revealTarget(String(workspaceRoot || ""), String(relativePath || ""), shell);
 });
 
 /* ---------- 模型接入窗口（模型配置的**唯一**入口） ---------- */

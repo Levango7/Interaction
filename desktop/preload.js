@@ -76,6 +76,14 @@ contextBridge.exposeInMainWorld("prismDesktop", {
   /** 交系统浏览器打开（主进程校验 http/https）。 */
   openExternal: (url) => ipcRenderer.invoke("prism:open-external", url),
 
+  /** 在系统文件夹中定位工作区内的真实文件（主进程重新校验路径）。 */
+  revealFile: (workspaceRoot, relativePath) =>
+    ipcRenderer.invoke(
+      "prism:reveal-file",
+      String(workspaceRoot || ""),
+      String(relativePath || ""),
+    ),
+
   /** 按需重新打开模型接入浮层（首启引导已改由设置页「模型设置」子页面承担）。 */
   openModelSetup: () => ipcRenderer.invoke("prism:open-model-setup"),
 
