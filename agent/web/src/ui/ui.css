@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Prism Agent · conversation-first UI (2026-12-26 rebuild)
  * Namespace: .pr-* for the new shell/components. Legacy view components keep their
  * own markup while inheriting the neutral design tokens below.
@@ -3591,7 +3591,7 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
 
 /* ─────────────────────────────── Responsive ── */
 
-@media (max-width: 1220px) {
+@media (max-width: 1240px) {
   .pr-rail {
     position: absolute;
     top: 0;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "../components/BrandMark.js";
 import { Composer } from "../components/Composer.js";
 import { ExtensionsView } from "../components/ExtensionsView.js";
@@ -163,7 +163,7 @@ export default function PrismApp() {
         if (searchOpen) setSearchOpen(false);
         else if (utility) setUtility(null);
         else if (mobileSidebarOpen) setMobileSidebarOpen(false);
-        else if (railOpen && viewportWidth <= 1220) setRailOpen(false);
+        else if (railOpen && viewportWidth <= 1240) setRailOpen(false);
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -492,7 +492,7 @@ export default function PrismApp() {
           </main>
           {view === "chat" && railOpen && (
             <>
-              {viewportWidth <= 1220 && (
+              {viewportWidth <= 1240 && (
                 <button
                   type="button"
                   className="pr-rail-scrim"
@@ -512,7 +512,7 @@ export default function PrismApp() {
                 effectivePermissionMode={effectivePermissionMode}
                 onClose={() => setRailOpen(false)}
                 onViewApprovals={() => {
-                  if (viewportWidth <= 1220) setRailOpen(false);
+                  if (viewportWidth <= 1240) setRailOpen(false);
                   scrollToApprovals();
                 }}
               />
