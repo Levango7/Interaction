@@ -290,8 +290,7 @@ describe("run 级花费落点（P0-F3）", () => {
   it("累计每次 usage.updated 的金额，run 结束后定格保留", async () => {
     render(<App />);
     // 选中会话后直发消息走 POST，触发 run。
-    await screen.findByText("花费会话");
-    await userEvent.click(screen.getByRole("button", { name: "花费会话" }));
+    await userEvent.click((await screen.findAllByRole("button", { name: /花费会话/ }))[0]!);
     const composerInput = await screen.findByPlaceholderText(/描述任务/);
     await userEvent.type(composerInput, "跑一次");
     await userEvent.keyboard("{Enter}");
@@ -303,7 +302,8 @@ describe("run 级花费落点（P0-F3）", () => {
 
     await waitFor(() => {
       const line = screen.getByTestId("run-cost");
-      expect(line.textContent).toContain("本次花费（估算，以账单为准）");
+      expect(line.textContent).toContain("本次花费估算");
+      expect(line.textContent).toContain("以实际账单为准");
       expect(line.textContent).toContain("¥0.003");
     });
     // run 已结束（runId 清空），花费落点仍在。
@@ -312,8 +312,7 @@ describe("run 级花费落点（P0-F3）", () => {
 
   it("新 run 开始时重置上一次的定格花费", async () => {
     render(<App />);
-    await screen.findByText("花费会话");
-    await userEvent.click(screen.getByRole("button", { name: "花费会话" }));
+    await userEvent.click((await screen.findAllByRole("button", { name: /花费会话/ }))[0]!);
     const composerInput = await screen.findByPlaceholderText(/描述任务/);
     await userEvent.type(composerInput, "第一次");
     await userEvent.keyboard("{Enter}");
@@ -324,9 +323,10 @@ describe("run 级花费落点（P0-F3）", () => {
       expect(screen.getByTestId("run-cost").textContent).toContain("¥0.5"),
     );
 
-    // run 已结束后再发第二次：新 run 应把上一次定格的花费清零。
-    await userEvent.clear(composerInput);
-    await userEvent.type(composerInput, "第二次");
+    // 首页 composer 与对话页 composer 不是同一 DOM 节点；重新查询发送器后再发第二次。
+    const composerAgain = await screen.findByPlaceholderText(/描述任务/);
+    await userEvent.clear(composerAgain);
+    await userEvent.type(composerAgain, "第二次");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByTestId("run-cost")).toBeNull());
   });

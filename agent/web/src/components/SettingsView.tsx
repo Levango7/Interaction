@@ -50,6 +50,7 @@ import {
   saveMode,
   type AgentModeId,
 } from "../lib/mode.js";
+import { BrandMark } from "./BrandMark.js";
 import { Icon, type IconName } from "./Icon.js";
 import { UsageView } from "./UsageView.js";
 
@@ -1893,6 +1894,11 @@ export function SettingsView({
         跳到主要内容
       </a>
       <aside className="settings-side" aria-label="设置导航">
+        <div className="settings-brand-row" aria-label="Prism 设置">
+          <BrandMark size={24} />
+          <span>Prism</span>
+          <em>设置</em>
+        </div>
         <button className="settings-back" onClick={onBack}>
           <Icon name="chevron" className="flip-x" size={14} /> 返回工作区
         </button>

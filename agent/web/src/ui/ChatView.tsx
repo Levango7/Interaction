@@ -11,9 +11,6 @@ interface ChatViewProps {
   agent: AgentController;
   composer: ReactNode;
   permissionMode: PermissionMode;
-  effectivePermissionMode: PermissionMode | null;
-  onOpenModelSetup: () => void;
-  onOpenSettings: () => void;
   onOpenRail: () => void;
   onOpenSession: (id: string) => void;
   railOpen: boolean;
@@ -23,9 +20,6 @@ export function ChatView({
   agent,
   composer,
   permissionMode,
-  effectivePermissionMode,
-  onOpenModelSetup,
-  onOpenSettings,
   onOpenRail,
   onOpenSession,
   railOpen,
@@ -34,8 +28,10 @@ export function ChatView({
   const isHome =
     !agent.messages.some((message) => message.role !== "system") &&
     (!agent.plan || agent.plan.steps.length === 0) &&
+    !agent.resumable &&
     !agent.runId &&
     !agent.activity &&
+    !agent.runCost &&
     agent.pendingApprovals.length === 0;
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -64,7 +60,12 @@ export function ChatView({
         onSuggestion={(prompt) => void agent.send(prompt, { permissionMode })}
         suggestionsDisabled={Boolean(agent.health?.model.demo) || !agent.activeId}
         recentSessions={[...agent.allSessions]
-          .filter((session) => !session.archived && session.scope !== "cloud")
+          .filter(
+            (session) =>
+              !session.archived &&
+              session.scope !== "cloud" &&
+              session.id !== agent.activeId,
+          )
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .slice(0, 3)}
         onOpenSession={onOpenSession}
@@ -98,7 +99,7 @@ export function ChatView({
                   ? "上次运行已取消，可以从停下的地方继续。"
                   : agent.resumable.status === "interrupted"
                     ? "上次运行被中断，可以从停下的地方继续。"
-                    : "上次运行没有完成，可以从停下的地方继续。"}
+                    : "上次运行未完成，可以从停下的地方继续。"}
               </span>
               <button
                 type="button"

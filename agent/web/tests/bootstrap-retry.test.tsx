@@ -133,9 +133,9 @@ describe("bootstrap retry", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "无法连接 Prism 内核" }),
+      await screen.findByRole("heading", { name: "没能打开 Prism" }),
     ).toBeInTheDocument();
-    const retry = screen.getByRole("button", { name: "重试连接" });
+    const retry = screen.getByRole("button", { name: "再试一次" });
     expect(healthCalls).toBeGreaterThanOrEqual(1);
 
     failHealth = false;
@@ -143,10 +143,10 @@ describe("bootstrap retry", () => {
 
     await waitFor(() => {
       expect(
-        screen.queryByRole("heading", { name: "无法连接 Prism 内核" }),
+        screen.queryByRole("heading", { name: "没能打开 Prism" }),
       ).not.toBeInTheDocument();
     });
     await waitFor(() => expect(healthCalls).toBeGreaterThanOrEqual(2));
-    expect(screen.queryByRole("button", { name: "重试连接" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "再试一次" })).not.toBeInTheDocument();
   });
 });

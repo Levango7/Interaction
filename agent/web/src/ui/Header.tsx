@@ -23,6 +23,8 @@ interface HeaderProps {
   railAvailable: boolean;
   railBadge: string | null;
   railUrgent: boolean;
+  pendingCount: number;
+  onOpenApprovals: () => void;
 }
 
 export function Header({
@@ -43,6 +45,8 @@ export function Header({
   railAvailable,
   railBadge,
   railUrgent,
+  pendingCount,
+  onOpenApprovals,
 }: HeaderProps) {
   const workspaceOptions = workspaces.map((workspace) => ({
     id: workspace.id,
@@ -99,6 +103,17 @@ export function Header({
       </div>
 
       <div className="pr-header-right">
+        {pendingCount > 0 && !railAvailable && (
+          <button
+            type="button"
+            className="pr-pending-button"
+            onClick={onOpenApprovals}
+            title="查看等待你确认的操作"
+          >
+            <Icon name="shield" size={14} />
+            {pendingCount} 项待确认
+          </button>
+        )}
         {railAvailable && (
           <button
             type="button"

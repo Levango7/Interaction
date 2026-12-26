@@ -57,6 +57,8 @@ export default function PrismApp() {
   const [modelSetupTarget, setModelSetupTarget] = useState<string | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const mainRef = useRef<HTMLElement>(null);
+  const createNewSessionRef = useRef(agent.createNewSession);
+  createNewSessionRef.current = agent.createNewSession;
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth);
@@ -82,8 +84,10 @@ export default function PrismApp() {
   const isHome =
     !agent.messages.some((message) => message.role !== "system") &&
     (!agent.plan || agent.plan.steps.length === 0) &&
+    !agent.resumable &&
     !agent.runId &&
     !agent.activity &&
+    !agent.runCost &&
     agent.pendingApprovals.length === 0;
   const progress = planProgress(agent.plan);
   const railBadge =
@@ -138,7 +142,12 @@ export default function PrismApp() {
       const zone = document.querySelector<HTMLElement>(".pr-approval-zone");
       const scroller = document.querySelector<HTMLElement>(".pr-chat-scroll");
       if (!zone || !scroller) return;
-      scroller.scrollTo({ top: Math.max(0, zone.offsetTop - 84), behavior: "smooth" });
+      const top = Math.max(0, zone.offsetTop - 84);
+      if (typeof scroller.scrollTo === "function") {
+        scroller.scrollTo({ top, behavior: "smooth" });
+      } else {
+        scroller.scrollTop = top;
+      }
     });
   };
   const revealApprovals = () => {
@@ -168,12 +177,12 @@ export default function PrismApp() {
         setSearchOpen(false);
         setView("chat");
         setRailOpen(false);
-        void agent.createNewSession();
+        void createNewSessionRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [agent.createNewSession, mobileSidebarOpen, railOpen, searchOpen, utility, view, viewportWidth]);
+  }, [mobileSidebarOpen, railOpen, searchOpen, utility, view, viewportWidth]);
 
   if (agent.booting) {
     return (
@@ -313,9 +322,6 @@ export default function PrismApp() {
         agent={agent}
         composer={composer}
         permissionMode={permissionMode}
-        effectivePermissionMode={effectivePermissionMode}
-        onOpenModelSetup={goToModelSetup}
-        onOpenSettings={() => openView("settings")}
         onOpenRail={openRail}
         onOpenSession={openSession}
         railOpen={railOpen}
@@ -477,6 +483,8 @@ export default function PrismApp() {
           railAvailable={view === "chat" && !isHome}
           railBadge={railBadge}
           railUrgent={agent.pendingApprovals.length > 0}
+          pendingCount={agent.pendingApprovals.length}
+          onOpenApprovals={revealApprovals}
         />
         <div className="pr-body">
           <main className="pr-main" id="prism-main" tabIndex={-1} ref={mainRef}>

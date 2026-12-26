@@ -310,11 +310,8 @@ describe("权限模式四档（PR-006）", () => {
       ),
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
-    const menu = await screen.findByRole("menu", { name: "会话列表" });
-    await userEvent.click(
-      within(menu).getByRole("menuitemradio", { name: /计划会话/ }),
-    );
+    const recentOne = screen.getByRole("region", { name: "最近对话" });
+    await userEvent.click(within(recentOne).getByRole("button", { name: /计划会话/ }));
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^审批策略：/ }).textContent).toContain(
@@ -422,11 +419,8 @@ describe("权限模式四档（PR-006）", () => {
       ),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "切换会话" }));
-    const menu = await screen.findByRole("menu", { name: "会话列表" });
-    await userEvent.click(
-      within(menu).getByRole("menuitemradio", { name: /计划会话/ }),
-    );
+    const recentTwo = screen.getByRole("region", { name: "最近对话" });
+    await userEvent.click(within(recentTwo).getByRole("button", { name: /计划会话/ }));
     await waitFor(() =>
       expect(screen.queryByText(/本次运行实际生效/)).toBeNull(),
     );
@@ -480,38 +474,33 @@ describe("权限模式四档（PR-006）", () => {
       },
     ];
     render(<App />);
-    await screen.findByText("需要你确认");
+    await screen.findByRole("heading", { name: "Prism 想写入一个文件" });
 
     await userEvent.click(await screen.findByRole("button", { name: "任务" }));
     expect(
       await screen.findByText("今天想让我做什么？"),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: /^通知中心/ }));
-    const notificationPanel = await screen.findByRole("dialog", {
-      name: "通知中心",
-    });
-    expect(notificationPanel).toBeInTheDocument();
-    expect(within(notificationPanel).queryByRole("banner")).toBeNull();
-    await userEvent.click(
-      await screen.findByRole("button", { name: /待审批：写入文件/ }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: /项待确认/ }));
 
     await waitFor(() =>
       expect(
         screen.getByPlaceholderText("描述任务，或引用当前工作区文件…"),
       ).toBeInTheDocument(),
     );
-    expect(screen.getAllByText("写入文件").length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("heading", { name: "Prism 想写入一个文件" }),
+    ).toBeInTheDocument();
   });
 
   it("侧栏可进会话历史；归档走 PATCH 并同步列表与筛选", async () => {
     render(<App />);
-    await userEvent.click(await screen.findByRole("button", { name: "会话历史" }));
+    await userEvent.click(await screen.findByRole("button", { name: "全部对话" }));
     expect(
-      await screen.findByRole("heading", { name: "会话历史" }),
+      await screen.findByRole("heading", { name: "全部对话" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("询问会话")).toBeInTheDocument();
+    const main = screen.getByRole("main");
+    expect(within(main).getByText("询问会话")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "归档会话 询问会话" }));
     await waitFor(() =>
@@ -521,8 +510,8 @@ describe("权限模式四档（PR-006）", () => {
       await screen.findByRole("button", { name: "取消归档会话 询问会话" }),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: /^已归档/ }));
-    expect(screen.getByText("询问会话")).toBeInTheDocument();
-    expect(screen.queryByText("计划会话")).toBeNull();
+    await userEvent.click(within(main).getByRole("button", { name: /^已归档/ }));
+    expect(within(main).getByText("询问会话")).toBeInTheDocument();
+    expect(within(main).queryByText("计划会话")).toBeNull();
   });
 });
