@@ -39,7 +39,7 @@ const SENSITIVE_BASENAMES = new Set([
   "secrets.json",
 ]);
 
-function isSensitivePath(candidate: string): boolean {
+export function isSensitivePath(candidate: string): boolean {
   // 规范化的 posix 路径：`.git/./config`、`.ssh/../.ssh/id_rsa` 等别名都必须
   // 落在同一条敏感规则上，不能靠调用方传原始字符串。
   const normalized = path.posix

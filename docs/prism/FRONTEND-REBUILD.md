@@ -177,3 +177,56 @@ brand-fidelity: 7
 - Chrome headless 截图（真内核 + mock SSE）：浅色 15 步（20–34），另跑深色同序列；覆盖首页（高级模式）、任务、资料、记忆、项目、扩展、自动化、远程、历史、设置五页、设置展开更多、设置 390×844。全部 `overflow=0`、`consoleErrors=[]`；深浅主题无对比度失败。
 
 已知边界：默认安装的 Prism 入口、首页与主线仍未改变 API/审批/本地边界；开发者模式中的工具列表仍展示内核真实工具名和说明（面向开发者的原始信息，没有做面向消费者的翻译层）。所有二级页面都已完成视觉与信息层级重做，设置/自动化内部交互亦已重排；未新增后端能力（例如云端同步、工具执行取消等）。
+
+## 8. UI-2：真实模型任务验收 + 结果可直接打开
+
+这一轮不再用假模型证明“流程看起来对”，而是真实模型 + 真内核 + 真 Chrome，从读资料走到结果文件，再把结果打开。
+
+### 真实任务验收
+
+环境：本机已配置的 OpenAI 兼容网关 `http://127.0.0.1:3425/v1`，模型 `auto/flint-v1.1:free`（`/api/health` 返回 `demo:false`）；临时数据库与临时工作区；Chrome headless 1440×900。
+
+步骤与结果：
+
+1. 工作区预置 `notes/brief.md`（发布日期 2026-12-30、负责人 林舟、风险「支付回归尚未完成」）。
+2. 在首页输入真实任务：“请先读取 notes/brief.md，然后把它整理成一份不超过 120 字的发布摘要，写入 notes/summary.md。完成后告诉我写好的文件路径。”
+3. 模型先调用 `workspace_read`，随后发起 `workspace_write`；审批卡真实出现：标题“Prism 想写入一个文件”、目标 `notes/summary.md`、可读预览和「允许执行 / 拒绝」。
+4. 点「允许执行」后，内核将摘要写入 `notes/summary.md`（真实文件落盘；两次跑分别 43 与 45 字，内容包含来源中的日期/负责人/风险）。
+5. 最终回答渲染后，对话末尾出现「本次产出 · 文件已写好，可以直接打开」文件卡（`summary.md` / `notes`）；点击打开只读预览，成功读到 109 B 内容，关闭后无残留。
+6. 整轮 `approvalCount=1`，无未捕获异常 / console.error；真实运行约 35–55 秒。
+
+临时验收材料在本地工作区 `_tmp/prism-real-task/`（`run1.log`、`run3.log`、`approval-1.png`、`final.png`、`preview.png`、`sessions.json`），不随仓库提交。
+
+### 这轮发现并修掉的真实 bug
+
+- Windows 下工具结果的文件路径是 `notes\\summary.md`，此前 `deriveFileTouches` 只按 `/` 处理，导致「本次产出」把整条 `notes\\summary.md` 当成文件名、目录显示成“工作区根目录”；同时文件列表接口返回的反斜杠路径让资料库的父目录逻辑在嵌套目录下失效。
+- 修复：工具结果派生和服务器文件列表/预览统一输出 POSIX `/` 路径；`DeliveryStrip`/资料库/执行现场共用同一套归一化路径。新增 `notes\\summary.md` 回归 fixture。
+
+### 结果可打开：只读文件预览
+
+新增强制只读的 `GET /api/workspaces/:id/file?path=...`（不触碰内核/审批实现）：
+
+- 复用 `resolveReadable` 防越界/符号链接逃逸，复用 `isSensitivePath` 拒绝 `.env`、`.ssh`、密钥等敏感文件，目录/二进制/超过 200 KB 均拒绝；
+- 与 Agent `workspace_read` 同一边界与大小上限；只返回 `{path,size,content}`，不触发工具、不审批、不写库、不改文件；
+- 新增 `agent/server/src/workspace-preview.ts` 与 3 条单测（正常/越界与敏感/二进制与过大）。
+
+前端复用同一个 `FilePreviewDialog`：
+
+- **对话末尾「本次产出」**：成功 `workspace_write/edit/move`（排除已删除）的文件卡，直接点开；位于最终回答下方，不再需要用户先打开执行现场；
+- **执行现场**：文件改动行变为可点按钮，打开同一预览；删除项保持静态不可点；
+- **资料库**：文件行从静态文本改为可点击预览，目录仍可进入，并更新说明文案（不再写“预览尚未接入”）；
+- 预览弹层：文件名 + 相对路径 + 大小、等宽正文、`复制完整路径`、Esc/点击遮罩/关闭按钮关闭、失败原因中文化；窄屏 640px 以下自适应；全部使用现有设计 tokens，深/浅主题一致。
+
+### UI-2 验收
+
+- web：`tsc --noEmit`、`tsc -p tsconfig.test.json` 通过；**38 个测试文件 / 254 个测试通过**（新增 file-preview 3 条 + library 更新为可预览）。
+- server：typecheck 通过；**454 个测试，453 pass / 1 skip / 0 fail**（新增 3 条 preview 测试）。
+- 真实模型端到端：PASS（上文 6 步 + 预览打开关闭）；官方 mock E2E 重新构建后 **PASS**（入口切换、设置、发送回复、1440×900/390×844 无溢出、无 console error）。
+- `npm run lint`：0 errors / 6 个既有 warning（预算 8）；`npm run lint:agent-breakpoints`：63 文件 / 33 处全部登记。
+- `vite build`（含 server 构建）通过；仅既有 chunk >500 kB warning。
+
+### 仍未做 / 边界
+
+- 本轮没有改模型/内核/审批/会话协议；只增加了前端只读预览接口，属于加法。
+- “在文件夹中显示”尚未接桌面 IPC；目前通过预览弹层展示完整工作区路径并支持复制完整路径来定位。
+- 真实模型验收覆盖了“允许”路径与成功写入；拒绝/失败/取消的真实模型覆盖留作下一轮 dogfood。

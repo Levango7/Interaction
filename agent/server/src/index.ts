@@ -19,6 +19,7 @@ import { createWebTools } from "./web-tools.js";
 import { GitRepository, isGitProvider } from "./git-providers.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
+import { readWorkspaceFilePreview } from "./workspace-preview.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
 import { describeTools, isPermissionMode } from "./permission-policy.js";
 import { AUDIT_SESSION_ID } from "./types.js";
@@ -872,6 +873,33 @@ async function route(
     }
   }
 
+  const workspaceFileMatch = pathname.match(
+    /^\/api\/workspaces\/([^/]+)\/file$/,
+  );
+  if (workspaceFileMatch && method === "GET") {
+    const workspaceId = workspaceFileMatch[1];
+    const workspace = workspaceId ? store.getWorkspace(workspaceId) : null;
+    if (!workspace) {
+      sendError(response, 404, "not_found", "workspace not found");
+      return;
+    }
+    try {
+      const preview = await readWorkspaceFilePreview(
+        workspace.root,
+        url.searchParams.get("path") ?? "",
+      );
+      sendOk(response, preview);
+    } catch (error) {
+      sendError(
+        response,
+        400,
+        "bad_path",
+        error instanceof Error ? error.message : "invalid path",
+      );
+    }
+    return;
+  }
+
   const workspaceFilesMatch = pathname.match(
     /^\/api\/workspaces\/([^/]+)\/files$/,
   );
@@ -900,10 +928,13 @@ async function route(
         .slice(0, 500)
         .map((entry) => ({
           name: entry.name,
-          path: relativePath(workspace.root, path.join(dir, entry.name)),
+          path: relativePath(workspace.root, path.join(dir, entry.name)).replace(/\\/g, "/"),
           type: entry.isDirectory() ? "dir" : "file",
         }));
-      sendOk(response, { path: relativePath(workspace.root, dir), files });
+      sendOk(response, {
+        path: relativePath(workspace.root, dir).replace(/\\/g, "/"),
+        files,
+      });
     } catch (error) {
       sendError(
         response,

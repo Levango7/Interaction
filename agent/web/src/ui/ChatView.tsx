@@ -4,6 +4,7 @@ import { loadMode } from "../lib/mode.js";
 import type { AgentController } from "../lib/useAgent.js";
 import type { PermissionMode } from "../lib/types.js";
 import { ConversationStream } from "./Conversation.js";
+import { DeliverableStrip } from "./Deliverables.js";
 import { Home } from "./Home.js";
 import { PermissionCard } from "./PermissionCard.js";
 
@@ -119,6 +120,12 @@ export function ChatView({
             running={running}
             runCost={agent.runCost}
             onOpenRail={onOpenRail}
+          />
+
+          <DeliverableStrip
+            messages={agent.messages}
+            workspace={agent.currentWorkspace}
+            running={running}
           />
 
           {agent.pendingApprovals.length > 0 && (

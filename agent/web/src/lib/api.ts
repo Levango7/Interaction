@@ -318,6 +318,19 @@ export function getWorkspaceFiles(
   );
 }
 
+/** 只读文件预览：与 Agent 的 workspace_read 共用 200 KB 上限与敏感路径边界。 */
+export function previewWorkspaceFile(
+  workspaceId: string,
+  path: string,
+): Promise<{ path: string; size: number; content: string }> {
+  return request(
+    "/api/workspaces/" +
+      encodeURIComponent(workspaceId) +
+      "/file?path=" +
+      encodeURIComponent(path),
+  );
+}
+
 export function getSession(id: string): Promise<SessionDetail> {
   return request<SessionDetail>("/api/sessions/" + encodeURIComponent(id));
 }
