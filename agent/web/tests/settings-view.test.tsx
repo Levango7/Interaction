@@ -1224,3 +1224,18 @@ describe("数据备份导出", () => {
     }
   });
 });
+
+describe("设置中心的信息密度（UI-1）", () => {
+  it("首屏聚焦常用项，更多选项默认收起并可按需展开", async () => {
+    renderSettings();
+    const details = document.querySelector(".settings-advanced") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    const summary = details.querySelector("summary") as HTMLElement;
+    expect(summary.textContent).toContain("字体、排版、动效与 Agent 模式");
+    await userEvent.click(summary);
+    expect(details.open).toBe(true);
+    expect(findItem("字号")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "特大" })).toBeInTheDocument();
+  });
+});

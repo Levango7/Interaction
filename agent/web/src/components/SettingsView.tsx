@@ -124,6 +124,51 @@ interface SettingsCategory {
   itemIds: string[];
 }
 
+/** 设置页的首屏只回答“最常用的那几件事”，其余选项按需展开。 */
+const SETTINGS_PAGE_COPY: Record<string, { eyebrow: string; intro: string }> = {
+  general: {
+    eyebrow: "个人偏好",
+    intro: "决定 Prism 的外观、输入方式和基本行为。偏好只保存在这台电脑上。",
+  },
+  features: {
+    eyebrow: "能力与入口",
+    intro: "Prism 能调用的功能和常用入口。还没有接入的能力会如实标注，不会伪装成可用。",
+  },
+  agent: {
+    eyebrow: "模型与能力",
+    intro: "选择驱动 Prism 的模型，查看它真正可用的记忆、工具和扩展。",
+  },
+  workspace: {
+    eyebrow: "工作区",
+    intro: "对话里能看到、读写的目录。更换工作区不会移动或复制原有文件。",
+  },
+  data: {
+    eyebrow: "数据与关于",
+    intro: "用量、备份和版本信息。数据默认留在这台电脑上，备份文件不包含密钥。",
+  },
+};
+
+const SETTINGS_PRIMARY_IDS: Record<string, string[]> = {
+  general: ["user", "appearance", "theme", "send-key"],
+  features: ["web-search", "remote", "schedules", "command"],
+  agent: ["model", "tools", "plugins", "skills", "mcp"],
+  workspace: [
+    "workspace-current",
+    "workspace-switch",
+    "workspace-create",
+    "project-create",
+  ],
+  data: ["usage", "local", "export", "version"],
+};
+
+const SETTINGS_ADVANCED_COPY: Record<string, string> = {
+  general: "字体、排版、动效与 Agent 模式",
+  features: "尚未接入的能力",
+  agent: "更多能力与尚未接入项",
+  workspace: "高级信息：内核工作区根目录",
+  data: "尚未接入的能力",
+};
+
 function formatUptime(ms: number): string {
   if (ms < 60_000) return "不足 1 分钟";
   if (ms < 3_600_000) return Math.floor(ms / 60_000) + " 分钟";
@@ -1888,8 +1933,92 @@ export function SettingsView({
       ];
   const activeTitle = showVersionPanel ? "版本更新" : activeCategory.title;
 
+  const renderSettingItem = (item: SettingsItem) => {
+    const unavailable = item.status === "未接入" || item.status === "未配置";
+    const readonlyStatus = !item.action && !item.control && !unavailable;
+    const className =
+      "settings-item" +
+      (item.action ? " is-action" : "") +
+      (item.control ? " is-control" : "") +
+      (item.control === "model-config" ? " model-setup-row" : "") +
+      (readonlyStatus ? " is-readonly" : "") +
+      (unavailable && !item.action && !item.control ? " is-unavailable" : "");
+    const content = (
+      <>
+        <span className="settings-item-icon">
+          <Icon name={item.icon} size={16} />
+        </span>
+        <span className="settings-item-copy">
+          <strong>{item.name}</strong>
+          <span>{item.desc}</span>
+        </span>
+        {item.control && item.control !== "model-config" ? null : (
+          <em
+            className={
+              item.id === "model" && modelSetupHint
+                ? "model-setup-status-text"
+                : item.ready
+                  ? "is-ready"
+                  : ""
+            }
+          >
+            {item.status ?? ""}
+            {readonlyStatus ? " · 只读" : ""}
+          </em>
+        )}
+        {item.action && <Icon name="chevron" size={13} />}
+      </>
+    );
+    if (item.action) {
+      return (
+        <button
+          key={item.id}
+          type="button"
+          className={className}
+          onClick={item.action}
+        >
+          {content}
+        </button>
+      );
+    }
+    if (item.control) {
+      return (
+        <div key={item.id} className={className}>
+          {content}
+          <span className="settings-item-control">
+            {renderControl(item.control)}
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div
+        key={item.id}
+        className={className}
+        aria-disabled="true"
+        title={
+          unavailable
+            ? "该能力尚未接入，暂不可用"
+            : "只读展示：该设置暂不可更改"
+        }
+      >
+        {content}
+      </div>
+    );
+  };
+
+  const pageCopy = SETTINGS_PAGE_COPY[activeCategory.id];
+  const headingEyebrow = showVersionPanel
+    ? "应用与更新"
+    : pageCopy?.eyebrow ?? "设置";
+  const headingIntro = query.trim()
+    ? "在全部设置中查找名称或说明。"
+    : showVersionPanel
+      ? "查看当前版本、更新状态与桌面下载入口。"
+      : pageCopy?.intro ?? "";
+
   return (
-    <div className="settings-page">
+    <div className="settings-page pr-settings-v2">
       <a className="skip-link" href="#settings-main">
         跳到主要内容
       </a>
@@ -1945,9 +2074,6 @@ export function SettingsView({
                         )}
                         {category.title}
                       </span>
-                      {category.itemIds.length > 1 && (
-                        <em>{category.itemIds.length}</em>
-                      )}
                     </button>
                   );
                 })}
@@ -1956,142 +2082,142 @@ export function SettingsView({
           })}
         </nav>
         <div className="settings-side-foot">
+          <span>Prism Agent</span>
           <span>版本 {health?.version ?? "—"}</span>
         </div>
       </aside>
 
       <main className="settings-main" id="settings-main" tabIndex={-1}>
-        {!showUsagePanel && (
-          <header className="settings-main-head">
-            <div>
-              <h1>{query.trim() ? "搜索结果" : activeTitle}</h1>
-              {query.trim() && (
-                <p>
-                  {matched.reduce((sum, entry) => sum + entry.items.length, 0)} 项匹配
-                </p>
+        {showUsagePanel ? (
+          <>
+            <div className="pr-settings-panel-bar">
+              <button
+                type="button"
+                className="pr-settings-panel-back"
+                onClick={() => setActiveCategoryId("data")}
+              >
+                <Icon name="chevron" className="flip-x" size={13} /> 数据与关于
+              </button>
+              <span>用量从本功能启用起累计</span>
+            </div>
+            <div className="settings-groups">
+              <UsageView demo={Boolean(health?.model.demo)} />
+            </div>
+          </>
+        ) : (
+          <>
+            <header className="settings-main-head">
+              <div>
+                <span className="pr-settings-eyebrow">{headingEyebrow}</span>
+                <h1>{query.trim() ? "搜索结果" : activeTitle}</h1>
+                {query.trim() ? (
+                  <p>
+                    {matched.reduce((sum, entry) => sum + entry.items.length, 0)} 项匹配
+                  </p>
+                ) : (
+                  headingIntro && <p>{headingIntro}</p>
+                )}
+              </div>
+              {showVersionPanel && (
+                <button
+                  type="button"
+                  className="pr-settings-panel-back"
+                  onClick={() => setActiveCategoryId("data")}
+                >
+                  <Icon name="chevron" className="flip-x" size={13} /> 返回数据与关于
+                </button>
+              )}
+            </header>
+
+            <div className="settings-groups">
+              {showVersionPanel ? (
+                <VersionPanel health={health} />
+              ) : (
+                matched.map(({ category, items: categoryItems }) => {
+                  const isSearching = Boolean(query.trim());
+                  const placeholderItems = isSearching
+                    ? []
+                    : categoryItems.filter((item) => item.status === "未接入");
+                  const primaryIds =
+                    SETTINGS_PRIMARY_IDS[category.id] ??
+                    categoryItems.map((item) => item.id);
+                  const primaryItems = isSearching
+                    ? categoryItems
+                    : primaryIds
+                        .map((id) => categoryItems.find((item) => item.id === id))
+                        .filter((item): item is SettingsItem => Boolean(item));
+                  const advancedItems = isSearching
+                    ? []
+                    : categoryItems.filter((item) => !primaryIds.includes(item.id));
+                  const advancedLabel =
+                    SETTINGS_ADVANCED_COPY[category.id] ?? "更多选项";
+                  return (
+                    <section
+                      className="settings-group"
+                      key={category.id}
+                      data-category={category.id}
+                    >
+                      {isSearching && (
+                        <header className="settings-group-head">
+                          <div>
+                            <h2>{category.title}</h2>
+                          </div>
+                          <span className="settings-group-count">
+                            {categoryItems.length}
+                          </span>
+                        </header>
+                      )}
+                      <div className="settings-items">
+                        {primaryItems.map((item) =>
+                          renderSettingItem(item),
+                        )}
+                        {!isSearching && advancedItems.length > 0 && (
+                          <details
+                            className="settings-advanced"
+                            key={category.id + "-advanced"}
+                          >
+                            <summary>
+                              <span>
+                                <Icon name="settings" size={15} />
+                                <strong>{advancedLabel}</strong>
+                              </span>
+                              <em>{advancedItems.length} 项</em>
+                              <Icon name="chevron" size={14} />
+                            </summary>
+                            <div className="settings-advanced-body">
+                              {advancedItems.map((item) =>
+                                renderSettingItem(item),
+                              )}
+                              {placeholderItems.map((item) => (
+                                <SettingsPlaceholderNote
+                                  key={item.id}
+                                  icon={item.icon}
+                                  title={item.name}
+                                  reason={placeholderReason(item.desc)}
+                                  categoryId={item.id}
+                                />
+                              ))}
+                            </div>
+                          </details>
+                        )}
+                        {!isSearching &&
+                          advancedItems.length === 0 &&
+                          placeholderItems.length === 0 &&
+                          primaryItems.length === 0 && (
+                            <p className="settings-empty">这个分组暂未配置设置项。</p>
+                          )}
+                      </div>
+                    </section>
+                  );
+                })
               )}
             </div>
-          </header>
-        )}
 
-        <div className="settings-groups">
-          {showUsagePanel ? (
-            <UsageView demo={Boolean(health?.model.demo)} />
-          ) : showVersionPanel ? (
-            <VersionPanel health={health} />
-          ) : (
-            matched.map(({ category, items: categoryItems }) => {
-          /* 非搜索态：每项无能力设置保留灰显行 + 说明卡；搜索态一律走普通 item 行。 */
-          const isSearching = Boolean(query.trim());
-          const placeholderItems = isSearching
-            ? []
-            : categoryItems.filter((item) => item.status === "未接入");
-          return (
-          <section className="settings-group" key={category.id}>
-            {isSearching && (
-              <header className="settings-group-head">
-                <div>
-                  <h2>{category.title}</h2>
-                </div>
-                <span className="settings-group-count">{categoryItems.length}</span>
-              </header>
+            {matched.length === 0 && query.trim() && (
+              <p className="settings-empty">没有匹配的设置。</p>
             )}
-            <div className="settings-items">
-              {categoryItems.map((item) => {
-                /* 三种行：action = 真入口；control = 行内主题控件；其余 = 只读展示。
-                   is-unavailable 只作用于只读且未接入/未配置的项 —— 有 action 的项
-                   （远程控制 / 插件 / 技能 / MCP）保持可点外观，不被误灰显。 */
-                const unavailable = item.status === "未接入" || item.status === "未配置";
-                const readonlyStatus = !item.action && !item.control && !unavailable;
-                const className =
-                  "settings-item" +
-                  (item.action ? " is-action" : "") +
-                  (item.control ? " is-control" : "") +
-                  (item.control === "model-config" ? " model-setup-row" : "") +
-                  (readonlyStatus ? " is-readonly" : "") +
-                  (unavailable && !item.action && !item.control ? " is-unavailable" : "");
-                const content = (
-                  <>
-                    <span className="settings-item-icon">
-                      <Icon name={item.icon} size={16} />
-                    </span>
-                    <span className="settings-item-copy">
-                      <strong>{item.name}</strong>
-                      <span>{item.desc}</span>
-                    </span>
-                    {item.control && item.control !== "model-config" ? null : (
-                      <em
-                        className={
-                          item.id === "model" && modelSetupHint
-                            ? "model-setup-status-text"
-                            : item.ready
-                              ? "is-ready"
-                              : ""
-                        }
-                      >
-                        {item.status ?? ""}
-                        {readonlyStatus ? " · 只读" : ""}
-                      </em>
-                    )}
-                    {item.action && <Icon name="chevron" size={13} />}
-                  </>
-                );
-                if (item.action) {
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={className}
-                      onClick={item.action}
-                    >
-                      {content}
-                    </button>
-                  );
-                }
-                if (item.control) {
-                  return (
-                    <div key={item.id} className={className}>
-                      {content}
-                      <span className="settings-item-control">
-                        {renderControl(item.control)}
-                      </span>
-                    </div>
-                  );
-                }
-                return (
-                  <div
-                    key={item.id}
-                    className={className}
-                    aria-disabled="true"
-                    title={
-                      unavailable
-                        ? "该能力尚未接入，暂不可用"
-                        : "只读展示：该设置暂不可更改"
-                    }
-                  >
-                    {content}
-                  </div>
-                );
-              })}
-              {placeholderItems.map((item) => (
-                <SettingsPlaceholderNote
-                  key={item.id}
-                  icon={item.icon}
-                  title={item.name}
-                  reason={placeholderReason(item.desc)}
-                  categoryId={item.id}
-                />
-              ))}
-            </div>
-          </section>
-          );
-            })
-          )}
-        </div>
-
-      {matched.length === 0 && (
-        <p className="settings-empty">没有匹配的设置。</p>
-      )}
+          </>
+        )}
       </main>
     </div>
   );
