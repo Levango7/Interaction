@@ -230,3 +230,45 @@ brand-fidelity: 7
 - 本轮没有改模型/内核/审批/会话协议；只增加了前端只读预览接口，属于加法。
 - “在文件夹中显示”尚未接桌面 IPC；目前通过预览弹层展示完整工作区路径并支持复制完整路径来定位。
 - 真实模型验收覆盖了“允许”路径与成功写入；拒绝/失败/取消的真实模型覆盖留作下一轮 dogfood。
+
+## 9. UI-3：拒绝 / 取消 / 续跑真实模型 dogfood + 桌面「在文件夹中显示」
+
+### 拒绝写入
+
+真实模型 `auto/flint-v1.1:free`，任务“请把这句话写入 notes/rejected.md…不要修改其他文件”。
+
+- 审批卡出现（写入 `notes/rejected.md`、可读内容）；点击「拒绝」。`approvalCount=1`。
+- 文件**始终未创建**（UI 每次轮询都检查文件系统 + 最终再检查）；运行正常收敛。
+- 最终界面：工具组显示「执行过程已完成 1 步 · 1 步失败」，模型如实说明 `approval_rejected` 且文件没有创建。
+- 日志 / 截图：`_tmp/prism-reject-resume/reject.log`、`reject-approval-1.png`、`rejected-final.png`。
+
+### 取消 → 继续运行
+
+真实模型，任务为只读总结 6 份资料（要求 300 字左右）；运行开始后点击停止：
+
+- 停止后出现「上次运行已取消，可以从停下的地方继续。」与「继续运行」按钮；本轮在模型尚未产出最终回答时取消（`assistantCount=0`）。
+- 点击「继续运行」后，同一会话从断点继续，最终 `status=idle`、出现新的最终回答（`assistantCount 0 -> 1`），未发生 console error；整轮约 53.5 秒。
+- 最终回复正确列出 P01–P06 与负责人，并如实说明资料正文是占位内容、无具体影响。
+- 日志 / 截图：`_tmp/prism-reject-resume/cancel.log`、`cancelled.png`、`resumed-final.png`。
+
+两条路径**没有暴露新的应用缺陷**（第一次取消脚本超时是脚本对“运行中”的判定过窄，改为接受“Agent 正在思考”后通过；已记录，不属于产品改动）。UI-2 已补的预览在这轮仍工作正常。
+
+### 桌面「在文件夹中显示」
+
+在 Electron 宿主上补了受限 IPC：
+
+- `desktop/lib/reveal-path.js`：只接受工作区根 + 相对路径；`realpathSync` 解析根与目标，确认目标在根内、不是绝对路径、不是跨符号链接逃逸、是真实普通文件；通过后才调用 `shell.showItemInFolder`，失败返回 `{ok:false,message}`。
+- `desktop/main.js`：`prism:reveal-file` 先走 `assertTrustedSender`，再交给 `revealTarget`；`preload.js` 暴露最小 `revealFile(root, relativePath)`；`agent/web/src/lib/desktop.ts` 增类型。
+- `FilePreviewDialog`：仅在 `desktopApi()` 存在时显示「在文件夹中显示 / 已在文件夹中显示」，失败时在弹层显示错误；浏览器态仍只有复制完整路径；所有原有只读预览逻辑不变。
+- 单测：`desktop/tests/reveal-path.test.cjs` 3 条全部通过（正常调用、越界/绝对路径/缺失/目录拒绝、host 不可用）；`file-preview.test.tsx` 新增桌面显隐与调用参数断言（4 条通过）。
+
+验证边界：本轮用真实 Chrome 做了真实模型浏览器验收；桌面侧通过 helper 单测 + 渲染层单测验证，没有重新打包 Windows 安装包或启动 Electron 真窗口验收（此前已暂停桌面重打包线）。因此「在文件夹中显示」在打包版里的实际观感仍需下次桌面打包后确认。
+
+### UI-3 验收
+
+- web：typecheck 双份通过；**38 files / 255 tests pass**（file-preview 4 条）。
+- server：无改动（沿用上一轮 454 tests：453 pass / 1 skip）。
+- desktop helper：node test **3 pass**；`node --check` main/preload/reveal-path 通过。
+- 官方 mock E2E（重新构建后）：**PASS**。
+- `npm run lint`（agent）：0 errors / 6 既有 warnings（预算 8）；breakpoints 63 文件 / 33 处全部登记。
+- 真实模型 dogfood：拒绝写入 PASS；取消 → 继续运行 → final PASS。

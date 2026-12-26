@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete (window as typeof window & { prismDesktop?: unknown }).prismDesktop;
   vi.restoreAllMocks();
 });
 
@@ -73,6 +74,30 @@ describe("FilePreviewDialog 文件预览", () => {
       <FilePreviewDialog workspace={workspace} path="huge.txt" onClose={() => undefined} />,
     );
     expect(await screen.findByText("文件超过 200 KB，暂不支持预览。")).toBeInTheDocument();
+  });
+
+  it("桌面端可通过主进程把文件显示在系统文件夹中", async () => {
+    mockedPreview.mockResolvedValue({
+      path: "notes/summary.md",
+      size: 3,
+      content: "ok\n",
+    });
+    const revealFile = vi.fn().mockResolvedValue({ ok: true });
+    Object.defineProperty(window, "prismDesktop", {
+      configurable: true,
+      value: { isDesktop: true, revealFile },
+    });
+    render(
+      <FilePreviewDialog workspace={workspace} path="notes/summary.md" onClose={() => undefined} />,
+    );
+    expect(await screen.findByText("ok")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "在文件夹中显示" }),
+    );
+    expect(revealFile).toHaveBeenCalledWith("F:/work/prism", "notes/summary.md");
+    expect(
+      await screen.findByRole("button", { name: "已在文件夹中显示" }),
+    ).toBeInTheDocument();
   });
 });
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon.js";
 import { previewWorkspaceFile } from "../lib/api.js";
+import { desktopApi } from "../lib/desktop.js";
 import type { Workspace } from "../lib/types.js";
 
 interface FilePreviewDialogProps {
@@ -51,11 +52,18 @@ export function FilePreviewDialog({ workspace, path, onClose }: FilePreviewDialo
     error: null,
   });
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [revealState, setRevealState] = useState<{
+    busy: boolean;
+    ok: boolean;
+    message: string | null;
+  }>({ busy: false, ok: false, message: null });
   const closeRef = useRef<HTMLButtonElement>(null);
   const workspaceId = workspace?.id;
+  const desktop = desktopApi();
 
   useEffect(() => {
     setCopyState("idle");
+    setRevealState({ busy: false, ok: false, message: null });
     if (!workspaceId || !path) return;
     let cancelled = false;
     setState({ loading: true, content: "", size: 0, path, error: null });
@@ -103,6 +111,24 @@ export function FilePreviewDialog({ workspace, path, onClose }: FilePreviewDialo
 
   const displayPath = state.path || path;
   const fullPath = fullPathOf(workspace, displayPath);
+  const revealFile = async () => {
+    if (!desktop || revealState.busy) return;
+    setRevealState({ busy: true, ok: false, message: null });
+    try {
+      const result = await desktop.revealFile(workspace.root, displayPath);
+      setRevealState({
+        busy: false,
+        ok: result.ok,
+        message: result.ok ? null : result.message ?? "无法在文件夹中定位这个文件。",
+      });
+    } catch (cause) {
+      setRevealState({
+        busy: false,
+        ok: false,
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+    }
+  };
   const copyPath = async () => {
     try {
       await navigator.clipboard.writeText(fullPath);
@@ -153,10 +179,27 @@ export function FilePreviewDialog({ workspace, path, onClose }: FilePreviewDialo
           <span>
             {state.loading ? "正在读取…" : state.error ? "无法预览" : formatSize(state.size)}
           </span>
-          <button type="button" className="pr-preview-copy" onClick={() => void copyPath()}>
-            <Icon name="copy" size={13} />
-            {copyState === "copied" ? "已复制完整路径" : copyState === "failed" ? "复制失败，请手动选择路径" : "复制完整路径"}
-          </button>
+          <div className="pr-preview-meta-actions">
+            {desktop && (
+              <button
+                type="button"
+                className="pr-preview-copy"
+                disabled={revealState.busy}
+                onClick={() => void revealFile()}
+              >
+                <Icon name="folder" size={13} />
+                {revealState.busy
+                  ? "正在定位…"
+                  : revealState.ok
+                    ? "已在文件夹中显示"
+                    : "在文件夹中显示"}
+              </button>
+            )}
+            <button type="button" className="pr-preview-copy" onClick={() => void copyPath()}>
+              <Icon name="copy" size={13} />
+              {copyState === "copied" ? "已复制完整路径" : copyState === "failed" ? "复制失败，请手动选择路径" : "复制完整路径"}
+            </button>
+          </div>
         </div>
 
         <div className="pr-preview-body">
@@ -184,6 +227,11 @@ export function FilePreviewDialog({ workspace, path, onClose }: FilePreviewDialo
         </div>
 
         <footer className="pr-preview-foot">
+          {revealState.message && (
+            <span className="pr-preview-reveal-error" role="alert">
+              {revealState.message}
+            </span>
+          )}
           <span className="pr-preview-root" title={fullPath}>
             保存在：{workspace.root}
           </span>

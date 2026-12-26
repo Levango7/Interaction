@@ -5787,6 +5787,25 @@ html[data-motion="reduced"] *::after {
   color: var(--p-text);
 }
 
+.pr-preview-copy:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pr-preview-meta-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.pr-preview-reveal-error {
+  flex: 1 1 100%;
+  color: var(--p-danger);
+  font-size: 10.5px;
+}
+
 .pr-preview-body {
   flex: 1;
   min-height: 160px;

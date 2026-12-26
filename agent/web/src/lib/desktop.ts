@@ -122,6 +122,11 @@ export interface DesktopApi {
     provider: string,
   ): Promise<{ ok: boolean; message?: string; code?: string }>;
   openExternal(url: string): Promise<{ ok: boolean }>;
+  /** 在系统文件夹中定位当前工作区内的真实文件；主进程重新校验路径。 */
+  revealFile(
+    workspaceRoot: string,
+    relativePath: string,
+  ): Promise<{ ok: boolean; message?: string }>;
   /** 按需重新打开模型接入浮层（首启引导已由设置页承担）。 */
   openModelSetup(): Promise<{ ok: boolean }>;
   getAutoLaunch(): Promise<{ openAtLogin: boolean }>;
