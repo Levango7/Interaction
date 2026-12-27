@@ -122,11 +122,7 @@ export function ChatView({
             onOpenRail={onOpenRail}
           />
 
-          <DeliverableStrip
-            messages={agent.messages}
-            workspace={agent.currentWorkspace}
-            running={running}
-          />
+          <DeliverableStrip messages={agent.messages} workspace={agent.currentWorkspace} />
 
           {agent.pendingApprovals.length > 0 && (
             <div className="pr-approval-zone" aria-label="待审批">
