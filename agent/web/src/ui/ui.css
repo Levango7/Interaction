@@ -2472,7 +2472,6 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
   transform: translateY(-1px);
 }
 
-.pr-app .send-button.is-stop,
 .pr-app .send-button.stop {
   border-color: color-mix(in srgb, var(--p-danger) 45%, var(--p-line));
   background: var(--p-danger-soft);
@@ -3525,13 +3524,7 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
 }
 
 /* The rebuilt palette also gives legacy cards a quieter, flatter finish. */
-.pr-view-host .task-launch-card,
-.pr-view-host .task-card,
-.pr-view-host .history-row,
-.pr-view-host .memory-card,
-.pr-view-host .projects-card,
-.pr-view-host .schedules-card,
-.pr-view-host .extensions-card {
+.pr-view-host .task-launch-card, .pr-view-host .history-row {
   border-color: var(--p-line) !important;
   border-radius: 13px !important;
   background: var(--p-surface) !important;

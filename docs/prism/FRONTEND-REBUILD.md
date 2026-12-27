@@ -319,3 +319,47 @@ brand-fidelity: 7
 - 尚未设计代码签名与自动更新发布，安装器只是本机构建产物，不是可公开发布的签名版本。
 - 未执行安装器覆盖现有安装，也未在全新 Windows 用户机器上走 GUI 安装向导；如需发布，下一轮应做干净用户安装/升级/卸载与 SmartScreen 检查。
 - 旧 CSS 清理与最终视觉回归仍待下一步单独做。
+
+## 11. UI-5：遗留 CSS 清理与最终视觉回归
+
+### 清理方法
+
+不按文件名/年代猜，而是用生产 bundle 做证据：
+
+1. `vite build` 产出压缩后的 `agent/web/dist/assets/index-*.js` + `index.html`；
+2. 用 PostCSS 解析 4 个样式表，取出每条规则/每个 selector 的 class token；
+3. 只保留在 bundle 中真实出现的 token；对已知动态拼接 whitelist：`status-*`（TasksView/SessionHistoryView 等）、`swatch-*`（SettingsView）、`is-pending/is-running/is-done/is-failed`（RightRail `"is-" + step.status`）；
+4. 整条 selector 只有 dead class → 删规则；selector 列表混合 → 只删 dead selector、保留 live selector（7 条规则做了部分保留）；清空后的 `@media`/`@supports` 自动删除（5 个）；
+5. 删除清理后无引用的 2 个 keyframes（`spin`、`pulse`）。不删除被主题对比度测试/主题层仍在使用的 CSS variables。
+
+### 结果
+
+| 文件 | 清理前 | 清理后 | 变化 |
+|---|---:|---:|---:|
+| `styles.css` | 59,495 B / 2,828 行 | 27,551 B / 1,260 行 | -53.7% / 删 240 条规则 |
+| `agent-ui.css` | 48,376 B / 2,304 行 | 41,039 B / 1,936 行 | -15.2% / 删 58 条规则 |
+| `theme.css` | 24,642 B / 947 行 | 18,518 B / 653 行 | -24.9% / 删 54 条规则 |
+| `ui/ui.css` | 113,133 B / 5,103 行 | 112,956 B / 5,096 行 | 只删 6 个 dead selector（如 `.is-stop`、旧 view-host card 名） |
+| **源 CSS 合计** | **245,646 B / 11,182 行** | **200,064 B / 8,945 行** | **-18.6% / -2,237 行** |
+
+- 合计删除 **352 条**完全 dead 的规则、**385 个** dead selector（含部分保留的 7 条中的 dead 分支）、5 个空 at-rule、2 个 keyframes。
+- 生产 CSS bundle：**193,135 B → 156,473 B（-36,662 B，-19.0%）**；JS bundle 不变（579,747 B）。
+- 已删的是当前 `PrismApp` 不再渲染的旧壳/旧页样式：旧 `.app/.sidebar/.inspector` 布局、`.topbar`、`.boot-screen/.boot-orbit`、旧 `.timeline/.message/.user-message/.assistant-body`、旧 `.tool-card`、旧 `.approval-card`、`.command-panel`、旧 `.suggestion/.side-nav-item/.side-row` 等。
+- **保留**仍被二级页挂载使用的旧基础/组件（`SettingsView`、`Composer`、`TasksView`、`SchedulesView`、`LibraryView`、`MemoryView`、`ProjectsView`、`RemoteView`、`ExtensionsView`、`SessionHistoryView`、`UtilityPanel`）以及 `styles.css` 的设计变量、`theme.css` 全主题覆盖、`ui.css` 新壳样式。没有改 TSX 逻辑/API/后端。
+
+### 最终视觉回归（改动前 vs 改动后，同 harness 同 mock）
+
+用上一轮视觉脚本的对偶版本：同一套 mock SSE 模型、同流程遍历页面，分别对 **清理前 worktree**（main `ee317363` 的 `agent` 产物）和 **清理后** 跑两遍；每个主题 18 张：首页、对话流、任务、资料、自动化、记忆与笔记、项目与文件夹、扩展与工具、远程连接、全部对话、设置（常规/展开更多/功能/Agent/工作空间/数据）、设置移动端 390×844、对话移动端 390×844。
+
+- 全部 36 张截图 `overflow = 0`、`consoleErrors` 为空；
+- 像素对比：**31/36 完全一致**；4 张（两个主题的「项目与文件夹」和「设置-工作空间」）只在临时工作区随机后缀文字上有差异（`prism-ui-shot-<随机>.\\workspace`）；1 张（亮色「扩展与工具」）只差 2 个抗锯齿像素；没有布局/颜色/字号/间距回归；
+- 深浅主题、桌面 1440×900 与移动端 390×844 都保持原有视觉。
+
+验收材料（本地，未提交）：`_tmp/prism-css-final/visual-light/`、`visual-dark/`、`baseline-light/`、`baseline-dark/`、`vis-*.log`、`prism-css-final/` 下的 `vitest-all.log`、`e2e.log`。
+
+### UI-5 验收
+
+- web：typecheck 双份通过；**38 files / 255 tests pass**；vite build 通过（只剩余既有 chunk size warning）。
+- 官方 mock E2E（重建后的 bundle）：**PASS**。
+- `npm run lint`（agent）：0 errors / 6 既有 warnings（预算 8）；breakpoints 63 文件 / **28 处**全部登记（清理掉旧 CSS 里 5 个 media query，登记表随之减少）。
+- 无 TSX / 测试 / API 改动；主题对比度、token 契约、所有现有单测保持通过。
