@@ -117,51 +117,7 @@ body {
   color: #241c14;
 }
 
-:root[data-theme="light"] .approval-command {
-  border-color: var(--line);
-  background: #f3ece1;
-}
-
-:root[data-theme="light"] .approval-command pre,
-:root[data-theme="light"] .approval-preview {
-  border-color: var(--line);
-  background: #f3ece1;
-  color: var(--text);
-}
-
-:root[data-theme="light"] .approval-warning {
-  background: rgba(173, 63, 50, 0.08);
-  color: #7d2b22;
-}
-
 /* 亮色下的风险分级：低风险中性弱化、高风险用压深的红，正文对比度 ≥4.5:1。 */
-:root[data-theme="light"] .approval-risk-low {
-  border-color: var(--line-strong);
-  background: #f7f2e9;
-}
-
-:root[data-theme="light"] .approval-risk-high {
-  border-color: rgba(173, 63, 50, 0.38);
-  background: rgba(173, 63, 50, 0.07);
-}
-
-:root[data-theme="light"] .approval-risk-badge {
-  border-color: var(--line-strong);
-  background: var(--accent-soft);
-  color: #2a2118;
-}
-
-:root[data-theme="light"] .approval-risk-high .approval-risk-badge {
-  border-color: rgba(173, 63, 50, 0.38);
-  background: rgba(173, 63, 50, 0.12);
-  color: #7d2b22;
-}
-
-:root[data-theme="light"] .approval-risk-low .approval-risk-badge {
-  border-color: rgba(47, 111, 168, 0.28);
-  background: rgba(47, 111, 168, 0.1);
-  color: #1d5a3c;
-}
 
 /* 亮色下这些文案原本是浅色字（深底专用），必须压深 */
 :root[data-theme="light"] .demo-banner {
@@ -181,12 +137,7 @@ body {
   color: #a33a2c;
 }
 
-:root[data-theme="light"] .user-attachment summary {
-  color: #6b5638;
-}
-
 /* 下拉框的自绘背景是硬编码深色（UA 的 option 我们已单独处理） */
-:root[data-theme="light"] .workspace-select-row select,
 :root[data-theme="light"] .task-status-select {
   background: #f3ece2;
   color: #5e4d3c;
@@ -250,24 +201,12 @@ body {
   font-size: 11px;
 }
 
-:root[data-density="compact"] .side-nav-item {
-  padding: 5px 8px;
-}
-
-:root[data-density="compact"] .inspector-card {
-  padding: 10px;
-}
-
 :root[data-density="compact"] .composer {
   padding: 10px 12px 9px;
 }
 
 :root[data-density="compact"] .task-row {
   padding: 7px 9px;
-}
-
-:root[data-density="compact"] .assistant-body {
-  line-height: 1.45;
 }
 
 /* ---------- 字体：英文 / 中文 / 字号 ----------
@@ -336,12 +275,7 @@ body {
   --prism-code-size: 14px;
 }
 
-pre,
-.assistant-body pre code,
-.tool-detail pre,
-.approval-args pre,
-.user-attachment pre,
-.demo-banner code {
+pre, .demo-banner code {
   font-size: var(--prism-code-size);
 }
 
@@ -535,292 +469,19 @@ pre,
 }
 
 /* ---------- 会话切换器（标题右侧小菜单） ---------- */
-.session-menu {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.session-menu-trigger {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted-2);
-}
-
-.session-menu-trigger:hover {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  color: var(--text);
-}
-
-.session-menu-caret {
-  transform: rotate(90deg);
-}
-
-.session-menu-pop {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 70;
-  width: 264px;
-  max-height: 360px;
-  overflow-y: auto;
-  padding: 5px;
-  border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  background: var(--panel-solid);
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.session-menu-new {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--muted);
-  padding: 7px 8px;
-  font-size: 11px;
-  text-align: left;
-}
-
-.session-menu-new:hover {
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
-.session-menu-sep {
-  height: 1px;
-  background: var(--line);
-  margin: 4px 6px;
-}
-
-.session-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text);
-  padding: 7px 8px;
-  text-align: left;
-}
-
-.session-menu-item:hover {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-}
-
-.session-menu-item.is-active {
-  background: var(--accent-soft);
-}
-
-.session-menu-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.session-menu-row .session-menu-item {
-  flex: 1;
-  min-width: 0;
-}
-
-.session-menu-delete {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted-2);
-  padding: 0;
-}
-
-.session-menu-delete:hover {
-  color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 12%, transparent);
-}
-
-.session-menu-delete:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.session-menu-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.session-menu-title {
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.session-menu-copy em {
-  font-style: normal;
-  color: var(--muted-2);
-  font-size: 10px;
-}
-
-.session-menu-item.is-active .session-menu-copy em {
-  color: var(--muted);
-}
-
-.session-menu-empty {
-  margin: 0;
-  padding: 8px;
-  color: var(--muted-2);
-  font-size: 11px;
-}
 
 /* ---------- 右栏可折叠分组（对齐参考产品） ---------- */
-.inspector-card-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.inspector-section-toggle {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-2);
-  padding: 0;
-}
-
-.inspector-section-toggle:hover {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  color: var(--text);
-}
-
-.section-caret {
-  transform: rotate(0deg);
-  transition: transform 140ms ease;
-}
-
-.section-caret.is-open {
-  transform: rotate(90deg);
-}
-
-.inspector-card.is-collapsed .inspector-card-head {
-  margin-bottom: 0;
-}
-
-.inspector-card-body {
-  min-width: 0;
-}
 
 /* ---------- 侧栏分组头部小图标（编辑 / 新建） ---------- */
-.side-block-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.side-block-icon {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-2);
-  padding: 0;
-}
-
-.side-block-icon:hover {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  color: var(--text);
-}
 
 /* ---------- 侧栏压缩：不浪费顶部与段间空间 ---------- */
 .sidebar {
   padding: 8px 12px 10px;
 }
 
-.sidebar-actions {
-  gap: 5px;
-}
-
-.sidebar-search-field {
-  height: 30px;
-}
-
-.sidebar-scroll {
-  gap: 7px;
-}
-
-.side-nav {
-  gap: 1px;
-}
-
-.side-nav-item {
-  padding: 6px 8px;
-}
-
 /* 侧栏工作区选择：自绘圆角下拉 */
-.workspace-select-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.workspace-select-row .dropdown-trigger {
-  height: 24px;
-  border-radius: 8px;
-  background: transparent;
-  border-color: transparent;
-  padding: 2px 4px;
-}
-
-.workspace-select-row .dropdown-trigger:hover {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-}
 
 /* 底部用户头像：单层，不再「按钮边框 + 头像」双层 */
-.foot-icon.is-avatar {
-  width: 30px;
-  height: 30px;
-  border: 0;
-  background: transparent;
-  border-radius: 999px;
-}
-
-.foot-icon.is-avatar:hover {
-  background: transparent;
-}
-
-.foot-icon.is-avatar .foot-avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 9px;
-}
 
 /* 下拉菜单按内容收窄，不再固定宽 */
 .dropdown-menu {
@@ -1102,10 +763,7 @@ pre,
 
 /* 触屏设备保证主要点击目标达到 44px；桌面密度不变 */
 @media (pointer: coarse) {
-  .icon-button,
-  .composer-tool,
-  .send-button,
-  .side-block-icon {
+  .icon-button, .composer-tool, .send-button {
     min-width: 44px;
     min-height: 44px;
   }
