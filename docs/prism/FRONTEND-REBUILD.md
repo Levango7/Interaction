@@ -287,7 +287,7 @@ brand-fidelity: 7
 | `PrismAgent-0.1.0-x64-portable.exe` | 110,007,447 | `EE1957E47FFA65E9076A922DEC2AAC6D3AE48D0B6782457DFED062AAF871F587` |
 | `desktop/dist/win-unpacked/Prism Agent.exe` | 247,886,336 | 用于真窗口验收（同次构建） |
 
-未配置代码签名证书，electron-builder 日志为 `no code signing certificate configured, signing is skipped`；Windows 可能出现 SmartScreen 未签名提示。安装器未在本机覆盖用户已安装版本，真窗口验收使用同次构建的 `win-unpacked`。
+未配置代码签名证书，electron-builder 日志为 `no code signing certificate configured, signing is skipped`；Windows 可能出现 SmartScreen 未签名提示。安装器未在本机覆盖用户已安装版本，真窗口验收使用同次构建的 `win-unpacked`。同期 W0 基于 `fd226c77` 已对上一份构建完成 NSIS 静默安装 → 启动新 UI → 静默卸载验证（报告 `docs/prism/WIN-REPACK-20261227.md`）；本节的 hash 是包含本次文案修复后的最新产物。
 
 ### 真窗口验收（真实模型 + 真实 Explorer）
 
