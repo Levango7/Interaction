@@ -7,7 +7,6 @@ import { FilePreviewDialog } from "./FilePreview.js";
 interface DeliverableStripProps {
   messages: ChatMessage[];
   workspace: Workspace | null;
-  running: boolean;
 }
 
 function folderOf(path: string): string {
@@ -19,7 +18,6 @@ function folderOf(path: string): string {
 export function DeliverableStrip({
   messages,
   workspace,
-  running,
 }: DeliverableStripProps) {
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const files = deriveFileTouches(messages).filter((touch) => touch.action !== "删除");
@@ -30,7 +28,8 @@ export function DeliverableStrip({
       <header className="pr-deliverables-head">
         <div>
           <span className="pr-kicker">本次产出</span>
-          <h3>{running ? "正在写入文件…" : "文件已写好，可以直接打开"}</h3>
+          {/* 只有成功的工具结果才会进入这里，所以文件已可打开；不要用运行态反推成“正在写入”。 */}
+          <h3>文件已写好，可以直接打开</h3>
         </div>
         <span className="pr-deliverables-count">{files.length} 个文件</span>
       </header>

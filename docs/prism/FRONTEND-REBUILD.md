@@ -272,3 +272,50 @@ brand-fidelity: 7
 - 官方 mock E2E（重新构建后）：**PASS**。
 - `npm run lint`（agent）：0 errors / 6 既有 warnings（预算 8）；breakpoints 63 文件 / 33 处全部登记。
 - 真实模型 dogfood：拒绝写入 PASS；取消 → 继续运行 → final PASS。
+
+## 10. UI-4：Windows 桌面端重新打包 + 真实 Electron 窗口验收
+
+坐标：main `fd226c77`（已含 UI-2 预览与 UI-3 的桌面「在文件夹中显示」）。
+
+### 打包结果
+
+从当前 main 执行 `desktop/scripts/prebuild.mjs`（构建 kernel/web → 单文件 kernel 1208 KB、web 拷贝进 `desktop/web/dist`），再用 electron-builder **26.18.0** / Electron **44.13.3** 构建 Windows x64：
+
+| 产物（`desktop/dist/`） | 字节 | SHA-256 |
+|---|---:|---|
+| `PrismAgent-0.1.0-x64-setup.exe` | 121,100,878 | `CF26FA18E3625D98D31110530DD423E4237633A893815CC4989B0EE086825E4D` |
+| `PrismAgent-0.1.0-x64-portable.exe` | 110,007,447 | `EE1957E47FFA65E9076A922DEC2AAC6D3AE48D0B6782457DFED062AAF871F587` |
+| `desktop/dist/win-unpacked/Prism Agent.exe` | 247,886,336 | 用于真窗口验收（同次构建） |
+
+未配置代码签名证书，electron-builder 日志为 `no code signing certificate configured, signing is skipped`；Windows 可能出现 SmartScreen 未签名提示。安装器未在本机覆盖用户已安装版本，真窗口验收使用同次构建的 `win-unpacked`。
+
+### 真窗口验收（真实模型 + 真实 Explorer）
+
+新增手动脚本 `scripts/agent-desktop-e2e.mjs`：用 `--user-data-dir=<临时目录>` 启动打包后的 `Prism Agent.exe`（Electron 在 Windows 上忽略 APPDATA 环境变量，必须用该 switch 隔离；不碰用户数据），连上页面 CDP 后用桌面 IPC 写入测试模型配置（本机网关 + `auto/flint-v1.1:free`），真实流程：
+
+1. 临时工作区预置 `notes/brief.md` → 首页发送“读取 brief → 120 字内摘要 → 写入 notes/summary.md”。
+2. 真实模型先 `workspace_read`；出现写入审批卡（目标 `notes/summary.md` + 可读预览），点击「允许执行」。
+3. `notes/summary.md` 真落盘（112 字节，含 2026-12-30 / 林舟 / 支付回归尚未完成）；「本次产出」卡片出现。
+4. 点卡片打开预览 → 正文正确显示；桌面专属按钮「在文件夹中显示」存在。
+5. 点击该按钮 → 按钮变为「已在文件夹中显示」；`Shell.Application.Windows()` 从 **1**（上次验证遗留）变 **2**，新窗口路径包含本次隔离工作区的 `notes` 目录 → 证明 `shell.showItemInFolder` 真被调用；随后关闭了本次测试打开的两个临时 Explorer 窗口（验证后计数 0）。
+6. 页面无未捕获异常 / console.error。
+
+### 桌面真窗口又抓到一个小 bug（已修）
+
+第一次真窗口运行时，文件已经写入、工具已成功，但模型还在收尾最终回答，`DeliverableStrip` 因 `running=true` 把标题显示成「正在写入文件…」。这会让用户误以为文件还没写完。
+
+修复：移除 `DeliverableStrip` 的 `running` 分支与 prop（能进入本次产出的都是已成功的工具结果），标题固定为「文件已写好，可以直接打开」；`ChatView` 与测试同步。重新 prebuild + electron-builder 后再次跑通上述桌面 E2E，并新增断言：产生卡片时标题必须是「文件已写好，可以直接打开」。
+
+### UI-4 验收
+
+- `desktop/scripts/prebuild.mjs` + electron-builder：5 项产物全部成功（win-unpacked / setup / portable / blockmap 等）。
+- `scripts/agent-desktop-e2e.mjs`：**PASS**，真实模型读取 → 审批 → 写文件 → 预览 → 在文件夹中显示；Explorer 窗口数 1 → 2（路径匹配隔离工作区）。
+- web：`tsc --noEmit`、`tsc -p tsconfig.test.json` 通过；全量 **38 files / 255 tests pass**（file-preview 4 条）；官方 mock E2E 在重建后的 bundle 上 **PASS**。
+- `npm run lint`（agent）：0 errors / 6 既有 warnings；breakpoints 63 文件 / 33 处全部登记。
+- 验收材料：`_tmp/prism-win-desktop/desktop-e2e.log`、`desktop-result.png`、`desktop-preview.png`、`desktop-revealed.png`、`builder-final.log`。
+
+### 边界 / 未做
+
+- 尚未设计代码签名与自动更新发布，安装器只是本机构建产物，不是可公开发布的签名版本。
+- 未执行安装器覆盖现有安装，也未在全新 Windows 用户机器上走 GUI 安装向导；如需发布，下一轮应做干净用户安装/升级/卸载与 SmartScreen 检查。
+- 旧 CSS 清理与最终视觉回归仍待下一步单独做。

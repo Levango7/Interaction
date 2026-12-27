@@ -136,7 +136,7 @@ describe("DeliverableStrip 本次产出", () => {
         createdAt: 3,
       },
     ];
-    render(<DeliverableStrip messages={messages} workspace={workspace} running={false} />);
+    render(<DeliverableStrip messages={messages} workspace={workspace} />);
 
     expect(screen.getByRole("heading", { name: "文件已写好，可以直接打开" })).toBeInTheDocument();
     const open = screen.getByRole("button", { name: /打开产出文件 notes\/summary\.md/ });
