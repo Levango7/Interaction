@@ -1,0 +1,139 @@
+name: Prism Desktop Release
+
+# Prism Agent 桌面版发布流水线（不涉及旧工坊 electron/）。
+#
+# 触发：
+#   · push tag prism-agent-v* —— 校验 tag 与 desktop/package.json 一致 → Windows 构建 →
+#     生成 SHA256SUMS.txt / RELEASE_NOTES.md → 上传 artifact → 创建 draft GitHub Release。
+#     draft 不会被应用内「检查更新」看到；人工核对并发布后才会公开。
+#   · workflow_dispatch —— 只构建并上传 artifact（不创建 Release），用于发布前验证。
+#
+# 签名口径：仓库 secrets 配置 CSC_LINK + CSC_KEY_PASSWORD（或 WIN_CSC_LINK +
+# WIN_CSC_KEY_PASSWORD）时交给 electron-builder 签名；未配置时构建未签名包，并在
+# Release notes 中明确标注，绝不冒充已签名。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "prism-agent-v*"
+
+concurrency:
+  group: prism-desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            agent/package-lock.json
+            desktop/package-lock.json
+
+      - name: Verify release tag matches desktop/package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: node desktop/scripts/check-release-tag.mjs "${{ github.ref_name }}"
+
+      - name: Desktop release script unit tests
+        run: node --test desktop/scripts/test-release-tag.mjs desktop/scripts/test-release-manifest.mjs
+
+      - name: Install agent dependencies
+        working-directory: agent
+        run: npm ci
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Build Windows installers
+        id: build
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          link="${CSC_LINK:-${WIN_CSC_LINK:-}}"
+          pass="${CSC_KEY_PASSWORD:-${WIN_CSC_KEY_PASSWORD:-}}"
+          if [ -n "$link" ] && [ -n "$pass" ]; then
+            export CSC_LINK="$link"
+            export CSC_KEY_PASSWORD="$pass"
+            unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "签名证书已配置：electron-builder 将签名 Windows 产物"
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "未配置签名证书：构建未签名产物（Release notes 会如实标注）"
+          fi
+          cd desktop
+          npm run dist
+
+      - name: Generate checksums and release notes
+        id: manifest
+        shell: bash
+        env:
+          SIGNED: ${{ steps.build.outputs.signed }}
+          COMMIT: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./desktop/package.json').version")"
+          if [ "$REF_TYPE" = "tag" ]; then
+            tag="$REF_NAME"
+          else
+            tag="prism-agent-v${version}"
+          fi
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+          node desktop/scripts/release-manifest.mjs \
+            --version "$version" \
+            --dist desktop/dist \
+            --signed "$SIGNED" \
+            --commit "$COMMIT" \
+            --tag "$tag"
+
+      - name: Upload desktop installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: prism-agent-desktop-windows-${{ github.sha }}
+          path: |
+            desktop/dist/PrismAgent-*-x64-setup.exe
+            desktop/dist/PrismAgent-*-x64-portable.exe
+            desktop/dist/SHA256SUMS.txt
+            desktop/dist/RELEASE_NOTES.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create draft GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Prism Agent ${{ github.ref_name }}
+          draft: true
+          prerelease: ${{ steps.manifest.outputs.prerelease }}
+          body_path: desktop/dist/RELEASE_NOTES.md
+          files: |
+            desktop/dist/PrismAgent-*-x64-setup.exe
+            desktop/dist/PrismAgent-*-x64-portable.exe
+            desktop/dist/SHA256SUMS.txt
