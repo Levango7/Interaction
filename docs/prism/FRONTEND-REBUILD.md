@@ -363,3 +363,50 @@ brand-fidelity: 7
 - 官方 mock E2E（重建后的 bundle）：**PASS**。
 - `npm run lint`（agent）：0 errors / 6 既有 warnings（预算 8）；breakpoints 63 文件 / **28 处**全部登记（清理掉旧 CSS 里 5 个 media query，登记表随之减少）。
 - 无 TSX / 测试 / API 改动；主题对比度、token 契约、所有现有单测保持通过。
+
+## 12. UI-6：干净用户安装验收（NSIS + portable）
+
+坐标：main `03956a31`（已含 UI-5 的 CSS 清理）。从该 main 重新 `prebuild` + electron-builder（Electron 44.13.3 / electron-builder 26.18.0 / Windows x64），未配置签名证书。
+
+产物（`desktop/dist/`，生成物不入库）：
+
+| 产物 | 字节 | SHA-256 |
+|---|---:|---|
+| `PrismAgent-0.1.0-x64-setup.exe` | 121,096,579 | `37E31D8375B0A39C7F6C48CA24155B51F68B090F744A19D95E526240E837D421` |
+| `PrismAgent-0.1.0-x64-portable.exe` | 110,001,391 | `3E124ADD008DEBFA7D93B97D5888B699D66093D6501849AFA3F2BD4A22A53D56` |
+| `win-unpacked/Prism Agent.exe` | 247,886,336 | — |
+
+### 真实安装器（NSIS 静默）
+
+1. `PrismAgent-0.1.0-x64-setup.exe /S /D=F:\wt\prism-clean-install\install-test` → **exit 0**；该目录为全新空目录，`Prism Agent.exe` 与 `Uninstall Prism Agent.exe` 落地。
+2. 在同一安装目录再次运行安装器（覆盖安装/重装边界）→ **exit 0**，EXE 仍在；随后 `Uninstall Prism Agent.exe /S` → **exit 0**，等待轮询确认安装目录被删除（`Test-Path` 为 false）。
+3. 再次全新安装 → 跑下面的真实流程 → 再次静默卸载 → exit 0、目录删除。
+
+### 全新 user-data + 应用内 UI 配模型（安装版）
+
+`scripts/agent-desktop-e2e.mjs` 这轮改为**不再用 IPC 写入模型配置**：启动安装后的 `Prism Agent.exe --user-data-dir=<临时目录>`（全新 user-data，不读取用户真实 `%APPDATA%`），首次进入首页看到「首次使用请先配置模型…」引导；通过真实 UI 完成：
+
+1. 点「去配置模型」→ 进入设置「Agent → 模型配置」表单；
+2. 填配置名称 `本地网关验收`、Base URL `http://127.0.0.1:3425/v1`、模型 `auto/flint-v1.1:free`、API Key（仅写入本次隔离 profile 的 safeStorage，随后临时目录清理）；
+3. 点保存 → 内核重启并重新加载 → 首页不再显示演示内核提示；`bootstrap.needsModelSetup=false`、`model=auto/flint-v1.1:free`。
+4. 工作区预置 `notes/brief.md`，真实模型流程：`workspace_read` → 审批卡（`notes/summary.md` + 内容预览）→ 点「允许执行」→ 文件真落盘（**156 B**）→ 本次产出卡 → 只读预览 →「在文件夹中显示」→ 按钮「已在文件夹中显示」。
+5. `Shell.Application.Windows()` 计数 **2 → 3**，新窗口路径含本次隔离工作区的 `notes`；全程无 console.error；验证后关闭本次测试打开的 Explorer 窗口（仅保留用户原有 2 个窗口）。
+
+### 便携版独立启动（portable）
+
+同一个脚本、`PRISM_DESKTOP_EXE=desktop/dist/PrismAgent-0.1.0-x64-portable.exe`、另一份全新 `--user-data-dir`：独立解压启动 → 同样的 UI 首次配置模型 → 真实模型读→审批→写 `notes/summary.md`（**125 B**）→ 预览→在文件夹中显示（Explorer 计数 **3 → 4**，路径命中）→ **PASS**；之后关闭全部临时 Explorer 窗口、无残留应用进程。
+
+验收材料（本地，未提交）：`_tmp/prism-clean-install/installed-e2e.log`、`portable-e2e.log`、`prebuild.log`、`builder.log`、`installed/`（`desktop-model-setup.png`、`desktop-approval.png`、`desktop-result.png`、`desktop-preview.png`、`desktop-revealed.png`）、`portable/`。
+
+### 脚本变化与其他验证
+
+- `scripts/agent-desktop-e2e.mjs`：模型配置改为应用内 Settings UI 填写并保存（覆盖 `PRISM_E2E_MODEL_BASE/MODEL_NAME/MODEL_KEY`），支持用 `PRISM_DESKTOP_EXE` 指向 unpacked / 安装版 / portable，`PRISM_DESKTOP_OUT` 指定截图与日志；清理旧的 APPDATA 误导文案。
+- `node --check scripts/agent-desktop-e2e.mjs` 通过。
+- 不涉及产品源码；web 38 files / 255 tests、server 454 等沿用 main，PR CI 全量回归。
+
+### 边界 / 未做
+
+- 这里的「干净用户」是**全新安装目录 + 全新隔离 `--user-data-dir`**（同一 Windows 账号），不是新建 Windows 账号或干净 VM；Windows 用户目录级首次启动权限/杀软提示未覆盖。
+- 没有代码签名，安装器和便携版仍为未签名产物；SmartScreen 提示未做实测。
+- 「升级」只验证了同版本安装器覆盖安装（exit 0），没有旧版本 → 新版本的真实跨版本升级夹具。
+- 验证后已卸载并确认安装目录删除；未在真实用户 `%APPDATA%` 写入任何模型 Key。
