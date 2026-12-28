@@ -53,6 +53,7 @@ const { ToolRegistry } = await import("../server/src/tool-registry.js");
 const { OpenAIModel } = await import("../server/src/model.js");
 const { buildSystemPrompt } = await import("../server/src/prompts.js");
 const { REAL_CASES, ARMS } = await import("./real-cases.mjs");
+const { classifyRow, countFailures } = await import("./lib/failure-class.mjs");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -234,10 +235,11 @@ async function runOne(caseDef, arm) {
     const success =
       checkPassed && finalStatus === "idle" && !startError && !runError;
 
-    return {
+    const row = {
       caseId: caseDef.id,
       title: caseDef.title,
       success,
+      failureClass: classifyRow({ success, startError, runError, checkError }),
       checkPassed,
       checkError,
       startError,
@@ -256,6 +258,7 @@ async function runOne(caseDef, arm) {
       durationMs: Date.now() - started,
       finalTextPreview: finalText.slice(0, 200),
     };
+    return row;
   } finally {
     try {
       store?.close();
@@ -278,6 +281,7 @@ function summarize(rows) {
     runs: rows.length,
     success: rows.filter((row) => row.success).length,
     successRate: rows.length ? rows.filter((row) => row.success).length / rows.length : 0,
+    failures: countFailures(rows),
     avgSteps: avg(rows.map((row) => row.steps)),
     avgToolCalls: avg(rows.map((row) => row.toolCalls)),
     avgApprovals: avg(rows.map((row) => row.approvals)),
@@ -295,7 +299,7 @@ for (const arm of arms) {
       const row = await runOne(caseDef, arm);
       rows.push(row);
       process.stdout.write(
-        `[${arm.id}] ${caseDef.id} ${row.success ? "PASS" : "FAIL"} ` +
+        `[${arm.id}] ${caseDef.id} ${row.success ? "PASS" : "FAIL(" + row.failureClass + ")"} ` +
           `steps=${row.steps} tools=${row.toolCalls} ` +
           `tokens=${row.usage ? `${row.usage.inputTokens ?? 0}+${row.usage.outputTokens ?? 0}` : "n/a"} ` +
           `ms=${row.durationMs}\n`,
@@ -305,8 +309,14 @@ for (const arm of arms) {
   results.push({ arm, summary: summarize(rows), rows });
 }
 
+const gitSha = (() => {
+  const proc = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
+  return proc.status === 0 ? String(proc.stdout ?? "").trim() : null;
+})();
+
 const report = {
   generatedAt: new Date().toISOString(),
+  gitSha,
   endpointHost: new URL(baseUrl).host,
   model: modelName,
   verifierModel: verifierModelName,
@@ -321,16 +331,25 @@ if (args.write) {
     "# Prism 真实模型任务基准",
     "",
     `- 生成时间：${report.generatedAt}`,
+    `- 基线 commit：${report.gitSha ?? "unknown"}`,
     `- 端点：${report.endpointHost}`,
     `- 模型：\`${report.model}\`；验证模型：\`${report.verifierModel}\``,
     "",
-    "| 组 | 成功率 | 平均步数 | 平均工具调用 | 平均审批 | 平均 input/output tokens | 平均耗时 ms |",
-    "|---|---|---|---|---|---|---|",
+    `失败类型口径：\`step_limit\`/\`time_budget\` = 预算饿死（文件可能已改对，属 harness 校准问题）；`,
+    "`run_error` = 端点/工具/内核错误；`check_failed` = run 正常结束但判据不通过（模型能力失败）。",
+    "",
+    "| 组 | 成功率 | 失败分类 | 平均步数 | 平均工具调用 | 平均审批 | 平均 input/output tokens | 平均耗时 ms |",
+    "|---|---|---|---|---|---|---|---|",
   ];
   for (const item of results) {
     const s = item.summary;
+    const failureNote = Object.entries(s.failures)
+      .filter(([cls, count]) => cls !== "pass" && count > 0)
+      .map(([cls, count]) => `${cls}×${count}`)
+      .join(" ");
     lines.push(
       `| ${item.arm.id} | ${s.success}/${s.runs} (${Math.round(s.successRate * 100)}%) | ` +
+        `${failureNote || "—"} | ` +
         `${s.avgSteps.toFixed(1)} | ${s.avgToolCalls.toFixed(1)} | ${s.avgApprovals.toFixed(1)} | ` +
         `${s.avgInputTokens == null ? "n/a" : Math.round(s.avgInputTokens)} / ` +
         `${s.avgOutputTokens == null ? "n/a" : Math.round(s.avgOutputTokens)} | ` +
@@ -340,11 +359,12 @@ if (args.write) {
   lines.push("", "## 逐题结果", "");
   for (const item of results) {
     lines.push(`### ${item.arm.id}`, "");
-    lines.push("| 题目 | 结果 | 步数 | 工具 | tokens(in/out) | 耗时 ms | 备注 |");
-    lines.push("|---|---|---|---|---|---|---|");
+    lines.push("| 题目 | 结果 | 失败类型 | 判据 | 步数 | 工具 | tokens(in/out) | 耗时 ms | 备注 |");
+    lines.push("|---|---|---|---|---|---|---|---|---|");
     for (const row of item.rows) {
       lines.push(
-        `| ${row.caseId} | ${row.success ? "PASS" : "FAIL"} | ${row.steps} | ${row.toolCalls} | ` +
+        `| ${row.caseId} | ${row.success ? "PASS" : "FAIL"} | ${row.failureClass} | ` +
+          `${row.checkPassed ? "pass" : "fail"} | ${row.steps} | ${row.toolCalls} | ` +
           `${row.usage ? `${row.usage.inputTokens ?? "?"}/${row.usage.outputTokens ?? "?"}` : "n/a"} | ` +
           `${row.durationMs} | ${row.checkError ?? row.startError ?? row.runError ?? ""} |`,
       );
