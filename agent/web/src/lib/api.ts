@@ -257,6 +257,16 @@ export function exportBackupData(): Promise<BackupSnapshot> {
   return request("/api/export");
 }
 
+/** 只读查询本机审计事件（最新在前；服务端返回按 seq 升序，由调用方排序）。 */
+export function getAuditEvents(
+  limit = 100,
+): Promise<{ events: AgentEvent[]; total: number }> {
+  const capped = Number.isFinite(limit)
+    ? Math.max(1, Math.min(500, Math.floor(limit)))
+    : 100;
+  return request("/api/audit?limit=" + String(capped));
+}
+
 export function getMemories(): Promise<{ memories: Memory[] }> {
   return request("/api/memories");
 }

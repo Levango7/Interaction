@@ -53,6 +53,7 @@ import {
 import { BrandMark } from "./BrandMark.js";
 import { Icon, type IconName } from "./Icon.js";
 import { UsageView } from "./UsageView.js";
+import { AuditLogPanel } from "../ui/AuditLogPanel.js";
 
 interface SettingsViewProps {
   health: Health | null;
@@ -159,7 +160,7 @@ const SETTINGS_PRIMARY_IDS: Record<string, string[]> = {
     "workspace-create",
     "project-create",
   ],
-  data: ["usage", "local", "export", "version"],
+  data: ["usage", "audit-log", "local", "export", "version"],
 };
 
 const SETTINGS_ADVANCED_COPY: Record<string, string> = {
@@ -1366,6 +1367,17 @@ export function SettingsView({
             setQuery("");
           },
         },
+        {
+          id: "audit-log",
+          name: "安全审计",
+          desc: "查看导出备份、删除、工作区外路径与审批策略覆盖等本机操作记录",
+          icon: "shield",
+          status: "在本页查看",
+          action: () => {
+            setActiveCategoryId("audit");
+            setQuery("");
+          },
+        },
         { id: "archive", name: "归档存储", desc: "历史会话与交付物归档", icon: "copy", status: "未接入" },
         {
           id: "local",
@@ -1430,7 +1442,7 @@ export function SettingsView({
   const categoryFor = (id: string): SettingsCategory | undefined => {
     const direct = catalog.find((item) => item.id === id);
     if (direct) return direct;
-    if (id === "usage" || id === "version") return undefined;
+    if (id === "usage" || id === "version" || id === "audit") return undefined;
     const owner = groups.find((group) =>
       group.items.some((item) => item.id === id),
     );
@@ -1440,6 +1452,7 @@ export function SettingsView({
   /* 用量 / 版本不是主导航视图：由分组内的 item action 进入面板态。 */
   const showUsagePanel = !query.trim() && activeCategoryId === "usage";
   const showVersionPanel = !query.trim() && activeCategoryId === "version";
+  const showAuditPanel = !query.trim() && activeCategoryId === "audit";
 
   const renderControl = (control: NonNullable<SettingsItem["control"]>) => {
     if (control === "mode") {
@@ -2025,7 +2038,11 @@ export function SettingsView({
             .filter((item): item is SettingsItem => Boolean(item)),
         },
       ];
-  const activeTitle = showVersionPanel ? "版本更新" : activeCategory.title;
+  const activeTitle = showVersionPanel
+    ? "版本更新"
+    : showAuditPanel
+      ? "安全审计"
+      : activeCategory.title;
 
   const renderSettingItem = (item: SettingsItem) => {
     const unavailable = item.status === "未接入" || item.status === "未配置";
@@ -2150,6 +2167,7 @@ export function SettingsView({
                     !query &&
                     !showUsagePanel &&
                     !showVersionPanel &&
+                    !showAuditPanel &&
                     activeCategory.id === category.id;
                   return (
                     <button
@@ -2196,6 +2214,22 @@ export function SettingsView({
             </div>
             <div className="settings-groups">
               <UsageView demo={Boolean(health?.model.demo)} />
+            </div>
+          </>
+        ) : showAuditPanel ? (
+          <>
+            <div className="pr-settings-panel-bar">
+              <button
+                type="button"
+                className="pr-settings-panel-back"
+                onClick={() => setActiveCategoryId("data")}
+              >
+                <Icon name="chevron" className="flip-x" size={13} /> 数据与关于
+              </button>
+              <span>本机审计事件 · 只读</span>
+            </div>
+            <div className="settings-groups">
+              <AuditLogPanel />
             </div>
           </>
         ) : (

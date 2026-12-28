@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/components/SettingsView.js";
-import { exportBackupData, getUsageSummary } from "../src/lib/api.js";
+import { exportBackupData, getAuditEvents, getUsageSummary } from "../src/lib/api.js";
 import type {
   DesktopApi,
   DesktopModelConfig,
@@ -14,9 +14,10 @@ import type { Health, ToolCatalogEntry } from "../src/lib/types.js";
 
 vi.mock("../src/lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/api.js")>();
-  return { ...actual, getUsageSummary: vi.fn(), exportBackupData: vi.fn() };
+  return { ...actual, getUsageSummary: vi.fn(), getAuditEvents: vi.fn(), exportBackupData: vi.fn() };
 });
 const mockGetUsageSummary = vi.mocked(getUsageSummary);
+const mockGetAuditEvents = vi.mocked(getAuditEvents);
 const mockExportBackupData = vi.mocked(exportBackupData);
 
 const health: Health = {
@@ -66,6 +67,8 @@ beforeEach(() => {
       modelCalls: 3,
     },
   });
+  mockGetAuditEvents.mockReset();
+  mockGetAuditEvents.mockResolvedValue({ events: [], total: 0 });
 });
 
 type SettingsProps = ComponentProps<typeof SettingsView>;
@@ -358,6 +361,24 @@ describe("设置独立页面", () => {
     ).toBeInTheDocument();
     expect(document.querySelector(".settings-main-head")).toBeNull();
     expect(() => findItem("用量统计")).toThrow();
+    expect(props.onOpenView).not.toHaveBeenCalled();
+  });
+
+  it("安全审计是设置中的只读面板：从数据分组进入，不跳主导航", async () => {
+    const props = renderSettings({ health: onlineHealth });
+    await openGroup("数据");
+    const auditItem = findItem("安全审计");
+    expect(auditItem.tagName).toBe("BUTTON");
+    await userEvent.click(auditItem);
+    expect(await screen.findByTestId("audit-page")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "安全审计", level: 1 }),
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId("audit-empty")).toHaveTextContent(
+      "还没有审计事件",
+    );
+    expect(document.querySelector(".settings-main-head")).toBeNull();
+    expect(() => findItem("安全审计")).toThrow();
     expect(props.onOpenView).not.toHaveBeenCalled();
   });
 
