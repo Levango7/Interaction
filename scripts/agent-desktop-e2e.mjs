@@ -2,14 +2,15 @@
 /**
  * 打包后的 Windows 桌面端真窗口验收（可选、手动运行，不入 CI）。
  *
- * 前置：先构建解包目录
- *   cd desktop && npm run dist:dir
+ * 前置：先构建（本机 junction node_modules 下直接调用 CLI，不依赖 .bin PATH）
+ *   cd desktop && node scripts/prebuild.mjs && node node_modules/electron-builder/cli.js --win --x64 --publish=never
  * 运行：
- *   node scripts/agent-desktop-e2e.mjs
+ *   node scripts/agent-desktop-e2e.mjs            （默认跑 desktop/dist/win-unpacked）
  * 可用 PRISM_DESKTOP_EXE 指定其它 exe。
+ * 可用 PRISM_DESKTOP_OUT 指定截图与日志目录。
  *
  * 流程：用隔离的 --user-data-dir 启动真实 Prism Agent.exe（不碰用户数据），
- * 通过桌面 IPC 配置本机真实模型（可覆盖 PRISM_E2E_MODEL_BASE / MODEL_NAME /
+ * 在设置界面填写本机真实模型（可覆盖 PRISM_E2E_MODEL_BASE / MODEL_NAME /
  * MODEL_KEY；默认指向本地已配置的 OpenAI 兼容网关），让真实模型读 notes/brief.md、
  * 请求写入 notes/summary.md；审批 → 本次产出 → 只读预览 → 桌面「在文件夹中显示」，
  * 并用 Shell.Application 窗口数确认 Explorer 真被唤起。
@@ -167,7 +168,8 @@ async function main() {
   let cdp = null;
   let failure = null;
   log("exe: " + exe);
-  log("isolated APPDATA: " + appData);
+  log("isolated user-data dir: " + path.join(tmpRoot, "user-data"));
+  log("isolated APPDATA env: " + appData);
   log("explorer windows before: " + beforePopups.count);
 
   try {
@@ -263,24 +265,60 @@ async function main() {
       "utf8",
     );
     if (boot.needsModelSetup) {
-      log("configuring isolated desktop model profile → " + modelName);
-      await cdp.eval(`(() => {
-        window.prismDesktop.setModelConfig(${JSON.stringify({
-          base: modelBase,
-          model: modelName,
-          key: modelKey,
-          temperature: 0.1,
-        })});
+      log("configuring model via Settings UI → " + modelName);
+      const openedSetup = await cdp.eval(`(() => {
+        const button = Array.from(document.querySelectorAll("button")).find(
+          (item) => (item.textContent || "").trim() === "去配置模型",
+        );
+        if (!button || button.disabled) return false;
+        button.click();
         return true;
       })()`);
-      await sleep(1200);
+      if (!openedSetup) throw new Error("first-run 去配置模型 button not found");
+      await waitFor(
+        () =>
+          cdp.eval(
+            `Boolean(document.querySelector(".settings-page") && document.querySelector('input[aria-label="配置名称"]') && document.querySelector('input[aria-label="Base URL"]') && document.querySelector('input[aria-label="模型"]') && document.querySelector('input[aria-label="API Key"]'))`,
+          ),
+        20_000,
+        "model setup form in Settings",
+      );
+      await sleep(400);
+      const filledSetup = await cdp.eval(`(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        const fill = (label, value) => {
+          const input = document.querySelector("input[aria-label=" + JSON.stringify(label) + "]");
+          if (!input) return false;
+          setter.call(input, value);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          return true;
+        };
+        return fill("配置名称", "本地网关验收")
+          && fill("Base URL", ${JSON.stringify(modelBase)})
+          && fill("模型", ${JSON.stringify(modelName)})
+          && fill("API Key", ${JSON.stringify(modelKey)});
+      })()`);
+      if (!filledSetup) throw new Error("model setup inputs could not be filled");
+      await sleep(250);
+      const shotSetup = await cdp.send("Page.captureScreenshot", { format: "png" });
+      await fsp.writeFile(
+        path.join(outDir, "desktop-model-setup.png"),
+        Buffer.from(shotSetup.data, "base64"),
+      );
+      const savedSetup = await cdp.eval(`(() => {
+        const button = document.querySelector(".model-setup-actions .button.primary");
+        if (!button || button.disabled) return false;
+        button.click();
+        return true;
+      })()`);
+      if (!savedSetup) throw new Error("model setup save button unavailable");
       await waitFor(
         () =>
           cdp.eval(
             `Boolean(document.querySelector(".pr-app") && document.querySelector(".pr-home textarea") && !document.body.innerText.includes("prism-demo"))`,
           ),
         60_000,
-        "model config applied and app reloaded",
+        "model saved via UI and app reloaded",
       );
       const bootAfter = await cdp.eval(`window.prismDesktop.bootstrap()`);
       log(
