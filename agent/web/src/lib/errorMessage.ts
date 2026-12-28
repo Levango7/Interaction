@@ -37,22 +37,66 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 const NETWORK_ERROR_MESSAGE = "网络连接失败，请检查网络后重试";
 const FALLBACK_MESSAGE = "发生未知错误，请稍后重试";
+const MODEL_TIMEOUT_MESSAGE = "模型响应超时，请检查网络后重试";
 
 /** fetch 网络层失败在各引擎下的典型措辞（Chrome/Node/WebKit）。 */
 const NETWORK_ERROR_PATTERN =
-  /failed to fetch|networkerror|network request failed|load failed|err_network/i;
+  /failed to fetch|fetch failed|networkerror|network request failed|load failed|err_network|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|socket hang up|network is unreachable/i;
+
+/**
+ * 服务端把模型调用的原始异常放进 run.failed.message 时，去掉供应商响应/
+ * 密钥等内部细节，只映射成用户能行动的中文。识别不了的保持原样（历史行为）。
+ */
+function modelErrorMessage(message: string): string | null {
+  const text = message.trim();
+  if (
+    /^(model timeout|model request timed out)$/i.test(text) ||
+    /operation was aborted due to timeout|signal timed out/i.test(text)
+  ) {
+    return MODEL_TIMEOUT_MESSAGE;
+  }
+  const statusMatch = text.match(/^model request failed:\s*HTTP\s+(\d{3})\b/i);
+  if (statusMatch) {
+    const status = Number(statusMatch[1]);
+    if (status === 401 || status === 403) {
+      return "模型服务鉴权失败，请检查 API Key 或权限设置";
+    }
+    if (status === 404) {
+      return "模型服务地址或模型不存在，请检查 Base URL 与模型名";
+    }
+    if (status === 429) {
+      return "模型服务限流或额度不足，请稍后重试";
+    }
+    if (status >= 500) {
+      return "模型服务暂时不可用，请稍后重试";
+    }
+    return "模型请求失败（HTTP " + String(status) + "），请稍后重试";
+  }
+  if (/^model error:\s*/i.test(text)) return "模型服务返回错误，请稍后重试";
+  if (/^model response (had no body|contained no choices)$/i.test(text)) {
+    return "模型返回了空响应，请稍后重试";
+  }
+  if (NETWORK_ERROR_PATTERN.test(text)) return NETWORK_ERROR_MESSAGE;
+  return null;
+}
 
 /** 把任意异常/错误码转成给用户看的中文文案（不抛错、总有返回）。 */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    return ERROR_MESSAGES[error.code] ?? (error.message || "请求失败，请稍后重试");
+    return (
+      ERROR_MESSAGES[error.code] ??
+      modelErrorMessage(error.message) ??
+      (error.message || "请求失败，请稍后重试")
+    );
   }
   if (error instanceof Error) {
+    const mapped = modelErrorMessage(error.message);
+    if (mapped) return mapped;
     if (NETWORK_ERROR_PATTERN.test(error.message)) return NETWORK_ERROR_MESSAGE;
     return error.message || FALLBACK_MESSAGE;
   }
   if (typeof error === "string") {
-    return ERROR_MESSAGES[error] ?? (error || FALLBACK_MESSAGE);
+    return ERROR_MESSAGES[error] ?? modelErrorMessage(error) ?? (error || FALLBACK_MESSAGE);
   }
   return FALLBACK_MESSAGE;
 }
