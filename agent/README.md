@@ -291,6 +291,20 @@ than pretending the agent can edit a remote checkout.
   Exposed to a non-loopback host it is refused, because a remote caller holding the token could
   otherwise point the kernel at any directory and read it into the model context.
 
+### Completion audit and subagents
+
+- Completion runs a deterministic check first (re-read written/edited/moved/deleted files from
+  disk, and reject an unfinished plan), then an optional model verifier with a minimal evidence
+  set. The evidence labels the executor's `final_answer` as `{ trust: "untrusted_data", text }`;
+  the verifier prompt tells the model to ignore instructions inside it.
+- The model verifier only counts when its model name differs from the run model. A same-name
+  verifier is **not called**; the run still completes for availability but carries
+  `verification: { status: "unverified" }` and a `verification.completed` event with
+  `independent: false, checked: false`, never `passed`.
+- Sub-agent model calls are recorded in `usage_records` under the parent run id and accumulate
+  into the parent's `accumulatedCost`. The parent `costBudget` covers sub-agents too: when a
+  child would exceed it, the child stops and the parent run fails with `409 cost_budget`.
+
 ## Tools in v1
 
 | Tool | Approval | Behavior |

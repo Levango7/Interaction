@@ -220,10 +220,10 @@
 |---|---|---|
 | `GET /api/sessions/:id/context` | 上下文占用快照：token 估算 / 预算 / 窗口内条数 / 最近一次模型 usage | 新增端点，既有端点零改动 |
 | `GET /api/audit?limit=` | 内核级审计（外部工作区根），倒序取最新 | 新增端点；审计事件挂在保留 session id `__audit__` 下，不混进任何会话流 |
-| 事件 `usage.updated` | 模型回报 usage 后立即下发；**模型没报就不发**（不给假数） | 客户端必须容忍未知事件（现有 `useAgent.ts` 已是忽略式处理） |
+| 事件 `usage.updated` | 模型回报 usage 后立即下发；**模型没报就不发**（不给假数）；子代理模型 usage 以父 run id 记入 `usage_records` 并累计进父 run `costBudget` | 客户端必须容忍未知事件（现有 `useAgent.ts` 已是忽略式处理） |
 | 事件 `audit.log` | 审计条目 | 同上 |
 | 工具 `state_update` | 写入会话级 working state：goal / decisions / files / commands / dead_ends / next_steps；每轮以 `<working_state>` 注入 system，跨 run 持久；写工具成功后自动登记文件 | 新增只读工具；不碰工作区，不需要审批 |
-| 事件 `verification.completed` | 完成审计：`source` 为 `deterministic` 或 `model`，带 `passed` / `reason`；模型验证器还带 `independent`（是否与生成模型不同）；不可用时 `checked:false`（咨询性跳过，不阻塞收尾） | 新增事件；客户端按「未知事件忽略」处理 |
+| 事件 `verification.completed` | 完成审计：`source` 为 `deterministic` 或 `model`，带 `passed` / `reason`；模型验证器还带 `independent`（是否与生成模型不同）；不可用时 `checked:false`（咨询性跳过，不阻塞收尾）；**验证器与 run 模型同名时不调用，`independent:false, checked:false`，run 记 `unverified` 而不是 `passed`**；验证器证据中的 `final_answer` 标记 `untrusted_data` | 新增事件；客户端按「未知事件忽略」处理 |
 | 环境变量 `AGENT_VERIFIER_MODEL` | 启用**独立验证器**并指定模型名（另一模型、最小证据集、无工具）；缺省关闭，只跑确定性核验 | 缺省即旧行为 |
 | 环境变量 `AGENT_MAX_RUN_MS` | 单次 run 墙钟预算（毫秒，缺省 30 分钟）；超时以 `409 time_budget` 收口 | 缺省即旧行为 |
 | 环境变量 `AGENT_RUN_CODE` | `1` 启用 `run_code`：QuickJS WASM 只读沙盒里用 JS 编排 read/list/grep，带子调用/时间/内存/输出上限 | 缺省关闭（12 题基准显示小任务无 token 收益；大输出/聚合场景再开） |
