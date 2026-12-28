@@ -136,6 +136,29 @@ npm run dist     # 产出 NSIS 安装包（…-setup.exe）+ 便携版（…-por
   `PRISM_UPDATE_FEED_URL` 指向镜像 feed（非默认地址不会附带 `GITHUB_TOKEN`），`GITHUB_TOKEN`
   仅用于默认 GitHub feed 规避匿名限流。
 
+### 发布流水线（GitHub Actions）
+
+`.github/workflows/prism-desktop-release.yml` 负责 Windows 打包与 Release 草稿：
+
+- **手动构建（`workflow_dispatch`）**：在任意分支手动运行，跑 release 脚本单测 → `npm ci`
+  （agent + desktop）→ 构建 setup/portable → 生成 `SHA256SUMS.txt` 与 `RELEASE_NOTES.md` →
+  上传 artifact；**不创建 Release**，适合发布前验证。
+- **发版（push tag `prism-agent-v*`）**：先校验 tag 与 `desktop/package.json` 的 `version`
+  完全一致（`desktop/scripts/check-release-tag.mjs`，旧工坊 `v3.7.x` 或版本不一致直接失败）→
+  构建 + 生成清单 → 上传 artifact → 创建 **draft GitHub Release**（`prerelease` 按 version
+  是否含 `-` 自动判定）。draft 不会被应用内「检查更新」看到；人工核对产物与签名状态后再发布。
+- **签名**：在仓库 Secrets 配置 `CSC_LINK` + `CSC_KEY_PASSWORD`（或 `WIN_CSC_LINK` +
+  `WIN_CSC_KEY_PASSWORD`）时传给 electron-builder；未配置时 `signed=false`，`RELEASE_NOTES.md`
+  明确写「未签名构建」与 SmartScreen 提示，不冒充已签名。
+- **清单/校验和**：`desktop/scripts/release-manifest.mjs` 校验两个产物存在且体积正常，生成
+  `SHA256SUMS.txt` 与 `RELEASE_NOTES.md`；任一产物缺失/体积异常/tag 不匹配即非零退出。
+- **依赖锁定**：`desktop/package-lock.json` 锁定 Electron 44.13.3 / electron-builder 26.18.0，
+  workflow 使用 `npm ci`。
+
+发布步骤：先提升 `desktop/package.json` 的 `version` 并合并 → 推送 `prism-agent-v<version>`
+tag → 等 `Prism Desktop Release` 完成 → 在 GitHub Release 草稿里核对产物/SHA-256/签名状态 →
+手动发布（或补签名 secrets 后重跑）。
+
 ---
 
 ## 5. 与旧工坊的关系：不兼容、不共享数据
