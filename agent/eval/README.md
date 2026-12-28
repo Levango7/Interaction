@@ -341,6 +341,28 @@ node agent/eval/real-bench.mjs --repeat 1
 > 内核上全部起跑即 `run_error`（0/12，非模型失败）。臂预算已抬到 4_000（仍高于固定开销
 > 留有 ~1.2k 工作余量，工具结果超限照旧触发裁剪/压缩），即本节的 12-28 新基线。
 
+### 算力 ROI 口径（`lib/roi.mjs`，单测 `test-roi.mjs`）
+
+报告新增「算力 ROI（每成功成本）」段：`summary.roi` 进 report.json，markdown 段由
+`renderRoiSection` 生成（`renderRoiSection` 见报告 md「## 算力 ROI」）。字段：
+
+| 字段 | 含义 |
+|---|---|
+| `tokensTotal` | 全臂所有运行消耗的 token 总量（input+output，**含失败运行**） |
+| `tokensPerSuccess` | 每成功一题消耗的 token（`tokensTotal ÷ 成功数`；成功 0 时 null） |
+| `durationPerSuccessMs` | 每成功一题消耗的毫秒数（总耗时 ÷ 成功数） |
+| `failedTokensShare` | 失败运行消耗的 token 占比（0..1） |
+| `failedDurationShare` | 失败运行耗时占比（0..1） |
+
+**为什么失败也进分子**：失败同样烧算力。ROI 分母是成功数——失败的花费必须摊到成功头上，
+否则「多失败几次再成功」会被算得比一次成功更便宜。无 usage 的行按 0 计；全部无 usage 时
+token 指标为 null（绝不编造）。「相对 baseline」= 每成功 token ÷ baseline 的每成功 token
+（倍率，低者更省）。
+
+**口径边界（如实）**：verifier 臂的 token 只来自执行循环的 `usage.updated` 事件——
+验证器模型自身的调用**不计入**该事件（内核现状），所以 verifier 臂的每成功 token 是
+**下限**（低估验证器真实开销）。
+
 ---
 
 ## 8. 边界

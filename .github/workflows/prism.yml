@@ -96,6 +96,10 @@ jobs:
         run: node --test eval/test-failure-class.mjs
         working-directory: agent
 
+      - name: Eval compute ROI tests (real-bench cost-per-success metrics)
+        run: node --test eval/test-roi.mjs
+        working-directory: agent
+
       - name: Desktop KernelHost lifecycle tests (no Electron binary)
         run: node --test desktop/scripts/test-kernel-host.mjs
 
