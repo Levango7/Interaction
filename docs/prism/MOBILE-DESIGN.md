@@ -57,3 +57,34 @@
 - 只在 CSS 视口 ≤760px 生效；未在真机 iOS/Android 浏览器或 PWA 全屏场景验证，`env(safe-area-inset-bottom)` 的实际生效依赖宿主浏览器。
 - 保留哪些入口、设置仍走顶栏：底栏不重复设置按钮，也不为「项目/扩展/远程」新增标签；这些入口继续在侧栏与桌面导航。
 - 本目录截图与 harness 仅作本地验收材料，不随仓库提交。
+
+## MOBILE-2（2026-12-29 后续小修）：≤640px 顶栏收敛
+
+### 问题
+
+- 移动端侧栏始终是收起态，顶栏因此一直显示 mini brand；同时工作区下拉显示完整名称，两个元素与右侧操作一起挤压标题。
+- 原有 `@media (max-width: 640px)` 把会话标题按钮限制为 `max-width: 25vw`（390px 下上限 97.5px），实际会话标题只剩 3–4 个字就被省略。
+
+### 改动
+
+仅在既有 `@media (max-width: 640px)` 块内调整，桌面（>640px）与 641–900px 平板规则保持原样：
+
+- `.pr-header-mini-brand { display: none; }`：隐藏顶栏重复的小号 Prism 标记（侧栏与首页仍有品牌标识）。
+- 工作区下拉图标化：`.dropdown-value { display: none; }`，trigger 改为 34×32px 居中图标；原有 `aria-label="当前文件夹：<名称>"` 与 `title="选择 Prism 工作的文件夹"` 保留，点击仍可切换工作区。
+- `.session-title-button`：`max-width: min(48vw, 260px)`、13px 字号、收紧 padding/gap；仅在 ≤640px 隐藏默认 `opacity: 0` 的悬停重命名铅笔图标（点击标题仍进入重命名）；`.session-title-input` 同步宽度/字号。
+
+### 验证（本地证据 `_tmp/prism-mobile-polish/`，未提交）
+
+- 真 Chrome + 真内核 + 本地 mock SSE，390×844：
+  - mini brand `display: none`；工作区 trigger 宽 **34px**、value `display: none`、`aria-label` 为「当前文件夹：默认工作区」、`title` 存在；点击后菜单打开，`aria-expanded=true`、选项 `["默认工作区"]`，可再次点击关闭；
+  - 会话标题「请用一句话介绍移动端导航」：按钮宽约 **164.5px**（旧上限 97.5px），文本 range 宽 **154.45px** vs span **154px**，截断检查 false；截图确认 12 字标题完整显示；header `scrollWidth-clientWidth=0`；
+  - 回复、FAB、底栏 `overlap=0`、深浅色 390×844 截图、侧栏/设置隐藏底栏、无横向溢出、无 console error 均复验通过；
+  - 桌面 1440×900：工作区 trigger 宽 **116px**、value `display: block`、header 无溢出、底栏不存在、无横向溢出；桌面截图与上一轮字节一致（`sha256: b6d4d018...`）。
+- 回归：`tsc --noEmit`、`tsc -p tsconfig.test.json` 通过；**41 files / 269 tests pass**；`vite build` 通过；官方 mock E2E PASS；lint 0 errors / 6 既有 warnings；breakpoints 65 文件 / 31 处全部登记。
+
+### 边界
+
+- 只影响 ≤640px 顶栏；641px 以上顶栏完全沿用原样式。
+- 未改动 `agent/web/index.html` 的 viewport meta，未启用 `viewport-fit=cover`：刘海/安全区顶部与 PWA 全屏需要真机或可用设备模拟验证，后续单独处理；本轮不让页面在未验证情况下延伸到顶部缺口区。
+- 工作区名称在 ≤640px 只通过图标 + 可访问名称/tooltip 呈现；超长会话标题仍按单行省略（正常截断），本次只解决过窄导致的过度省略。
+- 不改后端、API、审批与主题 token。

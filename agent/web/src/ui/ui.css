@@ -3735,11 +3735,29 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
 }
 
 @media (max-width: 640px) {
+  /* MOBILE-2：手机顶栏收敛——去掉重复品牌小标，工作区收成图标，
+     把宽度还给会话标题；桌面/平板保持原样。 */
+  .pr-header {
+    gap: 6px;
+  }
+
+  .pr-header-left {
+    gap: 3px;
+  }
+
+  .pr-header-mini-brand {
+    display: none;
+  }
+
   .pr-header .pr-workspace-switch .dropdown-value {
-    max-width: 76px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: none;
+  }
+
+  .pr-header .pr-workspace-switch .dropdown-trigger {
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
   }
 
   .pr-header .pr-workspace-switch .dropdown-chevron {
@@ -3751,8 +3769,20 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
   }
 
   .pr-header .session-title-button {
-    max-width: 25vw;
-    padding-left: 2px;
+    max-width: min(48vw, 260px);
+    padding: 0 4px;
+    gap: 4px;
+    font-size: 13px;
+  }
+
+  /* 悬浮才出现的重命名铅笔在触屏上不显示，也不占位；点标题仍可重命名。 */
+  .pr-header .session-title-button svg {
+    display: none;
+  }
+
+  .pr-header .session-title-input {
+    width: min(48vw, 260px);
+    font-size: 13px;
   }
 
   .pr-home-inner {
