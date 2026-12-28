@@ -12,10 +12,10 @@ import type {
 } from "../src/lib/desktop.js";
 import type { Health, ToolCatalogEntry } from "../src/lib/types.js";
 
-vi.mock("../src/lib/api.js", () => ({
-  getUsageSummary: vi.fn(),
-  exportBackupData: vi.fn(),
-}));
+vi.mock("../src/lib/api.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/api.js")>();
+  return { ...actual, getUsageSummary: vi.fn(), exportBackupData: vi.fn() };
+});
 const mockGetUsageSummary = vi.mocked(getUsageSummary);
 const mockExportBackupData = vi.mocked(exportBackupData);
 
@@ -203,8 +203,8 @@ function installDesktop(
     clearGitToken: vi.fn(),
     openExternal: vi.fn(),
     openModelSetup: vi.fn(),
-    getAutoLaunch: vi.fn(),
-    setAutoLaunch: vi.fn(),
+    getAutoLaunch: vi.fn(async () => ({ openAtLogin: false })),
+    setAutoLaunch: vi.fn(async (on: boolean) => ({ openAtLogin: Boolean(on) })),
     checkForUpdates: vi.fn(
       async (): Promise<UpdateCheckResult> => ({
         ok: true,
@@ -266,7 +266,7 @@ describe("设置独立页面", () => {
     expect(screen.getByRole("button", { name: /返回工作区/ })).toBeInTheDocument();
     expect(groups()).toHaveLength(1);
     expect(document.querySelector(".settings-group h2")).toBeNull();
-    expect(items()).toHaveLength(14);
+    expect(items()).toHaveLength(15);
 
     await openVersionPanel();
     /* 页面形态变了：版本行改成真面板，不再是单行 item（功能未退化）。 */
@@ -1222,6 +1222,106 @@ describe("数据备份导出", () => {
     } finally {
       click.mockRestore();
     }
+  });
+});
+
+describe("桌面开机自启设置", () => {
+  it("浏览器态明确标注仅桌面版，不渲染开关", () => {
+    renderSettings();
+    const item = findItem("开机自启");
+    expect(item.textContent).toContain("仅桌面版");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("桌面端读取真实状态，切换调用 IPC 并反馈结果", async () => {
+    const api = installDesktop();
+    api.getAutoLaunch.mockResolvedValue({ openAtLogin: false });
+    api.setAutoLaunch
+      .mockResolvedValueOnce({ openAtLogin: true })
+      .mockResolvedValueOnce({ openAtLogin: false });
+    renderSettings();
+    const item = findItem("开机自启");
+    const group = await waitFor(() =>
+      within(item).getByRole("group", { name: "开机自启" }),
+    );
+    await waitFor(() =>
+      expect(within(group).getByRole("button", { name: "关闭" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    expect(api.getAutoLaunch).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(within(group).getByRole("button", { name: "开启" }));
+    await waitFor(() => expect(api.setAutoLaunch).toHaveBeenCalledWith(true));
+    await waitFor(() =>
+      expect(within(group).getByRole("button", { name: "开启" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    expect(item.textContent).toContain("已开启");
+
+    await userEvent.click(within(group).getByRole("button", { name: "关闭" }));
+    await waitFor(() => expect(api.setAutoLaunch).toHaveBeenLastCalledWith(false));
+    await waitFor(() =>
+      expect(within(group).getByRole("button", { name: "关闭" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    expect(item.textContent).toContain("已关闭开机自启");
+  });
+
+  it("设置失败时保持原状态并显示错误", async () => {
+    const api = installDesktop();
+    api.getAutoLaunch.mockResolvedValue({ openAtLogin: false });
+    api.setAutoLaunch.mockRejectedValue(new Error("登录项被系统拒绝"));
+    renderSettings();
+    const item = findItem("开机自启");
+    const group = await waitFor(() =>
+      within(item).getByRole("group", { name: "开机自启" }),
+    );
+    await waitFor(() =>
+      expect(within(group).getByRole("button", { name: "关闭" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    await userEvent.click(within(group).getByRole("button", { name: "开启" }));
+    await waitFor(() =>
+      expect(item.textContent).toContain("设置失败：登录项被系统拒绝"),
+    );
+    expect(within(group).getByRole("button", { name: "关闭" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("系统回读未生效时提示并回到实际状态", async () => {
+    const api = installDesktop();
+    api.getAutoLaunch.mockResolvedValue({ openAtLogin: false });
+    api.setAutoLaunch.mockResolvedValue({ openAtLogin: false });
+    renderSettings();
+    const item = findItem("开机自启");
+    const group = await waitFor(() =>
+      within(item).getByRole("group", { name: "开机自启" }),
+    );
+    await waitFor(() =>
+      expect(within(group).getByRole("button", { name: "关闭" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    await userEvent.click(within(group).getByRole("button", { name: "开启" }));
+    await waitFor(() =>
+      expect(item.textContent).toContain("系统未接受该设置"),
+    );
+    expect(within(group).getByRole("button", { name: "关闭" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });
 

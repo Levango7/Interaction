@@ -51,3 +51,16 @@ test("nsis 包含的安装脚本实际存在", () => {
   assert.ok(include, "build.nsis.include 缺失");
   assert.ok(existsSync(path.resolve(desktopDir, include)), `安装脚本不存在：${include}`);
 });
+
+test("打包脚本直接走本地 electron-builder CLI，不依赖 junction worktree 的 PATH", () => {
+  for (const name of ["dist", "dist:dir"]) {
+    const script = pkg.scripts?.[name];
+    assert.equal(typeof script, "string", `desktop/package.json 缺少 ${name} 脚本`);
+    assert.match(
+      script,
+      /(?:^|&&\s*)node\s+node_modules\/electron-builder\/cli\.js\s/,
+      `${name} 未通过 node 直接调用本地 electron-builder CLI`,
+    );
+    assert.doesNotMatch(script, /&&\s*electron-builder\s/, `${name} 仍依赖 PATH 上的 electron-builder`);
+  }
+});
