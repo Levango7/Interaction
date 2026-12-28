@@ -78,6 +78,7 @@
 - 版本更新：设置 → 数据 → 版本更新 → 「检查更新」返回并渲染真实结果
   （当前无 `prism-agent-v*` Release：“尚无 Prism Agent 桌面版发布记录”，不误报旧工坊版本）；
 - 全程无页面异常 / console error。
+- 同一套 P2 冒烟在 **portable** 构建上复跑：**25/25 PASS**（含 profile 加密/切换/删除、导出、版本更新）。
 
 ### 3.4 安装器（最新构建）
 
@@ -99,3 +100,10 @@
 - 托盘图标菜单点击（显示/退出/模型接入）未做自动化；
 - 真实模型端到端（读→审批→写→预览→在文件夹中显示）已由 UI-4/UI-6 在旧一轮构建上覆盖，
   本轮未重复调用外部模型。
+
+## 5. 合并与 CI
+
+- PR #142（squash `2cac19ef`）合入 main；CI 全绿：kernel ×2、server-verify 34s、
+  test ubuntu 13m29s / windows 16m52s、e2e 9m3s。
+- 本机门禁：desktop 33 pass；web 38 文件 / 259 tests；server 454（453 pass / 1 skip）；
+  四腿 typecheck；lint 0e/6w；breakpoints 63 文件 / 28 处；build 通过。
