@@ -164,7 +164,12 @@ export const ARMS = [
     id: "compression",
     title: "compression（低上下文预算，触发压缩索引）",
     verifier: false,
-    contextTokenBudget: 1_000,
-    maxContextMessages: 6,
+    /* 2026-12-28 校准：内核「上下文硬预算收口」（M-1）后，固定开销（system prompt +
+     * tools schema + 首条用户消息）≈2.7k tokens，预算低于该地板会 fail-closed
+     * （「context exceeds token budget (2742 > 1000) even after trimming messages」）——
+     * 12-20 的 1_000 预算在新内核上全部起跑即失败（0/12 run_error，非模型问题）。
+     * 抬到 4_000：仍在固定开销之上留有 ~1.2k 工作余量，工具结果超限时照旧触发裁剪/压缩。 */
+    contextTokenBudget: 4_000,
+    maxContextMessages: 8,
   },
 ];
