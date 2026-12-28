@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "../components/BrandMark.js";
 import { Composer } from "../components/Composer.js";
 import { ExtensionsView } from "../components/ExtensionsView.js";
@@ -18,6 +18,7 @@ import { useAgent } from "../lib/useAgent.js";
 import { ChatView } from "./ChatView.js";
 import { planProgress } from "./derive.js";
 import { Header } from "./Header.js";
+import { MobileTabBar } from "./MobileTabBar.js";
 import { RightRail } from "./RightRail.js";
 import { SearchDialog } from "./SearchDialog.js";
 import { Sidebar } from "./Sidebar.js";
@@ -520,6 +521,13 @@ export default function PrismApp() {
           )}
         </div>
       </div>
+      {viewportWidth <= 760 && !sidebarVisible && (
+        <MobileTabBar
+          view={view}
+          onView={openView}
+          onNewConversation={() => void newConversation()}
+        />
+      )}
       {searchDialog}
     </div>
   );

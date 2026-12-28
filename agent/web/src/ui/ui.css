@@ -6106,3 +6106,144 @@ html[data-motion="reduced"] *::after {
     align-items: flex-start;
   }
 }
+
+/* ─────────────────────────────── 移动端底部导航 · HIG 毛玻璃 + M3 tonal / FAB ── */
+
+/* 桌面（>760px）完全不渲染：PrismApp 按视口条件挂载，这里保留兜底隐藏。 */
+.pr-mobile-tabbar {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .pr-workspace {
+    /* 给底部导航留出高度；线程/首页滚动区仍各自独立滚动。 */
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pr-mobile-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    display: grid;
+    grid-template-columns: 1fr 1fr 68px 1fr 1fr;
+    align-items: center;
+    height: calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: 3px 8px env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid color-mix(in srgb, var(--p-line) 80%, transparent);
+    background: color-mix(in srgb, var(--p-bg) 84%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    backdrop-filter: blur(18px) saturate(1.25);
+    box-shadow: 0 -6px 22px color-mix(in srgb, #000 10%, transparent);
+  }
+
+  .pr-mobile-tab {
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--p-text-3);
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 140ms ease;
+  }
+
+  .pr-mobile-tab:hover {
+    color: var(--p-text-2);
+  }
+
+  .pr-mobile-tab-icon {
+    width: 42px;
+    height: 27px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    transition: background 140ms ease, color 140ms ease;
+  }
+
+  .pr-mobile-tab.is-active {
+    color: var(--p-accent);
+  }
+
+  .pr-mobile-tab.is-active .pr-mobile-tab-icon {
+    background: var(--p-accent-soft);
+    color: var(--p-accent);
+  }
+
+  .pr-mobile-tab-label {
+    font-size: 10px;
+    font-weight: 560;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+
+  .pr-mobile-tab:focus-visible,
+  .pr-mobile-fab:focus-visible {
+    outline: 2px solid var(--p-accent);
+    outline-offset: -2px;
+    border-radius: 12px;
+  }
+
+  .pr-mobile-fab {
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--p-text-2);
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pr-mobile-fab-icon {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 15px;
+    background: var(--p-accent);
+    color: var(--p-on-ink);
+    box-shadow: 0 7px 18px color-mix(in srgb, var(--p-accent) 30%, transparent);
+    transform: translateY(-3px);
+    transition: transform 140ms ease, box-shadow 140ms ease;
+  }
+
+  .pr-mobile-fab:hover .pr-mobile-fab-icon {
+    transform: translateY(-4px);
+    box-shadow: 0 9px 22px color-mix(in srgb, var(--p-accent) 38%, transparent);
+  }
+
+  .pr-mobile-fab:active .pr-mobile-fab-icon {
+    transform: translateY(-1px);
+  }
+
+  .pr-mobile-fab-label {
+    font-size: 9.5px;
+    font-weight: 560;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .pr-mobile-tab,
+  .pr-mobile-tab-icon,
+  .pr-mobile-fab-icon {
+    transition: none;
+  }
+}
