@@ -31,7 +31,7 @@
 
 ## 验证
 
-- web：`tsc --noEmit`、`tsc -p tsconfig.test.json` 通过；**40 files / 265 tests pass**；`vite build` 通过。
+- web：`tsc --noEmit`、`tsc -p tsconfig.test.json` 通过；**40 files / 268 tests pass**（含合并后的 ERR-1 映射）；`vite build` 通过。
 - `npm run lint`（agent）：0 errors / 6 既有 warnings；`lint:agent-breakpoints`：64 文件 / 29 处全部登记。
 - 官方 mock E2E：**PASS**。
 - 真浏览器验收（本机 Chrome headless + 真内核 + 空 DB）：
