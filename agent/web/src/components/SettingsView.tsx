@@ -103,6 +103,7 @@ interface SettingsItem {
     | "motion"
     | "send-key"
     | "agent-mode"
+    | "auto-launch"
     | "workspace-select"
     | "workspace-create"
     | "project-create"
@@ -149,7 +150,7 @@ const SETTINGS_PAGE_COPY: Record<string, { eyebrow: string; intro: string }> = {
 };
 
 const SETTINGS_PRIMARY_IDS: Record<string, string[]> = {
-  general: ["user", "appearance", "theme", "send-key"],
+  general: ["user", "appearance", "theme", "send-key", "autolaunch"],
   features: ["web-search", "remote", "schedules", "command"],
   agent: ["model", "tools", "plugins", "skills", "mcp"],
   workspace: [
@@ -367,11 +368,13 @@ function Segmented<T extends string>({
   options,
   value,
   onSelect,
+  disabled = false,
 }: {
   label: string;
   options: { id: T; label: string }[];
   value: T;
   onSelect: (id: T) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="segmented" role="group" aria-label={label}>
@@ -379,6 +382,7 @@ function Segmented<T extends string>({
         <button
           key={option.id}
           type="button"
+          disabled={disabled}
           aria-pressed={value === option.id}
           onClick={() => onSelect(option.id)}
         >
@@ -431,7 +435,34 @@ export function SettingsView({
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const [autoLaunch, setAutoLaunch] = useState<boolean | null>(null);
+  const [autoLaunchBusy, setAutoLaunchBusy] = useState(false);
+  const [autoLaunchNote, setAutoLaunchNote] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
   const desktop = desktopApi();
+  useEffect(() => {
+    if (!desktop) return;
+    let cancelled = false;
+    desktop
+      .getAutoLaunch()
+      .then((result) => {
+        if (!cancelled) setAutoLaunch(Boolean(result?.openAtLogin));
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setAutoLaunch(false);
+          setAutoLaunchNote({
+            kind: "error",
+            text: "读取开机自启状态失败：" + errorMessage(error),
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [desktop]);
   const [theme, setTheme] = useState<ThemePrefs>(() => loadTheme());
   const [agentMode, setAgentMode] = useState<AgentModeId>(() => loadMode());
   const [wsName, setWsName] = useState("");
@@ -462,6 +493,37 @@ export function SettingsView({
     setAgentMode(mode);
     saveMode(mode);
     applyMode(mode);
+  };
+
+  const toggleAutoLaunch = async (next: boolean) => {
+    if (!desktop || autoLaunchBusy || autoLaunch === next) return;
+    setAutoLaunchBusy(true);
+    setAutoLaunchNote(null);
+    try {
+      const result = await desktop.setAutoLaunch(next);
+      const actual = Boolean(result?.openAtLogin);
+      setAutoLaunch(actual);
+      if (actual !== next) {
+        setAutoLaunchNote({
+          kind: "error",
+          text: "系统未接受该设置，请检查系统启动项后重试。",
+        });
+        return;
+      }
+      setAutoLaunchNote({
+        kind: "ok",
+        text: actual
+          ? "已开启：登录系统后自动在托盘隐藏启动。"
+          : "已关闭开机自启。",
+      });
+    } catch (error) {
+      setAutoLaunchNote({
+        kind: "error",
+        text: "设置失败：" + errorMessage(error),
+      });
+    } finally {
+      setAutoLaunchBusy(false);
+    }
   };
 
   const submitWorkspace = async () => {
@@ -1110,6 +1172,21 @@ export function SettingsView({
           control: "agent-mode",
         },
         {
+          id: "autolaunch",
+          name: "开机自启",
+          desc: !desktop
+            ? "仅桌面版可设置"
+            : autoLaunchNote
+              ? autoLaunchNote.text
+              : autoLaunch === true
+                ? "已开启：登录系统后自动在托盘隐藏启动"
+                : "登录系统后自动在托盘隐藏启动",
+          icon: "zap",
+          ...(desktop
+            ? { control: "auto-launch" as const }
+            : { status: "仅桌面版" }),
+        },
+        {
           id: "shortcuts",
           name: "键盘快捷键",
           desc: "Ctrl K 搜索 · Ctrl N 新建会话（设置页除外） · Esc 关闭面板",
@@ -1489,6 +1566,23 @@ export function SettingsView({
           options={AGENT_MODES.map((item) => ({ id: item.id, label: item.label }))}
           value={agentMode}
           onSelect={(id: AgentModeId) => updateAgentMode(id)}
+        />
+      );
+    }
+    if (control === "auto-launch") {
+      if (autoLaunch === null) {
+        return <span className="model-setup-progress">读取中…</span>;
+      }
+      return (
+        <Segmented
+          label="开机自启"
+          options={[
+            { id: "off", label: "关闭" },
+            { id: "on", label: "开启" },
+          ]}
+          value={autoLaunch ? "on" : "off"}
+          disabled={autoLaunchBusy}
+          onSelect={(id) => void toggleAutoLaunch(id === "on")}
         />
       );
     }

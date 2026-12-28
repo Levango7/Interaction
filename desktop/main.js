@@ -46,6 +46,7 @@ const {
   clearGitToken,
 } = require("./lib/git-config.js");
 const { revealTarget } = require("./lib/reveal-path.js");
+const { readAutoLaunch, writeAutoLaunch } = require("./lib/auto-launch.js");
 
 const APP_NAME = "Prism Agent";
 /* 开机自启/托盘启动参数：窗口一开始就不 show（避免 show 后再 hide 的闪烁）。
@@ -646,14 +647,12 @@ ipcMain.handle("prism:open-model-setup", async (event) => {
 
 ipcMain.handle("prism:get-autolaunch", async (event) => {
   assertTrustedSender(event);
-  const settings = app.getLoginItemSettings();
-  return { openAtLogin: Boolean(settings.openAtLogin) };
+  return readAutoLaunch(app);
 });
 
 ipcMain.handle("prism:set-autolaunch", async (event, on) => {
   assertTrustedSender(event);
-  app.setLoginItemSettings({ openAtLogin: Boolean(on), args: ["--hidden"] });
-  return { openAtLogin: Boolean(on) };
+  return writeAutoLaunch(app, on);
 });
 
 /* ---------- 生命周期 ---------- */

@@ -104,6 +104,9 @@ jobs:
       - name: Desktop model profile storage tests (migration + key isolation)
         run: node --test desktop/scripts/test-model-profiles.mjs
 
+      - name: Desktop auto-launch helper tests (path self-heal + Windows launch items)
+        run: node --test desktop/scripts/test-auto-launch.mjs
+
       - name: Agent Web true-browser E2E (Chrome headless + CDP)
         run: |
           if ! command -v google-chrome >/dev/null 2>&1 \
