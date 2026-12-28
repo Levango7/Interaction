@@ -131,24 +131,26 @@ export function Header({
             )}
           </button>
         )}
-        <button
-          type="button"
-          className="pr-icon-btn"
-          aria-label="搜索"
-          title="搜索 (Ctrl K)"
-          onClick={onOpenSearch}
-        >
-          <Icon name="search" size={17} />
-        </button>
-        <button
-          type="button"
-          className="pr-icon-btn"
-          aria-label="设置"
-          title="设置"
-          onClick={onOpenSettings}
-        >
-          <Icon name="settings" size={17} />
-        </button>
+        <div className="pr-header-tools" role="group" aria-label="界面工具">
+          <button
+            type="button"
+            className="pr-icon-btn"
+            aria-label="搜索"
+            title="搜索 (Ctrl K)"
+            onClick={onOpenSearch}
+          >
+            <Icon name="search" size={17} />
+          </button>
+          <button
+            type="button"
+            className="pr-icon-btn"
+            aria-label="设置"
+            title="设置"
+            onClick={onOpenSettings}
+          >
+            <Icon name="settings" size={17} />
+          </button>
+        </div>
       </div>
     </header>
   );

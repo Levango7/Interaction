@@ -522,11 +522,11 @@ button:disabled {
 }
 
 .pr-recent-item.is-active {
-  background: var(--p-surface);
-  border-color: var(--p-line);
+  background: var(--p-accent-soft);
+  border-color: color-mix(in srgb, var(--p-accent) 18%, transparent);
   color: var(--p-text);
   font-weight: 550;
-  box-shadow: var(--p-shadow-sm);
+  box-shadow: none;
 }
 
 .pr-recent-title {
@@ -623,11 +623,15 @@ button:disabled {
 }
 
 .pr-nav-item.is-active {
-  background: var(--p-surface);
-  border-color: var(--p-line);
+  background: var(--p-accent-soft);
+  border-color: color-mix(in srgb, var(--p-accent) 18%, transparent);
   color: var(--p-text);
   font-weight: 600;
-  box-shadow: var(--p-shadow-sm);
+  box-shadow: none;
+}
+
+.pr-nav-item.is-active svg {
+  color: var(--p-accent);
 }
 
 .pr-nav-badge {
@@ -1066,6 +1070,16 @@ button:disabled {
   flex: none;
 }
 
+.pr-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--p-line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--p-surface) 70%, transparent);
+}
+
 .pr-rail-toggle {
   height: 32px;
   display: inline-flex;
@@ -1089,9 +1103,13 @@ button:disabled {
 }
 
 .pr-rail-toggle.is-active {
-  background: var(--p-surface);
-  border-color: var(--p-line-strong);
+  background: var(--p-accent-soft);
+  border-color: color-mix(in srgb, var(--p-accent) 22%, var(--p-line));
   color: var(--p-text);
+}
+
+.pr-rail-toggle.is-active svg {
+  color: var(--p-accent);
 }
 
 .pr-pending-button {
@@ -1160,10 +1178,15 @@ button:disabled {
   font-size: 12px;
 }
 
-.pr-app .dropdown-option:hover,
-.pr-app .dropdown-option.is-selected {
+.pr-app .dropdown-option:hover {
   background: var(--p-surface-2);
   color: var(--p-text);
+}
+
+.pr-app .dropdown-option.is-selected {
+  background: var(--p-accent-soft);
+  color: var(--p-text);
+  font-weight: 550;
 }
 
 .pr-app .dropdown-option em {
@@ -3315,11 +3338,11 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
 }
 
 .pr-settings-root .settings-nav button[aria-current="page"] {
-  border-color: var(--p-line);
-  background: var(--p-surface);
+  border-color: color-mix(in srgb, var(--p-accent) 18%, transparent);
+  background: var(--p-accent-soft);
   color: var(--p-text);
   font-weight: 600;
-  box-shadow: var(--p-shadow-sm);
+  box-shadow: none;
 }
 
 .pr-settings-root .settings-nav em {
@@ -3516,11 +3539,15 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
 }
 
 .pr-knowledge-tab.is-active {
-  border-color: var(--p-line);
-  background: var(--p-surface);
+  border-color: color-mix(in srgb, var(--p-accent) 18%, transparent);
+  background: var(--p-accent-soft);
   color: var(--p-text);
   font-weight: 550;
-  box-shadow: var(--p-shadow-sm);
+  box-shadow: none;
+}
+
+.pr-knowledge-tab.is-active svg {
+  color: var(--p-accent);
 }
 
 /* The rebuilt palette also gives legacy cards a quieter, flatter finish. */
@@ -3576,10 +3603,10 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
 }
 
 .pr-view-host .history-tab.is-active {
-  border-color: var(--p-line);
-  background: var(--p-surface);
+  border-color: color-mix(in srgb, var(--p-accent) 18%, transparent);
+  background: var(--p-accent-soft);
   color: var(--p-text);
-  box-shadow: var(--p-shadow-sm);
+  box-shadow: none;
 }
 
 /* ─────────────────────────────── Responsive ── */
@@ -3687,6 +3714,15 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
   .pr-header {
     padding: 0 12px 0 10px;
     gap: 8px;
+  }
+
+  /* 窄屏顶栏保持无工具组胶囊，移动端仍使用紧凑的图标排布。 */
+  .pr-header-tools {
+    gap: 1px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
   .pr-header .pr-workspace-switch .dropdown-trigger {
@@ -4652,6 +4688,11 @@ html[data-motion="reduced"] *::after {
   background: var(--p-surface-2) !important;
 }
 
+.pr-view-host .workspace-row.is-active {
+  border-color: color-mix(in srgb, var(--p-accent) 18%, transparent) !important;
+  background: var(--p-accent-soft) !important;
+}
+
 .pr-view-host .workspace-copy {
   min-width: 0;
   flex: 1;
@@ -4799,11 +4840,15 @@ html[data-motion="reduced"] *::after {
 }
 
 .pr-view-host .extension-tabs button.is-active {
-  border-color: var(--p-line) !important;
-  background: var(--p-surface) !important;
+  border-color: color-mix(in srgb, var(--p-accent) 18%, transparent) !important;
+  background: var(--p-accent-soft) !important;
   color: var(--p-text) !important;
   font-weight: 550;
-  box-shadow: var(--p-shadow-sm);
+  box-shadow: none;
+}
+
+.pr-view-host .extension-tabs button.is-active svg {
+  color: var(--p-accent);
 }
 
 .pr-view-host .extension-panel {
