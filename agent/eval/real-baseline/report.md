@@ -1,7 +1,7 @@
 # Prism 真实模型任务基准
 
-- 生成时间：2026-12-28T15:39:31.505Z
-- 基线 commit：18750f981e134f8adf4bd14687f35d9af723c5c9
+- 生成时间：2026-12-28T20:13:47.073Z
+- 基线 commit：37ece18f7b71c345133cbcfd6b26b79c79fb464a
 - 端点：integrate.api.nvidia.com
 - 模型：`nvidia/nemotron-3.5-lightning-30b-a3b`；验证模型：`qwen/qwen4-35b-a3b`
 
@@ -10,9 +10,20 @@
 
 | 组 | 成功率 | 失败分类 | 平均步数 | 平均工具调用 | 平均审批 | 平均 input/output tokens | 平均耗时 ms |
 |---|---|---|---|---|---|---|---|
-| baseline | 12/12 (100%) | — | 4.3 | 3.3 | 0.1 | 8229 / 122 | 18612 |
-| verifier | 12/12 (100%) | — | 4.6 | 3.6 | 0.1 | 8230 / 135 | 23536 |
-| compression | 10/12 (83%) | step_limit×2 | 5.8 | 5.0 | 0.1 | 4290 / 107 | 25113 |
+| baseline | 12/12 (100%) | — | 4.5 | 3.4 | 0.1 | 8256 / 157 | 15476 |
+| verifier | 12/12 (100%) | — | 4.3 | 3.3 | 0.1 | 8175 / 141 | 12927 |
+| compression | 9/12 (75%) | step_limit×3 | 5.8 | 5.0 | 0.1 | 4070 / 128 | 14817 |
+
+## 算力 ROI（每成功成本）
+
+投入口径：全臂所有运行（**含失败**）的 token 与耗时都计入分子；分母是成功题数。
+失败也烧算力，把失败花费摊到成功头上，避免「多失败几次再成功反而更便宜」的错觉。
+
+| 组 | 成功/总 | 总 tokens | 每成功 tokens | 每成功耗时 ms | 失败耗算力占比 | 相对 baseline |
+|---|---|---|---|---|---|---|
+| baseline | 12/12 | 100957 | 8413 | 15476 | 0% | 1.00× |
+| verifier | 12/12 | 99787 | 8316 | 12927 | 0% | 0.99× |
+| compression | 9/12 | 50365 | 5596 | 19756 | 26% | 0.67× |
 
 ## 逐题结果
 
@@ -20,50 +31,50 @@
 
 | 题目 | 结果 | 失败类型 | 判据 | 步数 | 工具 | tokens(in/out) | 耗时 ms | 备注 |
 |---|---|---|---|---|---|---|---|---|
-| read-max-steps | PASS | pass | pass | 3 | 2 | 9655/108 | 8591 |  |
-| read-default-model | PASS | pass | pass | 4 | 3 | 9747/154 | 9387 |  |
-| read-cron-null | PASS | pass | pass | 4 | 3 | 7010/48 | 21420 |  |
-| edit-max-steps | PASS | pass | pass | 6 | 5 | 10193/122 | 23314 |  |
-| edit-timeout | PASS | pass | pass | 8 | 7 | 11084/147 | 35968 |  |
-| edit-context-messages | PASS | pass | pass | 4 | 3 | 10039/152 | 10924 |  |
-| edit-two-defaults | PASS | pass | pass | 5 | 4 | 10444/165 | 40179 |  |
-| create-doc | PASS | pass | pass | 4 | 3 | 3946/77 | 13951 |  |
-| move-doc | PASS | pass | pass | 5 | 4 | 4039/158 | 19754 |  |
-| delete-doc | PASS | pass | pass | 3 | 2 | 3842/51 | 5741 |  |
-| search-state-tool | PASS | pass | pass | 2 | 1 | 3790/33 | 6626 |  |
-| read-kernel-max-run | PASS | pass | pass | 4 | 3 | 14955/243 | 27489 |  |
+| read-max-steps | PASS | pass | pass | 2 | 1 | 9561/84 | 5708 |  |
+| read-default-model | PASS | pass | pass | 4 | 3 | 9746/148 | 9025 |  |
+| read-cron-null | PASS | pass | pass | 4 | 3 | 6600/467 | 21708 |  |
+| edit-max-steps | PASS | pass | pass | 4 | 3 | 10009/138 | 9056 |  |
+| edit-timeout | PASS | pass | pass | 8 | 7 | 10608/134 | 16618 |  |
+| edit-context-messages | PASS | pass | pass | 5 | 4 | 10310/199 | 21732 |  |
+| edit-two-defaults | PASS | pass | pass | 5 | 4 | 10442/182 | 14980 |  |
+| create-doc | PASS | pass | pass | 5 | 3 | 4038/58 | 28897 |  |
+| move-doc | PASS | pass | pass | 6 | 5 | 4112/76 | 17759 |  |
+| delete-doc | PASS | pass | pass | 3 | 2 | 3844/44 | 3571 |  |
+| search-state-tool | PASS | pass | pass | 4 | 3 | 4844/91 | 7446 |  |
+| read-kernel-max-run | PASS | pass | pass | 4 | 3 | 14956/266 | 29209 |  |
 
 ### verifier
 
 | 题目 | 结果 | 失败类型 | 判据 | 步数 | 工具 | tokens(in/out) | 耗时 ms | 备注 |
 |---|---|---|---|---|---|---|---|---|
-| read-max-steps | PASS | pass | pass | 4 | 3 | 9746/83 | 32515 |  |
-| read-default-model | PASS | pass | pass | 4 | 3 | 9747/147 | 11521 |  |
-| read-cron-null | PASS | pass | pass | 2 | 1 | 6415/230 | 23968 |  |
-| edit-max-steps | PASS | pass | pass | 8 | 7 | 10870/116 | 25602 |  |
-| edit-timeout | PASS | pass | pass | 8 | 7 | 10614/142 | 35527 |  |
-| edit-context-messages | PASS | pass | pass | 4 | 3 | 10034/136 | 20801 |  |
-| edit-two-defaults | PASS | pass | pass | 5 | 4 | 10442/182 | 44159 |  |
-| create-doc | PASS | pass | pass | 4 | 3 | 3952/76 | 10886 |  |
-| move-doc | PASS | pass | pass | 6 | 5 | 4268/136 | 25103 |  |
-| delete-doc | PASS | pass | pass | 4 | 3 | 3931/42 | 22232 |  |
-| search-state-tool | PASS | pass | pass | 2 | 1 | 3790/33 | 9455 |  |
-| read-kernel-max-run | PASS | pass | pass | 4 | 3 | 14952/296 | 20663 |  |
+| read-max-steps | PASS | pass | pass | 2 | 1 | 9562/83 | 5355 |  |
+| read-default-model | PASS | pass | pass | 4 | 3 | 9746/154 | 7120 |  |
+| read-cron-null | PASS | pass | pass | 4 | 3 | 6599/221 | 11756 |  |
+| edit-max-steps | PASS | pass | pass | 6 | 5 | 10187/128 | 32118 |  |
+| edit-timeout | PASS | pass | pass | 8 | 7 | 11095/117 | 19749 |  |
+| edit-context-messages | PASS | pass | pass | 4 | 3 | 10042/144 | 15642 |  |
+| edit-two-defaults | PASS | pass | pass | 5 | 4 | 10443/169 | 23468 |  |
+| create-doc | PASS | pass | pass | 4 | 3 | 3946/94 | 11017 |  |
+| move-doc | PASS | pass | pass | 6 | 5 | 4119/98 | 9310 |  |
+| delete-doc | PASS | pass | pass | 3 | 2 | 3842/47 | 8335 |  |
+| search-state-tool | PASS | pass | pass | 1 | 0 | 3562/189 | 3401 |  |
+| read-kernel-max-run | PASS | pass | pass | 4 | 3 | 14955/245 | 7857 |  |
 
 ### compression
 
 | 题目 | 结果 | 失败类型 | 判据 | 步数 | 工具 | tokens(in/out) | 耗时 ms | 备注 |
 |---|---|---|---|---|---|---|---|---|
-| read-max-steps | PASS | pass | pass | 4 | 3 | 3987/60 | 6228 |  |
-| read-default-model | PASS | pass | pass | 5 | 4 | 4013/45 | 9885 |  |
-| read-cron-null | FAIL | step_limit | fail | 10 | 10 | 5281/88 | 107892 | step limit reached |
-| edit-max-steps | PASS | pass | pass | 8 | 7 | 4342/115 | 20449 |  |
-| edit-timeout | PASS | pass | pass | 5 | 4 | 4205/121 | 10162 |  |
-| edit-context-messages | PASS | pass | pass | 5 | 4 | 4190/116 | 15481 |  |
-| edit-two-defaults | FAIL | step_limit | fail | 10 | 10 | 4340/211 | 29239 | step limit reached |
-| create-doc | PASS | pass | pass | 4 | 3 | 3946/58 | 10796 |  |
-| move-doc | PASS | pass | pass | 5 | 4 | 4000/218 | 27375 |  |
-| delete-doc | PASS | pass | pass | 4 | 3 | 3928/45 | 9980 |  |
-| search-state-tool | PASS | pass | pass | 5 | 4 | 5017/116 | 24112 |  |
-| read-kernel-max-run | PASS | pass | pass | 5 | 4 | 4231/89 | 29754 |  |
+| read-max-steps | PASS | pass | pass | 4 | 3 | 3986/60 | 7788 |  |
+| read-default-model | PASS | pass | pass | 4 | 3 | 3991/63 | 4869 |  |
+| read-cron-null | FAIL | step_limit | pass | 10 | 10 | 4079/73 | 44130 | step limit reached |
+| edit-max-steps | FAIL | step_limit | fail | 10 | 10 | 4206/104 | 15182 | step limit reached |
+| edit-timeout | PASS | pass | pass | 8 | 7 | 4361/182 | 23328 |  |
+| edit-context-messages | PASS | pass | pass | 5 | 4 | 4194/124 | 15960 |  |
+| edit-two-defaults | FAIL | step_limit | fail | 10 | 10 | 4363/185 | 19179 | step limit reached |
+| create-doc | PASS | pass | pass | 5 | 3 | 4004/105 | 15919 |  |
+| move-doc | PASS | pass | pass | 5 | 4 | 4010/195 | 9236 |  |
+| delete-doc | PASS | pass | pass | 3 | 2 | 3842/48 | 4851 |  |
+| search-state-tool | PASS | pass | pass | 1 | 0 | 3562/191 | 3463 |  |
+| read-kernel-max-run | PASS | pass | pass | 5 | 4 | 4237/200 | 13896 |  |
 

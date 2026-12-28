@@ -54,6 +54,7 @@ const { OpenAIModel } = await import("../server/src/model.js");
 const { buildSystemPrompt } = await import("../server/src/prompts.js");
 const { REAL_CASES, ARMS } = await import("./real-cases.mjs");
 const { classifyRow, countFailures } = await import("./lib/failure-class.mjs");
+const { summarizeRoi, renderRoiSection } = await import("./lib/roi.mjs");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -282,6 +283,7 @@ function summarize(rows) {
     success: rows.filter((row) => row.success).length,
     successRate: rows.length ? rows.filter((row) => row.success).length / rows.length : 0,
     failures: countFailures(rows),
+    roi: summarizeRoi(rows),
     avgSteps: avg(rows.map((row) => row.steps)),
     avgToolCalls: avg(rows.map((row) => row.toolCalls)),
     avgApprovals: avg(rows.map((row) => row.approvals)),
@@ -356,7 +358,9 @@ if (args.write) {
         `${Math.round(s.avgDurationMs)} |`,
     );
   }
-  lines.push("", "## 逐题结果", "");
+  lines.push("");
+  lines.push(...renderRoiSection(results));
+  lines.push("## 逐题结果", "");
   for (const item of results) {
     lines.push(`### ${item.arm.id}`, "");
     lines.push("| 题目 | 结果 | 失败类型 | 判据 | 步数 | 工具 | tokens(in/out) | 耗时 ms | 备注 |");
