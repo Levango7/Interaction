@@ -92,6 +92,10 @@ jobs:
         run: node eval/run.mjs --repeat 2 --no-write
         working-directory: agent
 
+      - name: Eval failure classification tests (real-bench report taxonomy)
+        run: node --test eval/test-failure-class.mjs
+        working-directory: agent
+
       - name: Desktop KernelHost lifecycle tests (no Electron binary)
         run: node --test desktop/scripts/test-kernel-host.mjs
 

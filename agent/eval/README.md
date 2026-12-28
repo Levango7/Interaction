@@ -303,8 +303,9 @@ agent/eval/
 
 `real-bench.mjs` + `real-cases.mjs` 是 P0 的真实模型基准：**12 道本仓维护任务 × 3 组**
 （`baseline` / `verifier`（开启独立验证模型）/ `compression`（低上下文预算）），
-记录成功率、步数、工具调用、tokens、耗时、审批次数。与 `run.mjs` 不同，它**故意不 import
+记录成功率、**失败类型**、步数、工具调用、tokens、耗时、审批次数。与 `run.mjs` 不同，它**故意不 import
 no-egress**，会真实调用 OpenAI-compatible 端点；只从环境变量读密钥、不落盘、不打印。
+报告头部记录 `gitSha`，跨轮对比时先核对基线 commit。
 
 ```bash
 PRISM_REAL_BENCH_CONFIRM=1 \
@@ -318,6 +319,28 @@ node agent/eval/real-bench.mjs --repeat 1
 选项：`--arms baseline,verifier,compression`、`--only <substr>`、`--no-write`。
 结果写入 `agent/eval/real-baseline/report.{json,md}`。
 
+### 失败类型口径（`lib/failure-class.mjs`，单测 `test-failure-class.mjs`）
+
+| 类型 | 含义 | 记分牌读法 |
+|---|---|---|
+| `pass` | 判据通过且 run 正常结束 | 成功 |
+| `start_error` | `startRun` 就抛错（内核装配层） | harness 缺陷信号 |
+| `step_limit` | run 因步数上限失败 | 预算饿死——**文件可能已改对**，先看 `checkPassed` 再归因 |
+| `time_budget` | run 因时长预算失败 | 同上 |
+| `run_error` | 端点/工具/内核其它错误 | 环境 or 内核缺陷信号 |
+| `check_error` | 判据函数自身抛错 | 判据 bug，不是模型错 |
+| `check_failed` | run 正常结束但判据不通过 | **真正的模型能力失败** |
+
+`step_limit`/`time_budget` 且 `checkPassed=true` 的失败**不计入模型能力问题**——
+2026-12-20 基线 compression 组 4 题失败全部是这种（1000-token 预算迫使反复重读，
+步数/时长先耗尽，但磁盘事实显示改动已落盘）。分类后两类失败不再混进同一个成功率。
+
+> **compression 臂校准（2026-12-28）**：内核「上下文硬预算收口」后，固定开销（system
+> prompt + tools schema + 首条用户消息）≈2.7k tokens，预算低于地板会 fail-closed
+> （`context exceeds token budget … even after trimming messages`）。原 1_000 预算在新
+> 内核上全部起跑即 `run_error`（0/12，非模型失败）。臂预算已抬到 4_000（仍高于固定开销
+> 留有 ~1.2k 工作余量，工具结果超限照旧触发裁剪/压缩），即本节的 12-28 新基线。
+
 ---
 
 ## 8. 边界
@@ -327,7 +350,11 @@ node agent/eval/real-bench.mjs --repeat 1
 - `agent/server/src/**`、`agent/web/src/**`（CONTRACT §1.3：G1 未拍板，禁写新功能代码）
 - `agent/server/tests/**`、`agent/web/tests/**`
 - `docs/demand-ledger.md`（唯一状态源）、`docs/agent-board.md`（各线自取自用）
-- `CHANGELOG.md`、`.github/workflows/**`、任何 `package.json` / lockfile
+- `CHANGELOG.md`、任何 `package.json` / lockfile
+
+> 边界注记（2026-12-28）：上表「禁写 `.github/workflows/**`」是评测集创建批（G1 拍板前）
+> 的自限；G1 落地后按板面认领流程，eval 的单测（`test-failure-class.mjs`）已接进
+> `prism.yml` 门禁腿——每道测试都要有门禁消费，纯仓内死测试不留。
 - `src/**`、`agent-workbench.html`、`electron/**`、`desktop/**`（旧产品线）
 
 跑分中发现的**内核问题一律只记不修**，写在报告 §8「跑分中发现的问题」里

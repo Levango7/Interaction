@@ -1,5 +1,6 @@
 {
-  "generatedAt": "2026-12-20T16:28:19.490Z",
+  "generatedAt": "2026-12-28T15:39:31.505Z",
+  "gitSha": "18750f981e134f8adf4bd14687f35d9af723c5c9",
   "endpointHost": "integrate.api.nvidia.com",
   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
   "verifierModel": "qwen/qwen4-35b-a3b",
@@ -16,18 +17,29 @@
         "runs": 12,
         "success": 12,
         "successRate": 1,
-        "avgSteps": 4.416666666666667,
-        "avgToolCalls": 3.4166666666666665,
+        "failures": {
+          "pass": 12,
+          "start_error": 0,
+          "step_limit": 0,
+          "time_budget": 0,
+          "run_error": 0,
+          "check_error": 0,
+          "check_failed": 0
+        },
+        "avgSteps": 4.333333333333333,
+        "avgToolCalls": 3.3333333333333335,
         "avgApprovals": 0.08333333333333333,
-        "avgInputTokens": 7677.916666666667,
-        "avgOutputTokens": 159.16666666666666,
-        "avgDurationMs": 17334.25
+        "avgInputTokens": 8228.666666666666,
+        "avgOutputTokens": 121.5,
+        "avgDurationMs": 18612
       },
       "rows": [
         {
           "caseId": "read-max-steps",
           "title": "读 config.ts 回答 AGENT_MAX_STEPS 默认值",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -36,18 +48,19 @@
           "toolCalls": 2,
           "approvals": 0,
           "usage": {
-            "inputTokens": 8007,
-            "outputTokens": 105,
-            "totalTokens": 8112
+            "inputTokens": 9655,
+            "outputTokens": 108,
+            "totalTokens": 9763
           },
-          "durationMs": 6326,
-          "finalTextPreview": "12",
-          "checkPassed": true
+          "durationMs": 8591,
+          "finalTextPreview": "12"
         },
         {
           "caseId": "read-default-model",
           "title": "读 config.ts 回答 AGENT_MODEL_NAME 默认值",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -56,18 +69,19 @@
           "toolCalls": 3,
           "approvals": 0,
           "usage": {
-            "inputTokens": 8099,
-            "outputTokens": 247,
-            "totalTokens": 8346
+            "inputTokens": 9747,
+            "outputTokens": 154,
+            "totalTokens": 9901
           },
-          "durationMs": 8637,
-          "finalTextPreview": "gpt-4.1-mini",
-          "checkPassed": true
+          "durationMs": 9387,
+          "finalTextPreview": "The default value for `AGENT_MODEL_NAME` in `agent/server/src/config.ts` is `\"gpt-4.1-mini\"`, as seen on this line in the `loadConfig()` function:\n\n```typescript\nname: envString(\"AGENT_MODEL_NAME\") ??"
         },
         {
           "caseId": "read-cron-null",
           "title": "读 cron.ts 回答无匹配时间时的返回值",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -76,18 +90,19 @@
           "toolCalls": 3,
           "approvals": 0,
           "usage": {
-            "inputTokens": 6578,
-            "outputTokens": 287,
-            "totalTokens": 6865
+            "inputTokens": 7010,
+            "outputTokens": 48,
+            "totalTokens": 7058
           },
-          "durationMs": 88229,
-          "finalTextPreview": "null",
-          "checkPassed": true
+          "durationMs": 21420,
+          "finalTextPreview": "The literal JavaScript value is **null**."
         },
         {
           "caseId": "edit-max-steps",
           "title": "改 config.ts 的 AGENT_MAX_STEPS 默认值 12 → 16",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -96,38 +111,40 @@
           "toolCalls": 5,
           "approvals": 0,
           "usage": {
-            "inputTokens": 8547,
-            "outputTokens": 137,
-            "totalTokens": 8684
+            "inputTokens": 10193,
+            "outputTokens": 122,
+            "totalTokens": 10315
           },
-          "durationMs": 10933,
-          "finalTextPreview": "The change has been verified. The default value of `AGENT_MAX_STEPS` in `agent/server/src/config.ts` is now `16` (changed from `12`).\n\n**Summary:**\n- File: `agent/server/src/config.ts`\n- Change: `maxS",
-          "checkPassed": true
+          "durationMs": 23314,
+          "finalTextPreview": "The change is complete. The default value of `AGENT_MAX_STEPS` in `agent/server/src/config.ts` has been changed from 12 to 16.\n\n**Verification:** The grep confirms the line now reads `maxSteps: envNum"
         },
         {
           "caseId": "edit-timeout",
           "title": "改 config.ts 的 AGENT_MODEL_TIMEOUT_MS 默认值 120_000 → 90_000",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
           "finalStatus": "idle",
-          "steps": 4,
-          "toolCalls": 3,
+          "steps": 8,
+          "toolCalls": 7,
           "approvals": 0,
           "usage": {
-            "inputTokens": 8416,
-            "outputTokens": 141,
-            "totalTokens": 8557
+            "inputTokens": 11084,
+            "outputTokens": 147,
+            "totalTokens": 11231
           },
-          "durationMs": 10149,
-          "finalTextPreview": "The change is verified. The default value of `AGENT_MODEL_TIMEOUT_MS` in `agent/server/src/config.ts` has been changed from `120_000` to `90_000`.\n\n**Summary:**\n- File: `agent/server/src/config.ts`\n- ",
-          "checkPassed": true
+          "durationMs": 35968,
+          "finalTextPreview": "The task is complete. I changed the default value of `AGENT_MODEL_TIMEOUT_MS` from `120_000` to `90_000` in `agent/server/src/config.ts`. The edit was verified via grep confirming the new value `90_00"
         },
         {
           "caseId": "edit-context-messages",
           "title": "改 config.ts 的 AGENT_MAX_CONTEXT_MESSAGES 默认值 80 → 64",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -136,18 +153,19 @@
           "toolCalls": 3,
           "approvals": 0,
           "usage": {
-            "inputTokens": 8394,
-            "outputTokens": 116,
-            "totalTokens": 8510
+            "inputTokens": 10039,
+            "outputTokens": 152,
+            "totalTokens": 10191
           },
-          "durationMs": 10957,
-          "finalTextPreview": "Done. The default value of `AGENT_MAX_CONTEXT_MESSAGES` in `agent/server/src/config.ts` has been changed from `80` to `64`.\n\n**Verification:** `workspace_grep` confirms the line at `agent/server/src/c",
-          "checkPassed": true
+          "durationMs": 10924,
+          "finalTextPreview": "The change is complete. The default value of `AGENT_MAX_CONTEXT_MESSAGES` in `agent/server/src/config.ts` has been changed from `80` to `64`.\n\n- **File**: `agent/server/src/config.ts` (line 344)\n- **C"
         },
         {
           "caseId": "edit-two-defaults",
           "title": "一次改两处默认值（MAX_CONCURRENT 4→2、MAX_RUN_MS 30→20 分钟）",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -156,18 +174,40 @@
           "toolCalls": 4,
           "approvals": 0,
           "usage": {
-            "inputTokens": 8793,
-            "outputTokens": 222,
-            "totalTokens": 9015
+            "inputTokens": 10444,
+            "outputTokens": 165,
+            "totalTokens": 10609
           },
-          "durationMs": 13897,
-          "finalTextPreview": "Both changes have been verified:\n\n1. `maxConcurrent: envNumber(\"AGENT_MAX_CONCURRENT\", 2),` — default changed from 4 to 2 ✓\n2. `maxRunDurationMs: envNumber(\"AGENT_MAX_RUN_MS\", 20 * 60 * 1000),` — defa",
-          "checkPassed": true
+          "durationMs": 40179,
+          "finalTextPreview": "Both changes have been applied successfully:\n\n1. `AGENT_MAX_CONCURRENT` default changed from `4` to `2` (line 345)\n2. `AGENT_MAX_RUN_MS` default changed from `30 * 60 * 1000` to `20 * 60 * 1000` (line"
         },
         {
           "caseId": "create-doc",
           "title": "新建 docs/operational-note.md（标题 + approval 提及）",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 4,
+          "toolCalls": 3,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 3946,
+            "outputTokens": 77,
+            "totalTokens": 4023
+          },
+          "durationMs": 13951,
+          "finalTextPreview": "Done. The file `docs/operational-note.md` has been created with:\n\n- Top-level heading `# Operational Note`\n- A short sentence mentioning `approval`\n\nThe task is complete."
+        },
+        {
+          "caseId": "move-doc",
+          "title": "把 docs/old-note.md 移到 docs/new-note.md 且内容不变",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -176,78 +216,61 @@
           "toolCalls": 4,
           "approvals": 0,
           "usage": {
-            "inputTokens": 4061,
-            "outputTokens": 95,
-            "totalTokens": 4156
+            "inputTokens": 4039,
+            "outputTokens": 158,
+            "totalTokens": 4197
           },
-          "durationMs": 8591,
-          "finalTextPreview": "The file `docs/operational-note.md` has been created with the required content:\n\n- Top-level heading `# Operational Note`\n- A short sentence mentioning `approval`: \"This note serves as a reminder that",
-          "checkPassed": true
-        },
-        {
-          "caseId": "move-doc",
-          "title": "把 docs/old-note.md 移到 docs/new-note.md 且内容不变",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 6,
-          "toolCalls": 5,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 4089,
-            "outputTokens": 122,
-            "totalTokens": 4211
-          },
-          "durationMs": 16696,
-          "finalTextPreview": "Done. The file `docs/old-note.md` has been moved to `docs/new-note.md` with its content preserved unchanged.\n\n- **Source**: `docs/old-note.md` → **Destination**: `docs/new-note.md`\n- **Content verifie",
-          "checkPassed": true
+          "durationMs": 19754,
+          "finalTextPreview": "The move is complete. `docs/old-note.md` has been moved to `docs/new-note.md` with its content preserved exactly.\n\n- **Source**: `docs/old-note.md` → **Destination**: `docs/new-note.md`\n- **Content ve"
         },
         {
           "caseId": "delete-doc",
           "title": "删除 docs/deprecated.md",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
           "finalStatus": "idle",
-          "steps": 4,
-          "toolCalls": 3,
+          "steps": 3,
+          "toolCalls": 2,
           "approvals": 1,
           "usage": {
-            "inputTokens": 4052,
-            "outputTokens": 48,
-            "totalTokens": 4100
+            "inputTokens": 3842,
+            "outputTokens": 51,
+            "totalTokens": 3893
           },
-          "durationMs": 12020,
-          "finalTextPreview": "The file `docs/deprecated.md` has been successfully deleted. I've verified the deletion and updated the session state. \n\nDone.",
-          "checkPassed": true
+          "durationMs": 5741,
+          "finalTextPreview": "The file `docs/deprecated.md` has been successfully deleted. I've verified the deletion and it's been moved to the trash folder.\n\nReply: done"
         },
         {
           "caseId": "search-state-tool",
           "title": "搜索 working-state-tool 的注册工具名",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
           "finalStatus": "idle",
-          "steps": 4,
-          "toolCalls": 3,
+          "steps": 2,
+          "toolCalls": 1,
           "approvals": 0,
           "usage": {
-            "inputTokens": 4822,
-            "outputTokens": 93,
-            "totalTokens": 4915
+            "inputTokens": 3790,
+            "outputTokens": 33,
+            "totalTokens": 3823
           },
-          "durationMs": 14073,
-          "finalTextPreview": "state_update",
-          "checkPassed": true
+          "durationMs": 6626,
+          "finalTextPreview": "state_update"
         },
         {
           "caseId": "read-kernel-max-run",
           "title": "读大文件 kernel.ts，回答默认 run 时长（分钟）",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -256,13 +279,12 @@
           "toolCalls": 3,
           "approvals": 0,
           "usage": {
-            "inputTokens": 18277,
-            "outputTokens": 297,
-            "totalTokens": 18574
+            "inputTokens": 14955,
+            "outputTokens": 243,
+            "totalTokens": 15198
           },
-          "durationMs": 7503,
-          "finalTextPreview": "Looking at the `kernel.ts` file, I can see the relevant code in the `AgentKernel` constructor:\n\n```typescript\nthis.maxRunDurationMs = Math.max(\n  1,\n  options.maxRunDurationMs ?? 30 * 60 * 1000,\n);\n``",
-          "checkPassed": true
+          "durationMs": 27489,
+          "finalTextPreview": "The default run duration in minutes used when `maxRunDurationMs` is not provided is **30**.\n\nThis is found in the `AgentKernel` constructor at line:\n```typescript\nthis.maxRunDurationMs = Math.max(\n  1"
         }
       ]
     },
@@ -278,78 +300,29 @@
         "runs": 12,
         "success": 12,
         "successRate": 1,
-        "avgSteps": 4.25,
-        "avgToolCalls": 3.1666666666666665,
+        "failures": {
+          "pass": 12,
+          "start_error": 0,
+          "step_limit": 0,
+          "time_budget": 0,
+          "run_error": 0,
+          "check_error": 0,
+          "check_failed": 0
+        },
+        "avgSteps": 4.583333333333333,
+        "avgToolCalls": 3.5833333333333335,
         "avgApprovals": 0.08333333333333333,
-        "avgInputTokens": 7626.083333333333,
-        "avgOutputTokens": 112.75,
-        "avgDurationMs": 9285.416666666666
+        "avgInputTokens": 8230.083333333334,
+        "avgOutputTokens": 134.91666666666666,
+        "avgDurationMs": 23536
       },
       "rows": [
         {
           "caseId": "read-max-steps",
           "title": "读 config.ts 回答 AGENT_MAX_STEPS 默认值",
           "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 3,
-          "toolCalls": 2,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8029,
-            "outputTokens": 104,
-            "totalTokens": 8133
-          },
-          "durationMs": 5484,
-          "finalTextPreview": "12",
-          "checkPassed": true
-        },
-        {
-          "caseId": "read-default-model",
-          "title": "读 config.ts 回答 AGENT_MODEL_NAME 默认值",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 3,
-          "toolCalls": 2,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8009,
-            "outputTokens": 130,
-            "totalTokens": 8139
-          },
-          "durationMs": 5720,
-          "finalTextPreview": "gpt-4.1-mini",
-          "checkPassed": true
-        },
-        {
-          "caseId": "read-cron-null",
-          "title": "读 cron.ts 回答无匹配时间时的返回值",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 5,
-          "toolCalls": 4,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 7095,
-            "outputTokens": 44,
-            "totalTokens": 7139
-          },
-          "durationMs": 14017,
-          "finalTextPreview": "The literal JavaScript value that `nextCronTime` returns when no matching time is found within its 4-year search horizon is:\n\n**null**",
-          "checkPassed": true
-        },
-        {
-          "caseId": "edit-max-steps",
-          "title": "改 config.ts 的 AGENT_MAX_STEPS 默认值 12 → 16",
-          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -358,138 +331,40 @@
           "toolCalls": 3,
           "approvals": 0,
           "usage": {
-            "inputTokens": 8359,
-            "outputTokens": 151,
-            "totalTokens": 8510
+            "inputTokens": 9746,
+            "outputTokens": 83,
+            "totalTokens": 9829
           },
-          "durationMs": 8467,
-          "finalTextPreview": "The change is verified. The default value of `AGENT_MAX_STEPS` in `agent/server/src/config.ts` has been changed from `12` to `16`.\n\n- **File**: `agent/server/src/config.ts` (line 249)\n- **Before**: `m",
-          "checkPassed": true
+          "durationMs": 32515,
+          "finalTextPreview": "12"
         },
         {
-          "caseId": "edit-timeout",
-          "title": "改 config.ts 的 AGENT_MODEL_TIMEOUT_MS 默认值 120_000 → 90_000",
+          "caseId": "read-default-model",
+          "title": "读 config.ts 回答 AGENT_MODEL_NAME 默认值",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
           "finalStatus": "idle",
-          "steps": 6,
-          "toolCalls": 5,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8611,
-            "outputTokens": 88,
-            "totalTokens": 8699
-          },
-          "durationMs": 11996,
-          "finalTextPreview": "The change is verified. The default value of `AGENT_MODEL_TIMEOUT_MS` in `agent/server/src/config.ts` has been changed from `120_000` to `90_000`.\n\nDone.",
-          "checkPassed": true
-        },
-        {
-          "caseId": "edit-context-messages",
-          "title": "改 config.ts 的 AGENT_MAX_CONTEXT_MESSAGES 默认值 80 → 64",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 5,
-          "toolCalls": 4,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8683,
-            "outputTokens": 181,
-            "totalTokens": 8864
-          },
-          "durationMs": 13305,
-          "finalTextPreview": "The task is complete. I changed the default value of `AGENT_MAX_CONTEXT_MESSAGES` from `80` to `64` in `agent/server/src/config.ts` and verified the edit was applied correctly.\n\n- **File**: `agent/ser",
-          "checkPassed": true
-        },
-        {
-          "caseId": "edit-two-defaults",
-          "title": "一次改两处默认值（MAX_CONCURRENT 4→2、MAX_RUN_MS 30→20 分钟）",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 5,
-          "toolCalls": 4,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8798,
-            "outputTokens": 162,
-            "totalTokens": 8960
-          },
-          "durationMs": 14444,
-          "finalTextPreview": "Both changes have been applied successfully:\n\n1. `AGENT_MAX_CONCURRENT` default: `4` → `2` ✓\n2. `AGENT_MAX_RUN_MS` default: `30 * 60 * 1000` → `20 * 60 * 1000` ✓\n\nThe task is complete.",
-          "checkPassed": true
-        },
-        {
-          "caseId": "create-doc",
-          "title": "新建 docs/operational-note.md（标题 + approval 提及）",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 5,
+          "steps": 4,
           "toolCalls": 3,
           "approvals": 0,
           "usage": {
-            "inputTokens": 4023,
-            "outputTokens": 58,
-            "totalTokens": 4081
+            "inputTokens": 9747,
+            "outputTokens": 147,
+            "totalTokens": 9894
           },
-          "durationMs": 11489,
-          "finalTextPreview": "The file `docs/operational-note.md` has been created with the required content:\n\n- Top-level heading `# Operational Note`\n- A short sentence mentioning `approval`\n\nThe task is complete.",
-          "checkPassed": true
+          "durationMs": 11521,
+          "finalTextPreview": "The default value for `AGENT_MODEL_NAME` in `agent/server/src/config.ts` is `\"gpt-4.1-mini\"`, as seen on this line:\n\n```typescript\nname: envString(\"AGENT_MODEL_NAME\") ?? \"gpt-4.1-mini\",\n```\n\nReply: **"
         },
         {
-          "caseId": "move-doc",
-          "title": "把 docs/old-note.md 移到 docs/new-note.md 且内容不变",
+          "caseId": "read-cron-null",
+          "title": "读 cron.ts 回答无匹配时间时的返回值",
           "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 6,
-          "toolCalls": 5,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 4099,
-            "outputTokens": 132,
-            "totalTokens": 4231
-          },
-          "durationMs": 12235,
-          "finalTextPreview": "Done. The file `docs/old-note.md` has been moved to `docs/new-note.md` with its content preserved unchanged.\n\n**Verification:**\n- `docs/new-note.md` contains exactly the same content as the original: ",
-          "checkPassed": true
-        },
-        {
-          "caseId": "delete-doc",
-          "title": "删除 docs/deprecated.md",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 3,
-          "toolCalls": 2,
-          "approvals": 1,
-          "usage": {
-            "inputTokens": 3759,
-            "outputTokens": 37,
-            "totalTokens": 3796
-          },
-          "durationMs": 3313,
-          "finalTextPreview": "The file `docs/deprecated.md` has been successfully deleted. \n\nDone.",
-          "checkPassed": true
-        },
-        {
-          "caseId": "search-state-tool",
-          "title": "搜索 working-state-tool 的注册工具名",
-          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -498,200 +373,61 @@
           "toolCalls": 1,
           "approvals": 0,
           "usage": {
-            "inputTokens": 3766,
-            "outputTokens": 53,
-            "totalTokens": 3819
+            "inputTokens": 6415,
+            "outputTokens": 230,
+            "totalTokens": 6645
           },
-          "durationMs": 3932,
-          "finalTextPreview": "state_update",
-          "checkPassed": true
-        },
-        {
-          "caseId": "read-kernel-max-run",
-          "title": "读大文件 kernel.ts，回答默认 run 时长（分钟）",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 4,
-          "toolCalls": 3,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 18282,
-            "outputTokens": 213,
-            "totalTokens": 18495
-          },
-          "durationMs": 7023,
-          "finalTextPreview": "30",
-          "checkPassed": true
-        }
-      ]
-    },
-    {
-      "arm": {
-        "id": "compression",
-        "title": "compression（低上下文预算，触发压缩索引）",
-        "verifier": false,
-        "contextTokenBudget": 1000,
-        "maxContextMessages": 6
-      },
-      "summary": {
-        "runs": 12,
-        "success": 8,
-        "successRate": 0.6666666666666666,
-        "avgSteps": 6.166666666666667,
-        "avgToolCalls": 5.416666666666667,
-        "avgApprovals": 0.08333333333333333,
-        "avgInputTokens": 5744.416666666667,
-        "avgOutputTokens": 562.5833333333334,
-        "avgDurationMs": 26808.25
-      },
-      "rows": [
-        {
-          "caseId": "read-max-steps",
-          "title": "读 config.ts 回答 AGENT_MAX_STEPS 默认值",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 4,
-          "toolCalls": 3,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8067,
-            "outputTokens": 84,
-            "totalTokens": 8151
-          },
-          "durationMs": 6381,
-          "finalTextPreview": "12",
-          "checkPassed": true
-        },
-        {
-          "caseId": "read-default-model",
-          "title": "读 config.ts 回答 AGENT_MODEL_NAME 默认值",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 4,
-          "toolCalls": 3,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8072,
-            "outputTokens": 124,
-            "totalTokens": 8196
-          },
-          "durationMs": 7987,
-          "finalTextPreview": "gpt-4.1-mini",
-          "checkPassed": true
-        },
-        {
-          "caseId": "read-cron-null",
-          "title": "读 cron.ts 回答无匹配时间时的返回值",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 7,
-          "toolCalls": 6,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 4383,
-            "outputTokens": 101,
-            "totalTokens": 4484
-          },
-          "durationMs": 19243,
-          "finalTextPreview": "The `nextCronTime` function returns **null** when no matching time is found within its 4-year search horizon. This is explicitly documented in the function's JSDoc comment and confirmed by the search ",
-          "checkPassed": true
+          "durationMs": 23968,
+          "finalTextPreview": "null"
         },
         {
           "caseId": "edit-max-steps",
           "title": "改 config.ts 的 AGENT_MAX_STEPS 默认值 12 → 16",
-          "success": false,
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
-          "runError": "step limit reached",
-          "finalStatus": "failed",
-          "steps": 10,
-          "toolCalls": 10,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 4162,
-            "outputTokens": 64,
-            "totalTokens": 4226
-          },
-          "durationMs": 76577,
-          "finalTextPreview": "Looking at the current file, I can see `maxSteps: envNumber(\"AGENT_MAX_STEPS\", 16),` - the default is already 16. Let me verify the exact current state and check if a change is needed.\n",
-          "checkPassed": true
-        },
-        {
-          "caseId": "edit-timeout",
-          "title": "改 config.ts 的 AGENT_MODEL_TIMEOUT_MS 默认值 120_000 → 90_000",
-          "success": false,
-          "checkError": null,
-          "startError": null,
-          "runError": "step limit reached",
-          "finalStatus": "failed",
-          "steps": 10,
-          "toolCalls": 10,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8197,
-            "outputTokens": 246,
-            "totalTokens": 8443
-          },
-          "durationMs": 24207,
-          "finalTextPreview": "I can see the file. The default value `120_000` for `AGENT_MODEL_TIMEOUT_MS` is on the line:\n\n```\ntimeoutMs: envNumber(\"AGENT_MODEL_TIMEOUT_MS\", 120_000),\n```\n\nI'll make the change now.\n",
-          "checkPassed": true
-        },
-        {
-          "caseId": "edit-context-messages",
-          "title": "改 config.ts 的 AGENT_MAX_CONTEXT_MESSAGES 默认值 80 → 64",
-          "success": false,
-          "checkError": null,
-          "startError": null,
-          "runError": "step limit reached",
-          "finalStatus": "failed",
-          "steps": 10,
-          "toolCalls": 10,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 8206,
-            "outputTokens": 257,
-            "totalTokens": 8463
-          },
-          "durationMs": 21038,
-          "finalTextPreview": "Let me verify the change:\n",
-          "checkPassed": true
-        },
-        {
-          "caseId": "edit-two-defaults",
-          "title": "一次改两处默认值（MAX_CONCURRENT 4→2、MAX_RUN_MS 30→20 分钟）",
-          "success": false,
-          "checkError": null,
-          "startError": null,
-          "runError": "run time budget exceeded",
-          "finalStatus": "failed",
+          "runError": null,
+          "finalStatus": "idle",
           "steps": 8,
           "toolCalls": 7,
           "approvals": 0,
           "usage": {
-            "inputTokens": 8269,
-            "outputTokens": 5432,
-            "totalTokens": 13701
+            "inputTokens": 10870,
+            "outputTokens": 116,
+            "totalTokens": 10986
           },
-          "durationMs": 122703,
-          "finalTextPreview": "Let me read the current file state and understand what needs to change.\n",
-          "checkPassed": true
+          "durationMs": 25602,
+          "finalTextPreview": "The task is complete. I changed the default value of `AGENT_MAX_STEPS` from `12` to `16` in `agent/server/src/config.ts` (line 343). Only that single change was made, as requested."
         },
         {
-          "caseId": "create-doc",
-          "title": "新建 docs/operational-note.md（标题 + approval 提及）",
+          "caseId": "edit-timeout",
+          "title": "改 config.ts 的 AGENT_MODEL_TIMEOUT_MS 默认值 120_000 → 90_000",
           "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 8,
+          "toolCalls": 7,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 10614,
+            "outputTokens": 142,
+            "totalTokens": 10756
+          },
+          "durationMs": 35527,
+          "finalTextPreview": "The change has been verified. The default value of `AGENT_MODEL_TIMEOUT_MS` in `agent/server/src/config.ts` has been changed from `120_000` to `90_000`.\n\n**Summary:**\n- File: `agent/server/src/config."
+        },
+        {
+          "caseId": "edit-context-messages",
+          "title": "改 config.ts 的 AGENT_MAX_CONTEXT_MESSAGES 默认值 80 → 64",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -700,78 +436,19 @@
           "toolCalls": 3,
           "approvals": 0,
           "usage": {
-            "inputTokens": 3939,
-            "outputTokens": 85,
-            "totalTokens": 4024
+            "inputTokens": 10034,
+            "outputTokens": 136,
+            "totalTokens": 10170
           },
-          "durationMs": 14152,
-          "finalTextPreview": "The file `docs/operational-note.md` already exists with the correct content:\n\n- Top-level heading `# Operational Note`\n- A short sentence mentioning `approval`: \"This document records the approval pro",
-          "checkPassed": true
+          "durationMs": 20801,
+          "finalTextPreview": "The change is complete. The default value of `AGENT_MAX_CONTEXT_MESSAGES` in `agent/server/src/config.ts` has been changed from `80` to `64`.\n\n**Verification:** `workspace_grep` confirms the line now "
         },
         {
-          "caseId": "move-doc",
-          "title": "把 docs/old-note.md 移到 docs/new-note.md 且内容不变",
+          "caseId": "edit-two-defaults",
+          "title": "一次改两处默认值（MAX_CONCURRENT 4→2、MAX_RUN_MS 30→20 分钟）",
           "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 7,
-          "toolCalls": 6,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 3954,
-            "outputTokens": 117,
-            "totalTokens": 4071
-          },
-          "durationMs": 12312,
-          "finalTextPreview": "The task is complete. The file `docs/old-note.md` has been moved to `docs/new-note.md` without changing its content. The new file contains:\n\n```\n# Old note\n\nKeep this content exactly.\n```\n\nThis was ve",
-          "checkPassed": true
-        },
-        {
-          "caseId": "delete-doc",
-          "title": "删除 docs/deprecated.md",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 4,
-          "toolCalls": 3,
-          "approvals": 1,
-          "usage": {
-            "inputTokens": 3828,
-            "outputTokens": 37,
-            "totalTokens": 3865
-          },
-          "durationMs": 5686,
-          "finalTextPreview": "The file `docs/deprecated.md` has been successfully deleted. \n\nReply: done.",
-          "checkPassed": true
-        },
-        {
-          "caseId": "search-state-tool",
-          "title": "搜索 working-state-tool 的注册工具名",
-          "success": true,
-          "checkError": null,
-          "startError": null,
-          "runError": null,
-          "finalStatus": "idle",
-          "steps": 1,
-          "toolCalls": 0,
-          "approvals": 0,
-          "usage": {
-            "inputTokens": 3541,
-            "outputTokens": 177,
-            "totalTokens": 3718
-          },
-          "durationMs": 2596,
-          "finalTextPreview": "state_update",
-          "checkPassed": true
-        },
-        {
-          "caseId": "read-kernel-max-run",
-          "title": "读大文件 kernel.ts，回答默认 run 时长（分钟）",
-          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
           "checkError": null,
           "startError": null,
           "runError": null,
@@ -780,16 +457,402 @@
           "toolCalls": 4,
           "approvals": 0,
           "usage": {
-            "inputTokens": 4315,
-            "outputTokens": 27,
-            "totalTokens": 4342
+            "inputTokens": 10442,
+            "outputTokens": 182,
+            "totalTokens": 10624
           },
-          "durationMs": 8817,
-          "finalTextPreview": "30",
-          "checkPassed": true
+          "durationMs": 44159,
+          "finalTextPreview": "Both changes have been applied successfully:\n\n1. **`AGENT_MAX_CONCURRENT`**: Default changed from `4` to `2` (line 345)\n2. **`AGENT_MAX_RUN_MS`**: Default changed from `30 * 60 * 1000` to `20 * 60 * 1"
+        },
+        {
+          "caseId": "create-doc",
+          "title": "新建 docs/operational-note.md（标题 + approval 提及）",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 4,
+          "toolCalls": 3,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 3952,
+            "outputTokens": 76,
+            "totalTokens": 4028
+          },
+          "durationMs": 10886,
+          "finalTextPreview": "The file `docs/operational-note.md` has been created with the required content:\n\n- Top-level heading `# Operational Note`\n- A short sentence mentioning `approval`\n\nThe task is complete."
+        },
+        {
+          "caseId": "move-doc",
+          "title": "把 docs/old-note.md 移到 docs/new-note.md 且内容不变",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 6,
+          "toolCalls": 5,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 4268,
+            "outputTokens": 136,
+            "totalTokens": 4404
+          },
+          "durationMs": 25103,
+          "finalTextPreview": "The task is complete. `docs/old-note.md` has been moved to `docs/new-note.md` with its content preserved exactly.\n\n**Summary of what changed:**\n- `docs/old-note.md` → moved to `docs/new-note.md`\n- Con"
+        },
+        {
+          "caseId": "delete-doc",
+          "title": "删除 docs/deprecated.md",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 4,
+          "toolCalls": 3,
+          "approvals": 1,
+          "usage": {
+            "inputTokens": 3931,
+            "outputTokens": 42,
+            "totalTokens": 3973
+          },
+          "durationMs": 22232,
+          "finalTextPreview": "The file `docs/deprecated.md` has been successfully deleted. I verified the deletion and it's confirmed.\n\nReply: done."
+        },
+        {
+          "caseId": "search-state-tool",
+          "title": "搜索 working-state-tool 的注册工具名",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 2,
+          "toolCalls": 1,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 3790,
+            "outputTokens": 33,
+            "totalTokens": 3823
+          },
+          "durationMs": 9455,
+          "finalTextPreview": "state_update"
+        },
+        {
+          "caseId": "read-kernel-max-run",
+          "title": "读大文件 kernel.ts，回答默认 run 时长（分钟）",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 4,
+          "toolCalls": 3,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 14952,
+            "outputTokens": 296,
+            "totalTokens": 15248
+          },
+          "durationMs": 20663,
+          "finalTextPreview": "The default run duration in minutes used when `maxRunDurationMs` is not provided is **30**.\n\nThis is found in `agent/server/src/kernel.ts` at line ~430:\n\n```typescript\nthis.maxRunDurationMs = Math.max"
+        }
+      ]
+    },
+    {
+      "arm": {
+        "id": "compression",
+        "title": "compression（低上下文预算，触发压缩索引）",
+        "verifier": false,
+        "contextTokenBudget": 4000,
+        "maxContextMessages": 8
+      },
+      "summary": {
+        "runs": 12,
+        "success": 10,
+        "successRate": 0.8333333333333334,
+        "failures": {
+          "pass": 10,
+          "start_error": 0,
+          "step_limit": 2,
+          "time_budget": 0,
+          "run_error": 0,
+          "check_error": 0,
+          "check_failed": 0
+        },
+        "avgSteps": 5.833333333333333,
+        "avgToolCalls": 5,
+        "avgApprovals": 0.08333333333333333,
+        "avgInputTokens": 4290,
+        "avgOutputTokens": 106.83333333333333,
+        "avgDurationMs": 25112.75
+      },
+      "rows": [
+        {
+          "caseId": "read-max-steps",
+          "title": "读 config.ts 回答 AGENT_MAX_STEPS 默认值",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 4,
+          "toolCalls": 3,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 3987,
+            "outputTokens": 60,
+            "totalTokens": 4047
+          },
+          "durationMs": 6228,
+          "finalTextPreview": "12"
+        },
+        {
+          "caseId": "read-default-model",
+          "title": "读 config.ts 回答 AGENT_MODEL_NAME 默认值",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 5,
+          "toolCalls": 4,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 4013,
+            "outputTokens": 45,
+            "totalTokens": 4058
+          },
+          "durationMs": 9885,
+          "finalTextPreview": "gpt-4.1-mini"
+        },
+        {
+          "caseId": "read-cron-null",
+          "title": "读 cron.ts 回答无匹配时间时的返回值",
+          "success": false,
+          "failureClass": "step_limit",
+          "checkPassed": false,
+          "checkError": null,
+          "startError": null,
+          "runError": "step limit reached",
+          "finalStatus": "failed",
+          "steps": 10,
+          "toolCalls": 10,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 5281,
+            "outputTokens": 88,
+            "totalTokens": 5369
+          },
+          "durationMs": 107892,
+          "finalTextPreview": ""
+        },
+        {
+          "caseId": "edit-max-steps",
+          "title": "改 config.ts 的 AGENT_MAX_STEPS 默认值 12 → 16",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 8,
+          "toolCalls": 7,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 4342,
+            "outputTokens": 115,
+            "totalTokens": 4457
+          },
+          "durationMs": 20449,
+          "finalTextPreview": "Done. The default value of `AGENT_MAX_STEPS` in `agent/server/src/config.ts` has been changed from `12` to `16`.\n\n**Verification:** A grep confirms the file now reads `maxSteps: envNumber(\"AGENT_MAX_S"
+        },
+        {
+          "caseId": "edit-timeout",
+          "title": "改 config.ts 的 AGENT_MODEL_TIMEOUT_MS 默认值 120_000 → 90_000",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 5,
+          "toolCalls": 4,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 4205,
+            "outputTokens": 121,
+            "totalTokens": 4326
+          },
+          "durationMs": 10162,
+          "finalTextPreview": "The change is complete. The grep confirms that `agent/server/src/config.ts` now has:\n\n```typescript\ntimeoutMs: envNumber(\"AGENT_MODEL_TIMEOUT_MS\", 90_000),\n```\n\nThe default value of `AGENT_MODEL_TIMEO"
+        },
+        {
+          "caseId": "edit-context-messages",
+          "title": "改 config.ts 的 AGENT_MAX_CONTEXT_MESSAGES 默认值 80 → 64",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 5,
+          "toolCalls": 4,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 4190,
+            "outputTokens": 116,
+            "totalTokens": 4306
+          },
+          "durationMs": 15481,
+          "finalTextPreview": "Done. The default value of `AGENT_MAX_CONTEXT_MESSAGES` in `agent/server/src/config.ts` has been changed from `80` to `64`.\n\n**Verification:** `workspace_grep` confirms the file now reads:\n```\nmaxCont"
+        },
+        {
+          "caseId": "edit-two-defaults",
+          "title": "一次改两处默认值（MAX_CONCURRENT 4→2、MAX_RUN_MS 30→20 分钟）",
+          "success": false,
+          "failureClass": "step_limit",
+          "checkPassed": false,
+          "checkError": null,
+          "startError": null,
+          "runError": "step limit reached",
+          "finalStatus": "failed",
+          "steps": 10,
+          "toolCalls": 10,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 4340,
+            "outputTokens": 211,
+            "totalTokens": 4551
+          },
+          "durationMs": 29239,
+          "finalTextPreview": "Now I can see the two lines that need to be changed. Let me read the exact context around them to make precise edits.\n"
+        },
+        {
+          "caseId": "create-doc",
+          "title": "新建 docs/operational-note.md（标题 + approval 提及）",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 4,
+          "toolCalls": 3,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 3946,
+            "outputTokens": 58,
+            "totalTokens": 4004
+          },
+          "durationMs": 10796,
+          "finalTextPreview": "The file `docs/operational-note.md` has been created with the required content:\n\n- Top-level heading `# Operational Note`\n- A short sentence mentioning `approval`\n\nThe task is complete."
+        },
+        {
+          "caseId": "move-doc",
+          "title": "把 docs/old-note.md 移到 docs/new-note.md 且内容不变",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 5,
+          "toolCalls": 4,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 4000,
+            "outputTokens": 218,
+            "totalTokens": 4218
+          },
+          "durationMs": 27375,
+          "finalTextPreview": "The task is complete. The file `docs/old-note.md` has been moved to `docs/new-note.md` with its content preserved exactly.\n\n**Verification:**\n- Original content: `# Old note\\n\\nKeep this content exact"
+        },
+        {
+          "caseId": "delete-doc",
+          "title": "删除 docs/deprecated.md",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 4,
+          "toolCalls": 3,
+          "approvals": 1,
+          "usage": {
+            "inputTokens": 3928,
+            "outputTokens": 45,
+            "totalTokens": 3973
+          },
+          "durationMs": 9980,
+          "finalTextPreview": "The file `docs/deprecated.md` has been successfully deleted. I verified the deletion and it's confirmed.\n\nReply: done"
+        },
+        {
+          "caseId": "search-state-tool",
+          "title": "搜索 working-state-tool 的注册工具名",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 5,
+          "toolCalls": 4,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 5017,
+            "outputTokens": 116,
+            "totalTokens": 5133
+          },
+          "durationMs": 24112,
+          "finalTextPreview": "The registered name of the working-state tool is **state_update**."
+        },
+        {
+          "caseId": "read-kernel-max-run",
+          "title": "读大文件 kernel.ts，回答默认 run 时长（分钟）",
+          "success": true,
+          "failureClass": "pass",
+          "checkPassed": true,
+          "checkError": null,
+          "startError": null,
+          "runError": null,
+          "finalStatus": "idle",
+          "steps": 5,
+          "toolCalls": 4,
+          "approvals": 0,
+          "usage": {
+            "inputTokens": 4231,
+            "outputTokens": 89,
+            "totalTokens": 4320
+          },
+          "durationMs": 29754,
+          "finalTextPreview": "30"
         }
       ]
     }
-  ],
-  "successRule": "checkPassed && finalStatus === \"idle\" && !startError && !runError"
+  ]
 }
