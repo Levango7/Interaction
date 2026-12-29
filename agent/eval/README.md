@@ -368,8 +368,8 @@ token 指标为 null（绝不编造）。「相对 baseline」= 每成功 token 
 （倍率，低者更省）。
 
 **口径边界（如实）**：verifier 臂的 token 只来自执行循环的 `usage.updated` 事件——
-验证器模型自身的调用**不计入**该事件（内核现状），所以 verifier 臂的每成功 token 是
-**下限**（低估验证器真实开销）。
+验证器模型自身的调用落 `usage_records`（`verifier:<uuid>`）但**不发**该事件，
+所以 verifier 臂的每成功 token 是**下限**（低估验证器真实开销）。
 
 ---
 

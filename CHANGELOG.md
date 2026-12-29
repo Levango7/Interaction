@@ -3,6 +3,11 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-30 · **验证器模型用量入账：补 #148 的「verifier 臂 token 下限」缺口**
+
+- `verifyWithModel` 在验证器返回 `response.usage` 时照实落 `usage_records`（`message_id = verifier:<uuid>`）并按 `pricing` 累计本 run 的 `accumulatedCost`（受 `costBudget` 约束）；与 #146 的子代理用量同口径——只入账，不单发 `usage.updated`（`usage.updated` 仍是「主循环最近一次模型回报」语义）。
+- 测试：`verifier.test.ts` 新增 1 例（验证器 usage 落 usage_records、聚合 321/12/333、且不发 usage.updated）。
+
 ### 2026-12-29 · **agent harness 可信性与成本边界：独立验证器强制 + 子代理用量入账**
 
 - **独立验证器强制**：`verifyWithModel` 先比对 `verifier.name === run.modelName`；同名时**不调用验证器**，落 `verification.completed {source:"model", independent:false, checked:false, reason:"verifier model matches run model..."}`，`run.completed.verification.status` 记 `unverified`，绝不把同名模型的自评当 `passed`。

@@ -277,6 +277,44 @@ describe("独立验证器", () => {
     );
   });
 
+  it("验证器调用的 usage 落 usage_records 并计入本 run 成本预算", async () => {
+    const id = session();
+    const generator: ModelClient = {
+      name: "generator",
+      isDemo: true,
+      async complete(): Promise<ModelResponse> {
+        return { content: "done", toolCalls: [] };
+      },
+    };
+    const verifier: ModelClient = {
+      name: "verifier",
+      isDemo: true,
+      async complete(): Promise<ModelResponse> {
+        return {
+          content: JSON.stringify({ passed: true, reason: "ok" }),
+          toolCalls: [],
+          usage: { inputTokens: 321, outputTokens: 12 },
+        };
+      },
+    };
+
+    await kernelFor(generator, verifier).startRun(id, "do something");
+    await waitFor(() =>
+      store.getSession(id)?.status === "idle" ? true : undefined,
+    );
+
+    const agg = store.getUsageAggregate();
+    assert.equal(agg.modelCalls, 1, "验证器调用应记入 usage_records");
+    assert.equal(agg.inputTokens, 321);
+    assert.equal(agg.outputTokens, 12);
+    assert.equal(agg.totalTokens, 333);
+    assert.equal(
+      store.listEvents(id).filter((event) => event.type === "usage.updated").length,
+      0,
+      "验证器用量只入 usage_records，不单发 usage.updated（与子代理同口径）",
+    );
+  });
+
   it("确定性核验不过时短路，不调用验证器", async () => {
     const id = session();
     let generatorCalls = 0;
