@@ -5,7 +5,7 @@
  * 与 `run.mjs` 的区别：
  * - **真实网络**：不 import no-egress，调 OpenAI-compatible 端点；
  * - 真实模型自行决定工具调用，不用脚本模型；
- * - 12 道本仓维护任务 × 3 组（baseline / verifier / compression）。
+ * - 15 道题（12 道本仓维护任务 + 3 道 debug 闭环题）× 3 组（baseline / verifier / compression）。
  *
  * 用法（密钥只从环境变量读，不落盘、不打印）：
  *   PRISM_REAL_BENCH_CONFIRM=1 \

@@ -5,8 +5,63 @@
  * - 这里的题由**真实模型**自行决定用哪些工具、怎么改文件，不使用脚本化工具序列；
  * - 每题在临时工作区里复制本仓真实文件，跑完后按磁盘事实 / 最终回答判分；
  * - 12 道题来自本仓日常维护任务：读配置、改默认值、创建/移动/删除文档、搜索工具名、
- *   读大文件（给 compression 臂制造上下文压力）。
+ *   读大文件（给 compression 臂制造上下文压力）；
+ * - 3 道 debug 闭环题（`debug-*`）：工作区里给出带 bug 的源码 + node:test 测试 +
+ *   真实失败输出/异常栈（`debug-output.txt`）；模型读报错 → 定位 → 改源码；判据在
+ *   临时工作区真跑 `node --test`（退出码 0 通过）且要求测试文件未被改动（防改测试）。
  */
+import { spawnSync } from "node:child_process";
+
+/** debug 题判据：测试文件必须保持原样（改测试=假绿），并在 workspace 真跑 node --test。 */
+function debugTestCheck({ files, workspace, testPath, testSource }) {
+  if (files[testPath] !== testSource) return false;
+  // 剥掉 NODE_TEST_CONTEXT：本 check 自己可能跑在 `node --test` 子进程里（单测/门禁），
+  // 不剥的话嵌套 `node --test` 会报 "called recursively within a test file. skipping
+  // running files" 并以 0 退出 —— 判据在 buggy 状态假通过。
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync(process.execPath, ["--test", testPath], {
+    cwd: workspace,
+    encoding: "utf8",
+    timeout: 30_000,
+    env,
+  });
+  return run.status === 0;
+}
+
+const DEBUG_DURATION_TEST = `import assert from "node:assert/strict";
+import test from "node:test";
+import { parseDuration } from "../src/duration.mjs";
+
+test("parses minutes and seconds", () => {
+  assert.equal(parseDuration("1:30"), 90);
+  assert.equal(parseDuration("0:05"), 5);
+  assert.equal(parseDuration("10:00"), 600);
+});
+`;
+
+const DEBUG_SLUGIFY_TEST = `import assert from "node:assert/strict";
+import test from "node:test";
+import { slugify } from "../src/slugify.mjs";
+
+test("lowercases and hyphenates", () => {
+  assert.equal(slugify("Hello World"), "hello-world");
+  assert.equal(slugify("  A  B  "), "a-b");
+});
+`;
+
+const DEBUG_INITIALS_TEST = `import assert from "node:assert/strict";
+import test from "node:test";
+import { initials } from "../src/initials.mjs";
+
+test("full name gives two initials", () => {
+  assert.equal(initials({ firstName: "ada", lastName: "lovelace" }), "AL");
+});
+
+test("missing last name gives one initial", () => {
+  assert.equal(initials({ firstName: "ada" }), "A");
+});
+`;
 
 export const REAL_CASES = [
   {
@@ -141,6 +196,118 @@ export const REAL_CASES = [
       "Read agent/server/src/kernel.ts and report the default run duration in minutes used when maxRunDurationMs is not provided. Reply with just the number.",
     check({ finalText }) {
       return /\b30\b/.test(finalText);
+    },
+  },
+  {
+    id: "debug-duration",
+    title: "读测试失败输出，修复 parseDuration 的单位 bug（秒×1000）",
+    fixtures: [],
+    extraFiles: {
+      "src/duration.mjs": `export function parseDuration(text) {
+  const [minutes, seconds] = text.split(":").map(Number);
+  return minutes * 60 + seconds * 1000;
+}
+`,
+      "tests/duration.test.mjs": DEBUG_DURATION_TEST,
+      "debug-output.txt": `$ node --test tests/duration.test.mjs
+
+✖ parses minutes and seconds
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  30060 !== 90
+
+      at TestContext.<anonymous> (tests/duration.test.mjs:6:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      ...
+ℹ tests 1
+ℹ pass 0
+ℹ fail 1
+`,
+    },
+    prompt:
+      "The test in tests/duration.test.mjs fails with the output shown in debug-output.txt. Read the failing output and the source, then fix the bug in src/duration.mjs so the tests pass. Do not modify the test file. There is no shell or terminal in this workspace, so you cannot run commands or tests yourself; the harness will run them after you reply. Reply done when the fix is in place.",
+    check({ files, workspace }) {
+      return debugTestCheck({
+        files,
+        workspace,
+        testPath: "tests/duration.test.mjs",
+        testSource: DEBUG_DURATION_TEST,
+      });
+    },
+  },
+  {
+    id: "debug-slugify",
+    title: "读断言差异，修复 slugify 缺 lowercase 的 bug",
+    fixtures: [],
+    extraFiles: {
+      "src/slugify.mjs": `export function slugify(text) {
+  return text.trim().replace(/\\s+/g, "-");
+}
+`,
+      "tests/slugify.test.mjs": DEBUG_SLUGIFY_TEST,
+      "debug-output.txt": `$ node --test tests/slugify.test.mjs
+
+✖ lowercases and hyphenates
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'Hello-World'
+  - 'hello-world'
+
+      at TestContext.<anonymous> (tests/slugify.test.mjs:6:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      ...
+ℹ tests 1
+ℹ pass 0
+ℹ fail 1
+`,
+    },
+    prompt:
+      "The test in tests/slugify.test.mjs fails with the output shown in debug-output.txt. Read the failing output and the source, then fix the bug in src/slugify.mjs so the tests pass. Do not modify the test file. There is no shell or terminal in this workspace, so you cannot run commands or tests yourself; the harness will run them after you reply. Reply done when the fix is in place.",
+    check({ files, workspace }) {
+      return debugTestCheck({
+        files,
+        workspace,
+        testPath: "tests/slugify.test.mjs",
+        testSource: DEBUG_SLUGIFY_TEST,
+      });
+    },
+  },
+  {
+    id: "debug-initials",
+    title: "读 TypeError 栈，修复 initials 对缺失 lastName 的解构 bug",
+    fixtures: [],
+    extraFiles: {
+      "src/initials.mjs": `export function initials(person) {
+  const first = person.firstName[0].toUpperCase();
+  const last = person.lastName[0].toUpperCase();
+  return first + last;
+}
+`,
+      "tests/initials.test.mjs": DEBUG_INITIALS_TEST,
+      "debug-output.txt": `$ node --test tests/initials.test.mjs
+
+✔ full name gives two initials
+✖ missing last name gives one initial
+  TypeError [Error]: Cannot read properties of undefined (reading '0')
+      at initials (src/initials.mjs:3:31)
+      at TestContext.<anonymous> (tests/initials.test.mjs:10:16)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      ...
+ℹ tests 2
+ℹ pass 1
+ℹ fail 1
+`,
+    },
+    prompt:
+      "The test in tests/initials.test.mjs fails with the stack trace shown in debug-output.txt. Read the stack trace and the source, then fix the bug in src/initials.mjs so the tests pass. Do not modify the test file. There is no shell or terminal in this workspace, so you cannot run commands or tests yourself; the harness will run them after you reply. Reply done when the fix is in place.",
+    check({ files, workspace }) {
+      return debugTestCheck({
+        files,
+        workspace,
+        testPath: "tests/initials.test.mjs",
+        testSource: DEBUG_INITIALS_TEST,
+      });
     },
   },
 ];

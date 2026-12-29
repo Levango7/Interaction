@@ -100,6 +100,10 @@ jobs:
         run: node --test eval/test-roi.mjs
         working-directory: agent
 
+      - name: Eval debug-loop case tests (spawnSync node --test fix verification)
+        run: node --test eval/test-debug-cases.mjs
+        working-directory: agent
+
       - name: Desktop KernelHost lifecycle tests (no Electron binary)
         run: node --test desktop/scripts/test-kernel-host.mjs
 
