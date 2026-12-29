@@ -108,6 +108,12 @@ export interface UsageSnapshot {
   messagesInContext: number;
   breakdown: UsageBreakdown;
   cost?: UsageCost;
+  /** 会话已保存的模型滚动摘要（仅超预算压缩时生成/注入）。 */
+  summary?: {
+    text: string;
+    throughSeq: number;
+    updatedAt: number;
+  };
 }
 
 /**

@@ -889,6 +889,15 @@ export function Composer({
                           </div>
                         </>
                       )}
+                      {contextStats.summary && (
+                        <details className="context-summary">
+                          <summary>
+                            <span>模型滚动摘要（超预算时注入）</span>
+                            <em>覆盖至第 {contextStats.summary.throughSeq} 条</em>
+                          </summary>
+                          <p>{contextStats.summary.text}</p>
+                        </details>
+                      )}
                     </div>
                   ) : (
                     <p className="context-empty">

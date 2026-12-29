@@ -424,6 +424,46 @@
   color: var(--muted-2);
 }
 
+.context-summary {
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px;
+  color: var(--muted-2);
+}
+
+.context-summary summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted-2);
+}
+
+.context-summary summary::-webkit-details-marker {
+  display: none;
+}
+
+.context-summary summary em {
+  font-style: normal;
+  font-family: var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.context-summary p {
+  margin: 6px 0 0;
+  max-height: 150px;
+  overflow: auto;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- 指令行：终端样式 ---------- */
 
 /* 待审批卡片直接贴在输入框上方：移动端右侧栏不可见时也能审批 */

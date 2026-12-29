@@ -472,6 +472,10 @@ describe("权限模式 — HTTP 会话接口", () => {
         notes?: Array<{ id: string; title: string; content: string }>;
         task?: { id: string; sessionId?: string | null };
         tasks?: Array<{ id: string; sessionId?: string | null }>;
+        context?: {
+          estimatedContextTokens: number;
+          summary?: { text: string; throughSeq: number; updatedAt: number };
+        };
       };
       error?: { code: string; message: string };
     };
@@ -604,6 +608,35 @@ describe("权限模式 — HTTP 会话接口", () => {
       ),
       true,
     );
+  });
+
+  it("context 端点按需返回已保存的模型摘要与覆盖边界", async () => {
+    const id = await createSession();
+    const before = await api("GET", "/api/sessions/" + id + "/context");
+    assert.equal(before.status, 200);
+    assert.equal(typeof before.json.data?.context?.estimatedContextTokens, "number");
+    assert.equal(before.json.data?.context?.summary, undefined);
+
+    const store = new AgentStore(path.join(root, "agent.db"));
+    try {
+      store.saveContextSummary({
+        sessionId: id,
+        summary: "  第一轮摘要  ",
+        throughMessageId: "m1",
+        throughSeq: 7,
+      });
+    } finally {
+      store.close();
+    }
+
+    const after = await api("GET", "/api/sessions/" + id + "/context");
+    assert.equal(after.status, 200);
+    const summary = after.json.data?.context?.summary;
+    assert.equal(summary?.text, "第一轮摘要");
+    assert.equal(summary?.throughSeq, 7);
+    assert.equal(typeof summary?.updatedAt, "number");
+    assert.ok((summary?.updatedAt ?? 0) > 0);
+    assert.equal(typeof after.json.data?.context?.estimatedContextTokens, "number");
   });
 
   it("send 不带 permissionMode 时使用会话保存的值", async () => {
