@@ -301,11 +301,19 @@ agent/eval/
 
 ## 7.1 真实模型任务基准（opt-in，不在 CI）
 
-`real-bench.mjs` + `real-cases.mjs` 是 P0 的真实模型基准：**12 道本仓维护任务 × 3 组**
-（`baseline` / `verifier`（开启独立验证模型）/ `compression`（低上下文预算）），
+`real-bench.mjs` + `real-cases.mjs` 是 P0 的真实模型基准：**15 道题 × 3 组**
+（12 道本仓维护任务 + **3 道 debug 闭环题**）×（`baseline` / `verifier`（开启独立验证模型）/ `compression`（低上下文预算）），
 记录成功率、**失败类型**、步数、工具调用、tokens、耗时、审批次数。与 `run.mjs` 不同，它**故意不 import
 no-egress**，会真实调用 OpenAI-compatible 端点；只从环境变量读密钥、不落盘、不打印。
 报告头部记录 `gitSha`，跨轮对比时先核对基线 commit。
+
+**debug 闭环题（`debug-*`，2026-12-29 新增）**：工作区放带 bug 的源码 + `node:test` 测试 +
+真实失败输出/异常栈（`debug-output.txt`）——模型读报错 → 定位 → 改源码；判据在临时工作区
+真跑 `node --test`（退出码 0 通过），且**测试文件必须保持原样**（`debugTestCheck` 比对原文，
+防「改测试=假绿」）。三道题分别覆盖：断言值不符（单位换算 bug，`debug-duration`）、
+断言 diff 多一个字符（缺 lowercase，`debug-slugify`）、TypeError 栈（缺字段解构，
+`debug-initials`）。基准里 shell 不可用（`shellEnabled:false`），失败输出以文件形式给出，
+复现「读异常栈」这一环。
 
 ```bash
 PRISM_REAL_BENCH_CONFIRM=1 \
