@@ -65,6 +65,7 @@
 - **CLI**：`agent/cli/lib/client.mjs` 改为每次请求动态读取 `PRISM_AUTH_TOKEN`（不再模块加载时固化）；`agent/cli/smoke.mjs` 读取内核自动生成的 `.agent-token` 并给 phase1/phase2 设 token。
 - **官方浏览器 E2E**：`scripts/agent-browser-e2e.mjs` 给内核显式 `AGENT_AUTH_TOKEN=e2e-token`，并在打开页面后通过 UI 配对页输入 token 再继续原有流程。
 - **HTTP 测试**：`server/tests/permission-mode.test.ts` 的 HTTP 套件清除环境 token、依赖默认生成，并从 `.agent-token` 读取后自动带 Bearer；新增「无 Bearer 401 / 带 Bearer 200 / 文件持久化」断言。
+- **评测 HTTP 黑盒 harness**：`agent/eval/lib/http-harness.mjs` 从内核临时目录的 `.agent-token` 读取自动 token，普通请求与 SSE 请求都带 Bearer；避免默认鉴权生效后 scripted eval 的 HTTP 题 401。
 - 新增 `server/tests/auth-token.test.ts`：首次生成+0600（非 Windows 检查）、二次复用、`AGENT_AUTH_TOKEN_FILE` 覆盖、非法/空文件 fail-closed。
 
 ### 验证
@@ -75,6 +76,7 @@
 - 官方浏览器 mock E2E：UI 配对页输入 `e2e-token` → 原全部断言通过。
 - 真 Chrome + 真内核：未设 `AGENT_AUTH_TOKEN` 启动，自动生成 `.agent-token`，首次日志含配对 token；浏览器配对后加载首页并发消息；重启复用同一 token 且不再生成新文件；显式 env 时不生成文件；非 loopback 无 env 启动报错。
 - 全量回归：web **43 files / 271 tests pass**；server **458 tests（457 pass / 1 skip）**；四腿 typecheck、web/server build 通过；CLI smoke **SMOKE PASS**；更新后的官方浏览器 mock E2E **PASS**（含 UI 配对步骤）；lint 0 errors / 6 既有 warnings；breakpoints 66 文件 / 32 处全部登记。
+- 评测：`node eval/run.mjs --repeat 1 --no-write` **81 / 81 pass**，出网 0。
 - 本地证据：`_tmp/prism-default-auth/default-e2e.log`、`_tmp/prism-default-auth/shots/`（未提交）。
 
 ### 边界
