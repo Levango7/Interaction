@@ -5,6 +5,7 @@ import path from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
+import { ensureLoopbackAuthToken } from "./auth-token.js";
 import { RateLimiter } from "./rate-limit.js";
 import { EventBus } from "./events.js";
 import { AgentKernel, KernelError } from "./kernel.js";
@@ -26,6 +27,17 @@ import { AUDIT_SESSION_ID } from "./types.js";
 import type { ContentPart, ModelClient, PermissionMode } from "./types.js";
 
 const config = loadConfig();
+/* loopback 默认鉴权：未显式设置 AGENT_AUTH_TOKEN 时自动生成/复用持久化随机令牌。
+   显式 env 优先；非 loopback 已在 loadConfig 里强制要求显式 token。 */
+if (config.isLoopback && !config.authToken) {
+  const ensured = ensureLoopbackAuthToken(
+    config.dbPath,
+    process.env.AGENT_AUTH_TOKEN_FILE?.trim() || undefined,
+  );
+  config.authToken = ensured.token;
+  config.authTokenFile = ensured.file;
+  config.authTokenGenerated = ensured.generated;
+}
 const rateLimiter = new RateLimiter({
   maxRequests: config.rateLimit.maxRequests,
   windowMs: config.rateLimit.windowMs,
@@ -1679,9 +1691,22 @@ server.listen(config.port, config.host, async () => {
   console.log("[prism-agent] model: " + defaultModel.name + (defaultModel.isDemo ? " (demo)" : ""));
   console.log("[prism-agent] db: " + config.dbPath);
   if (config.authToken) {
-    console.log(
-      "[prism-agent] bearer auth enabled; paste AGENT_AUTH_TOKEN in the web pairing screen",
-    );
+    if (config.authTokenFile) {
+      console.log(
+        "[prism-agent] bearer auth enabled; loopback pairing token stored in " +
+          config.authTokenFile,
+      );
+      if (config.authTokenGenerated) {
+        console.log(
+          "[prism-agent] pairing token (first run; also saved in the file above): " +
+            config.authToken,
+        );
+      }
+    } else {
+      console.log(
+        "[prism-agent] bearer auth enabled; paste AGENT_AUTH_TOKEN in the web pairing screen",
+      );
+    }
   }
   if (!fs.existsSync(webDist)) {
     console.log("[prism-agent] web/dist not found; run the Vite dev server on :5173");

@@ -7,7 +7,9 @@ function baseUrl() {
     "",
   );
 }
-const AUTH_TOKEN = process.env.PRISM_AUTH_TOKEN?.trim() || null;
+function authToken() {
+  return process.env.PRISM_AUTH_TOKEN?.trim() || null;
+}
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -18,7 +20,8 @@ class ApiError extends Error {
 }
 
 function authHeaders() {
-  return AUTH_TOKEN ? { authorization: "Bearer " + AUTH_TOKEN } : {};
+  const token = authToken();
+  return token ? { authorization: "Bearer " + token } : {};
 }
 
 async function request(path, options = {}) {

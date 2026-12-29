@@ -114,7 +114,7 @@
 
 - 传输：`http://127.0.0.1:18787`（loopback 默认）
 - 统一信封：成功 `{ ok: true, data }`；失败 `{ ok: false, error: { code, message } }`
-- 鉴权：`AGENT_AUTH_TOKEN` 未设时**不鉴权**（loopback 场景）；非 loopback 强制要求 token
+- 鉴权：`/api/health` 免鉴权，其余 `/api/*` 一律要求 Bearer。loopback 未显式设置 `AGENT_AUTH_TOKEN` 时**首次启动自动生成并持久化随机 token**（`.agent-token`，0600；`AGENT_AUTH_TOKEN_FILE` 可覆盖），显式 `AGENT_AUTH_TOKEN` 优先且不读写文件；非 loopback 仍强制要求显式 token
 - 防护：Host allowlist（DNS rebinding）、非 GET/HEAD 的 Origin 校验、body 上限 1 MB
 
 ### 2.2 端点表（**冻结清单**）

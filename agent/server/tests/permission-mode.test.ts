@@ -442,6 +442,7 @@ describe("权限模式 — 内核判定", () => {
 describe("权限模式 — HTTP 会话接口", () => {
   let root: string;
   let port: number;
+  let token = "";
   let child: ChildProcess;
 
   async function freePort(): Promise<number> {
@@ -481,9 +482,12 @@ describe("权限模式 — HTTP 会话接口", () => {
     pathname: string,
     body?: Record<string, unknown>,
   ): Promise<HttpResult> {
+    const headers: Record<string, string> = {};
+    if (body) headers["content-type"] = "application/json";
+    if (token) headers.authorization = "Bearer " + token;
     const response = await fetch("http://127.0.0.1:" + String(port) + pathname, {
       method,
-      headers: body ? { "content-type": "application/json" } : {},
+      headers,
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     return {
@@ -503,15 +507,18 @@ describe("权限模式 — HTTP 会话接口", () => {
   before(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), "prism-pm-http-"));
     port = await freePort();
+    const kernelEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      AGENT_PORT: String(port),
+      AGENT_DB: path.join(root, "agent.db"),
+      AGENT_WORKSPACE: path.join(root, "workspace"),
+      AGENT_DEMO_MODEL: "1",
+    };
+    delete kernelEnv.AGENT_AUTH_TOKEN;
+    delete kernelEnv.AGENT_AUTH_TOKEN_FILE;
     child = spawn(process.execPath, [TSX_CLI, "src/index.ts"], {
       cwd: SERVER_DIR,
-      env: {
-        ...process.env,
-        AGENT_PORT: String(port),
-        AGENT_DB: path.join(root, "agent.db"),
-        AGENT_WORKSPACE: path.join(root, "workspace"),
-        AGENT_DEMO_MODEL: "1",
-      },
+      env: kernelEnv,
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout?.on("data", () => undefined);
@@ -524,6 +531,7 @@ describe("权限模式 — HTTP 会话接口", () => {
         return undefined;
       }
     });
+    token = (await fs.readFile(path.join(root, ".agent-token"), "utf8")).trim();
   });
 
   after(async () => {
@@ -554,6 +562,25 @@ describe("权限模式 — HTTP 会话接口", () => {
     assert.equal(created.status, 201);
     return created.json.data?.session?.id as string;
   }
+
+  it("默认生成并持久化 loopback token：无 Bearer 401、带 Bearer 可达", async () => {
+    assert.ok(token.length >= 32, "生成的 token 长度应 >= 32");
+    assert.equal(
+      (await fs.readFile(path.join(root, ".agent-token"), "utf8")).trim(),
+      token,
+      "token 必须持久化在同一文件",
+    );
+    const unauth = await fetch(
+      "http://127.0.0.1:" + String(port) + "/api/sessions",
+    );
+    assert.equal(unauth.status, 401);
+    const health = await fetch(
+      "http://127.0.0.1:" + String(port) + "/api/health",
+    );
+    assert.equal(health.status, 200);
+    const authed = await api("GET", "/api/sessions");
+    assert.equal(authed.status, 200);
+  });
 
   it("PATCH 保存模式后 GET 能读回；非法值 400 且不改动", async () => {
     const id = await createSession();
