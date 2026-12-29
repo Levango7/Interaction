@@ -24,6 +24,8 @@ import { readEgressLog } from "./no-egress.mjs";
 
 const LISTEN_RE = /\[prism-agent\] listening on http:\/\/([^:/]+):(\d+)/;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/* 默认鉴权后，黑盒 harness 自己从持久化文件读取 loopback token。 */
+let harnessToken = null;
 
 const ENV_TO_DELETE = [
   "AGENT_MODEL_API_KEY",
@@ -32,6 +34,7 @@ const ENV_TO_DELETE = [
   "AGENT_MODEL_PROVIDER",
   "AGENT_DEMO_MODEL",
   "AGENT_AUTH_TOKEN",
+  "AGENT_AUTH_TOKEN_FILE",
   "AGENT_EXTERNAL_TOOL_URL",
   "AGENT_EXTERNAL_TOOL_TOKEN",
   "AGENT_SHELL_EXECUTOR_URL",
@@ -100,6 +103,9 @@ export class KernelServer {
       if (match) {
         this.port = Number(match[2]);
         this.base = "http://127.0.0.1:" + String(this.port);
+        harnessToken = (
+          await fs.readFile(path.join(this.tmp, ".agent-token"), "utf8")
+        ).trim();
         return this;
       }
       if (this.child.exitCode !== null) break;
@@ -151,7 +157,10 @@ export class KernelServer {
 }
 
 async function request(base, method, urlPath, body) {
-  const init = { method, headers: {} };
+  const init = {
+    method,
+    headers: harnessToken ? { authorization: "Bearer " + harnessToken } : {},
+  };
   if (body !== undefined) {
     init.headers["content-type"] = "application/json";
     init.body = JSON.stringify(body);
@@ -186,7 +195,13 @@ class SseStream {
   async open() {
     const response = await fetch(
       this.base + "/api/sessions/" + this.sessionId + "/events?after=" + String(this.after),
-      { signal: this.controller.signal, headers: { accept: "text/event-stream" } },
+      {
+        signal: this.controller.signal,
+        headers: {
+          accept: "text/event-stream",
+          ...(harnessToken ? { authorization: "Bearer " + harnessToken } : {}),
+        },
+      },
     );
     if (!response.ok || !response.body) {
       throw new Error("SSE 打开失败：status=" + String(response.status));

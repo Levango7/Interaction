@@ -96,10 +96,14 @@ async function startKernel() {
   while (Date.now() < deadline) {
     const match = LISTEN_RE.exec(stdout);
     if (match) {
+      const token = (
+        await fs.readFile(path.join(tmp, ".agent-token"), "utf8")
+      ).trim();
       return {
         child,
         tmp,
         base: "http://127.0.0.1:" + match[2],
+        token,
       };
     }
     if (child.exitCode !== null) break;
@@ -144,6 +148,7 @@ async function stopKernel(kernel) {
 
 async function phase1(kernel) {
   process.env.PRISM_BASE_URL = kernel.base;
+  process.env.PRISM_AUTH_TOKEN = kernel.token;
   const health = await request("/api/health");
   check(
     "P1 health 返回 ok 信封且不含密钥",
@@ -225,7 +230,11 @@ async function phase2(kernel) {
   const run = (args) =>
     new Promise((resolve, reject) => {
       const child = spawn(process.execPath, [cliEntry, ...args], {
-        env: { ...process.env, PRISM_BASE_URL: kernel.base },
+        env: {
+          ...process.env,
+          PRISM_BASE_URL: kernel.base,
+          PRISM_AUTH_TOKEN: kernel.token,
+        },
         stdio: ["ignore", "pipe", "pipe"],
       });
       let out = "";

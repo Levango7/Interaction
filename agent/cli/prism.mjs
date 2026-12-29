@@ -276,7 +276,7 @@ function usage() {
       "",
       "env:",
       "  PRISM_BASE_URL (默认 http://127.0.0.1:18787)",
-      "  PRISM_AUTH_TOKEN (可选 Bearer，桌面宿主场景)",
+      "  PRISM_AUTH_TOKEN (Bearer；loopback 默认 token 见内核的 .agent-token 或首次启动日志)",
     ].join("\n"),
   );
 }

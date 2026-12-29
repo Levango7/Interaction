@@ -370,6 +370,7 @@ async function main() {
         AGENT_MODEL_NAME: "e2e-model",
         AGENT_RATE_LIMIT_MAX: "0",
         AGENT_DEMO_MODEL: "",
+        AGENT_AUTH_TOKEN: "e2e-token",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -453,6 +454,33 @@ async function main() {
     });
     const appUrl = "http://127.0.0.1:" + String(kernelPort) + "/";
     await cdp.send("Page.navigate", { url: appUrl });
+    await waitFor(
+      () =>
+        cdp.eval(
+          `Boolean(document.querySelector(".pr-auth-pairing") && document.querySelector('input[aria-label="访问令牌"]'))`,
+        ),
+      15_000,
+      "pairing screen",
+    );
+    await cdp.eval(`(() => {
+      const input = document.querySelector('input[aria-label="访问令牌"]');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      setter.call(input, "e2e-token");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    })()`);
+    await waitFor(
+      () =>
+        cdp.eval(
+          `Boolean(document.querySelector('.pr-auth-card button[type="submit"]') && !document.querySelector('.pr-auth-card button[type="submit"]').disabled)`,
+        ),
+      5_000,
+      "pairing submit enabled",
+    );
+    await cdp.eval(
+      `document.querySelector('.pr-auth-card button[type="submit"]').click()`,
+    );
+    log("配对令牌已输入");
     await waitFor(
       () =>
         cdp.eval(`Boolean(document.querySelector(".pr-app") && document.querySelector(".pr-home textarea"))`),

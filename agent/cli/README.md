@@ -34,7 +34,7 @@ node agent/cli/prism.mjs chat "计划：列三件事"        # 新会话+发送+
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `PRISM_BASE_URL` | `http://127.0.0.1:18787` | 内核地址 |
-| `PRISM_AUTH_TOKEN` | 无 | 桌面宿主场景的 Bearer 令牌（仅内存，不落盘） |
+| `PRISM_AUTH_TOKEN` | 无 | Bearer 令牌（仅内存）。内核 loopback 未显式设 `AGENT_AUTH_TOKEN` 时首次启动自动生成并写入 `.agent-token`；把它传给 CLI 或使用显式 `AGENT_AUTH_TOKEN` |
 
 ## 冒烟
 

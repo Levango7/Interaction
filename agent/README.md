@@ -130,7 +130,8 @@ as default when a primary key is configured; otherwise the first extra becomes d
 | `AGENT_PORT` | `18787` | HTTP/SSE port |
 | `AGENT_DB` | `server/data/agent.db` | SQLite file |
 | `AGENT_WORKSPACE` | `agent/workspace` | Root for workspace tools |
-| `AGENT_AUTH_TOKEN` | unset | Bearer token for `/api/*` |
+| `AGENT_AUTH_TOKEN` | loopback: auto-generated; non-loopback: required | Bearer token for `/api/*`. Explicit value wins and skips the token file |
+| `AGENT_AUTH_TOKEN_FILE` | `<AGENT_DB dir>/.agent-token` | Where the loopback token is persisted (0600, created on first run). Ignored when `AGENT_AUTH_TOKEN` is set |
 | `AGENT_ALLOWED_HOSTS` | loopback names + bind host | Host allowlist (DNS-rebinding defense) |
 | `AGENT_ALLOW_INSECURE_HTTP` | unset | Required opt-in for non-loopback plaintext HTTP |
 | `AGENT_UI_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Dev CORS allowlist |
@@ -147,18 +148,26 @@ as default when a primary key is configured; otherwise the first extra becomes d
 
 ### Bearer token in the browser
 
-`AGENT_AUTH_TOKEN` is optional for loopback binds and required for non-loopback binds.
-When it is set, `/api/health` stays public while every other `/api/*` request needs
-`Authorization: Bearer <token>`.
+`/api/health` stays public; every other `/api/*` request needs
+`Authorization: Bearer <token>`. A token is always in effect:
 
-- **Desktop app:** the host injects a fresh random token automatically.
+- **Loopback without `AGENT_AUTH_TOKEN` (default):** the first start generates a random
+  32-byte token, persists it in `.agent-token` next to `AGENT_DB` (mode 0600; override
+  the path with `AGENT_AUTH_TOKEN_FILE`), and prints it once in the startup log together
+  with the file path. Later starts reuse the same token and print only the path. An
+  existing invalid/empty token file fails startup instead of being silently replaced.
+- **Explicit `AGENT_AUTH_TOKEN`:** always wins, does not read/write a token file
+  (the desktop host uses this path with a fresh per-process token).
+- **Non-loopback:** still requires an explicit `AGENT_AUTH_TOKEN` (plus the existing
+  TLS / `AGENT_ALLOW_INSECURE_HTTP` rules); it never auto-generates.
+
+- **Desktop app:** the host injects a fresh random token automatically through
+  `AGENT_AUTH_TOKEN`.
 - **Browser / Web:** on a 401 the first screen becomes **需要配对令牌**; paste the token
-  the kernel was started with. The token is kept only in page memory — it is never written
-  to `localStorage`, `sessionStorage`, or a URL, so reloading asks for it again.
-- **CLI:** pass `PRISM_AUTH_TOKEN`.
-
-The kernel prints a hint (not the token) when bearer auth is enabled. Leaving
-`AGENT_AUTH_TOKEN` unset on loopback keeps the existing unauthenticated local behavior.
+  from the first-run log or the `.agent-token` file. The token is kept only in page
+  memory — it is never written to `localStorage`, `sessionStorage`, or a URL, so
+  reloading asks for it again.
+- **CLI:** set `PRISM_AUTH_TOKEN` to the same value (for example read it from the token file).
 
 ## UI shell
 

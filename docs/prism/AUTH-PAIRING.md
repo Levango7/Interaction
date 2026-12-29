@@ -45,3 +45,43 @@
 - 仅覆盖浏览器首次 bootstrap 的 401 配对；已配对会话中途 token 失效仍走原有错误提示与重连逻辑，不会自动弹配对页。
 - 未实现 `AGENT_AUTH_TOKEN` 缺省时自动生成/持久化（默认鉴权）；未设置该环境变量的 loopback 仍不鉴权。非 loopback 仍强制要求 token（既有行为）。
 - 桌面端仍由宿主 `bootstrap()` 注入一次性 token，不经过这个页面。
+
+## AUTH-2（2026-12-29 续）：默认 loopback 自动生成与持久化 token
+
+> AUTH-1 之后补上 PR-004「默认鉴权」；浏览器配对入口已就绪，本轮让未显式配置 token 的 loopback 内核也真正受保护。
+
+### 行为
+
+- **loopback + 未设 `AGENT_AUTH_TOKEN`**：`index.ts` 启动时调用 `ensureLoopbackAuthToken`：
+  - 首次生成 `randomBytes(32).toString("base64url")`（43 字符），写入与 `AGENT_DB` 同目录的 `.agent-token`（`mode: 0o600`，`wx` 防覆盖竞争）；
+  - `AGENT_AUTH_TOKEN_FILE` 可覆盖文件路径（支持相对路径→绝对路径）；
+  - 后续启动读取同一文件并复用；已存在但为空/格式非法（非 `[A-Za-z0-9_-]{32,}`）时**启动 fail-closed 报错**，不静默覆盖；
+  - 启动日志：总是打印 token 文件路径；仅当本次新生成时打印一次配对 token（不打印后续启动的 token 值，避免日志长期留存）；
+  - `.gitignore` 忽略 `.agent-token`，防止本地令牌误提交。
+- **显式 `AGENT_AUTH_TOKEN`**：仍优先，不读/写 token 文件（桌面宿主、显式部署与 CI 使用这条路径）。
+- **非 loopback**：`config.ts` 仍强制要求显式 `AGENT_AUTH_TOKEN`（不自动生成），TLS 规则不变。
+- **`/api/health`** 仍公开；其余 `/api/*` 一律 Bearer。
+- **浏览器**：沿用 AUTH-1 配对页，把启动日志/文件里的 token 粘贴进去，之后内存保存。
+- **CLI**：`agent/cli/lib/client.mjs` 改为每次请求动态读取 `PRISM_AUTH_TOKEN`（不再模块加载时固化）；`agent/cli/smoke.mjs` 读取内核自动生成的 `.agent-token` 并给 phase1/phase2 设 token。
+- **官方浏览器 E2E**：`scripts/agent-browser-e2e.mjs` 给内核显式 `AGENT_AUTH_TOKEN=e2e-token`，并在打开页面后通过 UI 配对页输入 token 再继续原有流程。
+- **HTTP 测试**：`server/tests/permission-mode.test.ts` 的 HTTP 套件清除环境 token、依赖默认生成，并从 `.agent-token` 读取后自动带 Bearer；新增「无 Bearer 401 / 带 Bearer 200 / 文件持久化」断言。
+- **评测 HTTP 黑盒 harness**：`agent/eval/lib/http-harness.mjs` 从内核临时目录的 `.agent-token` 读取自动 token，普通请求与 SSE 请求都带 Bearer；避免默认鉴权生效后 scripted eval 的 HTTP 题 401。
+- 新增 `server/tests/auth-token.test.ts`：首次生成+0600（非 Windows 检查）、二次复用、`AGENT_AUTH_TOKEN_FILE` 覆盖、非法/空文件 fail-closed。
+
+### 验证
+
+- `server/tests/auth-token.test.ts`（3 条）通过。
+- HTTP 权限模式套件在**无 `AGENT_AUTH_TOKEN` 环境**下通过，并验证未授权请求 401。
+- CLI smoke：默认 token 生成 → CLI 读取 `.agent-token` → health/new/stream 全通过。
+- 官方浏览器 mock E2E：UI 配对页输入 `e2e-token` → 原全部断言通过。
+- 真 Chrome + 真内核：未设 `AGENT_AUTH_TOKEN` 启动，自动生成 `.agent-token`，首次日志含配对 token；浏览器配对后加载首页并发消息；重启复用同一 token 且不再生成新文件；显式 env 时不生成文件；非 loopback 无 env 启动报错。
+- 全量回归：web **43 files / 271 tests pass**；server **458 tests（457 pass / 1 skip）**；四腿 typecheck、web/server build 通过；CLI smoke **SMOKE PASS**；更新后的官方浏览器 mock E2E **PASS**（含 UI 配对步骤）；lint 0 errors / 6 既有 warnings；breakpoints 66 文件 / 32 处全部登记。
+- 评测：`node eval/run.mjs --repeat 1 --no-write` **81 / 81 pass**，出网 0。
+- 本地证据：`_tmp/prism-default-auth/default-e2e.log`、`_tmp/prism-default-auth/shots/`（未提交）。
+
+### 边界
+
+- 自动生成仅针对 **loopback**；非 loopback 仍必须显式设置 `AGENT_AUTH_TOKEN`。
+- loopback 的 token 值只在**首次生成**的启动日志里打印一次；后续启动只提示 token 文件路径，需要 `cat`/打开文件查看（或由宿主显式传 env）。
+- token 文件与数据库同目录（默认 `agent/server/data/.agent-token`）；文件权限在 Windows 上不保证 0600 语义（依文件系统 ACL），Linux/macOS 以 `mode: 0o600` 创建。
+- 仍不持久化浏览器端 token（内存-only）；CLI 需要用户/脚本自行传入 `PRISM_AUTH_TOKEN`（smoke 已示范从文件读取）。

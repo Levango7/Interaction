@@ -214,6 +214,10 @@ export interface AppConfig {
   allowInsecureHttp: boolean;
   allowExternalWorkspace: boolean;
   authToken?: string;
+  /** loopback 自动令牌所在文件；显式 AGENT_AUTH_TOKEN 时不设置。 */
+  authTokenFile?: string;
+  /** true 表示本次启动刚生成令牌（用于只提示一次配对 token）。 */
+  authTokenGenerated?: boolean;
   model: {
     provider: "openai" | "fake";
     baseUrl: string;
