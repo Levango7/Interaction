@@ -62,3 +62,7 @@
 - 设置页分段控件 `.segmented button[aria-pressed="true"]`：保持 `--accent-soft` 底，内描边从 32% accent 调整为 18%，与 TONAL-1 的 tonal 选中态一致。
 - 实测（真 Chrome 390×844 模拟安全区 + 1440×900 桌面）：计划预设激活态背景 `rgb(246, 236, 226)` == `--p-accent-soft`、`box-shadow: none`；设置分段激活态背景同 token、内描边为 `accent 18% inset`；均无横向溢出。
 - 其余设置项内部非选中态控件、计划表单字段等不属于选中态统一范围。
+
+## TONAL-3（SAFE-2 附带）：全部对话行选中态
+
+- `.pr-view-host .history-row.is-active`：从仅 `accent 45%` 边框改为 `background: var(--p-accent-soft) !important`（保留 18% accent 描边），与当前会话/分段标签/设置分类一致；桌面「全部对话」截图可见当前行柔和强调底。
