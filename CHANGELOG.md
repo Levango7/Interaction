@@ -3,6 +3,12 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-30 · **CONTEXT-3：摘要调用成本与预算入账**
+
+- `maybeSummarizeContext` 在摘要模型返回 `response.usage` 时，不论摘要文本是否可用都记入 `usage_records`（`message_id = context-summary:<uuid>`）、按 pricing 累计本 run 的 `accumulatedCost`，超过 `costBudget` 时保存已生成摘要后以 `409 cost_budget` 中止主 run（不再发起主模型调用）；摘要模型异常（无 response）仍回退压缩索引不拖垮 run。
+- 与验证器/子代理同口径：摘要 side-call 只入账，不单发 `usage.updated`。
+- 测试：`context-summary.test.ts` 新增 2 条（摘要+主模型合计超预算中止、空摘要返回 usage 仍入账并受预算约束）；`agent/README.md` 修正过期说明。
+
 ### 2026-12-30 · **验证器模型用量入账：补 #148 的「verifier 臂 token 下限」缺口**
 
 - `verifyWithModel` 在验证器返回 `response.usage` 时照实落 `usage_records`（`message_id = verifier:<uuid>`）并按 `pricing` 累计本 run 的 `accumulatedCost`（受 `costBudget` 约束）；与 #146 的子代理用量同口径——只入账，不单发 `usage.updated`（`usage.updated` 仍是「主循环最近一次模型回报」语义）。
@@ -7847,4 +7853,3 @@ v3.7.0 之后的 12 个子版本集中在看板表单栅格对齐与 datepicker 
 - 周报生成器（办公/编程）、SM-2 间隔复习（学习）。
 - 命令面板（Ctrl/Cmd+K）、暗色模式、每日播报、Toast 通知。
 - 57 个测试用例。
-

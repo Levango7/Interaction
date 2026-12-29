@@ -32,6 +32,7 @@ class SummaryModel implements ModelClient {
   readonly name = "summary-model";
   readonly isDemo = false;
   failSummary = false;
+  emptySummary = false;
   summaryRequests: ModelRequest[] = [];
   normalRequests: ModelRequest[] = [];
 
@@ -39,6 +40,13 @@ class SummaryModel implements ModelClient {
     if (isSummaryRequest(request)) {
       this.summaryRequests.push(request);
       if (this.failSummary) throw new Error("summary model unavailable");
+      if (this.emptySummary) {
+        return {
+          content: "",
+          toolCalls: [],
+          usage: { inputTokens: 20, outputTokens: 10 },
+        };
+      }
       const version = this.summaryRequests.length;
       return {
         content:
@@ -226,5 +234,98 @@ describe("上下文压缩摘要（模型生成、持久化、增量滚动）", (
     assert.ok(!normal.includes("<conversation_summary>"));
     assert.ok(normal.includes("<compressed_history>"), "应回落到现有压缩索引");
     assert.ok(normal.includes("摘要失败也要回答问题"));
+  });
+
+  it("摘要调用用量计入 run 成本预算：摘要+主模型合计超预算时中止", async () => {
+    // 摘要 20/10 = 0.00012；主模型 10/5 = 0.00006；预算 0.00015。
+    const pricedKernel = new AgentKernel({
+      store,
+      bus,
+      tools: new ToolRegistry([]),
+      model,
+      workspaceRoot: path.join(root, "workspace"),
+      systemPrompt: "sys",
+      maxSteps: 3,
+      maxContextMessages: 200,
+      contextTokenBudget: 3500,
+      maxToolResultChars: 500,
+      pricing: { inputPerMillion: 2, outputPerMillion: 8, currency: "¥" },
+      maxCost: 0.00015,
+    });
+    const id = store.createSession({
+      model: model.name,
+      workspace: path.join(root, "workspace"),
+    }).id;
+    seedHistory(id, 12, "成本预算历史");
+    await pricedKernel.startRun(id, "摘要成本要计入预算");
+    const status = await waitFor(() => {
+      const current = store.getSession(id)?.status;
+      return current === "idle" || current === "failed" ? current : undefined;
+    });
+
+    assert.equal(status, "failed");
+    assert.equal(model.summaryRequests.length, 1);
+    assert.equal(model.normalRequests.length, 1, "摘要未超预算，主模型仍应被调用");
+    const usage = store.getUsageAggregate();
+    assert.equal(usage.modelCalls, 2);
+    assert.equal(usage.inputTokens, 30);
+    assert.equal(usage.outputTokens, 15);
+    assert.ok(
+      store
+        .listEvents(id)
+        .some(
+          (event) =>
+            event.type === "run.failed" &&
+            String(event.payload.message ?? "").includes("cost budget"),
+        ),
+      "摘要累计把预算花超后应以 cost_budget 中止",
+    );
+    assert.ok(store.getContextSummary(id), "已生成的摘要仍应保留，避免白花调用");
+    assert.equal(
+      store.listEvents(id).filter((event) => event.type === "usage.updated").length,
+      1,
+      "摘要侧调用只入账，不单发 usage.updated",
+    );
+  });
+
+  it("摘要返回空内容但模型已回报 usage：仍入账并受预算约束", async () => {
+    model.emptySummary = true;
+    const pricedKernel = new AgentKernel({
+      store,
+      bus,
+      tools: new ToolRegistry([]),
+      model,
+      workspaceRoot: path.join(root, "workspace"),
+      systemPrompt: "sys",
+      maxSteps: 3,
+      maxContextMessages: 200,
+      contextTokenBudget: 3500,
+      maxToolResultChars: 500,
+      pricing: { inputPerMillion: 2, outputPerMillion: 8, currency: "¥" },
+      maxCost: 0.0001,
+    });
+    const id = store.createSession({
+      model: model.name,
+      workspace: path.join(root, "workspace"),
+    }).id;
+    seedHistory(id, 12, "空摘要历史");
+    await pricedKernel.startRun(id, "空摘要也不能漏账");
+    const status = await waitFor(() => {
+      const current = store.getSession(id)?.status;
+      return current === "idle" || current === "failed" ? current : undefined;
+    });
+
+    assert.equal(status, "failed");
+    assert.equal(model.summaryRequests.length, 1);
+    assert.equal(model.normalRequests.length, 0, "摘要已超预算，不再调用主模型");
+    const usage = store.getUsageAggregate();
+    assert.equal(usage.modelCalls, 1, "空摘要调用的 usage 也必须入账");
+    assert.equal(usage.inputTokens, 20);
+    assert.equal(usage.outputTokens, 10);
+    assert.equal(store.getContextSummary(id), undefined, "空摘要不能落库");
+    assert.equal(
+      store.listEvents(id).filter((event) => event.type === "usage.updated").length,
+      0,
+    );
   });
 });
