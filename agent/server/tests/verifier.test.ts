@@ -219,6 +219,62 @@ describe("独立验证器", () => {
     assert.equal(evidence.includes("answer the question"), true);
     assert.equal(evidence.includes("the answer"), true);
     assert.equal(evidence.includes('"workspace_changes"'), true);
+    assert.equal(
+      evidence.includes("untrusted_data"),
+      true,
+      "执行模型的 final_answer 必须标 untrusted_data，不能当可信证据",
+    );
+  });
+
+  it("验证器与执行模型同名：不调用同名验证器，完成状态记 unverified 而不是 passed", async () => {
+    const id = session();
+    let verifierCalls = 0;
+    const generator: ModelClient = {
+      name: "same-model",
+      isDemo: true,
+      async complete(): Promise<ModelResponse> {
+        return { content: "done", toolCalls: [] };
+      },
+    };
+    const verifier: ModelClient = {
+      name: "same-model",
+      isDemo: true,
+      async complete(): Promise<ModelResponse> {
+        verifierCalls += 1;
+        return {
+          content: JSON.stringify({ passed: true, reason: "looks done" }),
+          toolCalls: [],
+        };
+      },
+    };
+
+    await kernelFor(generator, verifier).startRun(id, "写个报告");
+    await waitFor(() =>
+      store.getSession(id)?.status === "idle" ? true : undefined,
+    );
+
+    assert.equal(verifierCalls, 0, "同名验证器不应被调用");
+    const modelGrades = store
+      .listEvents(id)
+      .filter((event) => event.type === "verification.completed")
+      .map((event) => event.payload)
+      .filter((payload) => payload.source === "model");
+    assert.equal(modelGrades.length, 1);
+    assert.equal(modelGrades[0]?.checked, false);
+    assert.equal(modelGrades[0]?.independent, false);
+    assert.match(String(modelGrades[0]?.reason), /matches run model/);
+
+    const completed = store
+      .listEvents(id)
+      .find((event) => event.type === "run.completed");
+    const verification = completed?.payload.verification as
+      | { status?: string; source?: string }
+      | undefined;
+    assert.equal(
+      verification?.status,
+      "unverified",
+      "同名验证器不能把 run 标成 passed",
+    );
   });
 
   it("确定性核验不过时短路，不调用验证器", async () => {

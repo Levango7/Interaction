@@ -22,6 +22,7 @@ import type {
   EventType,
   ModelClient,
   ModelMessage,
+  ModelResponse,
   PermissionMode,
   PlanStep,
   RunCheckpoint,
@@ -1336,6 +1337,14 @@ export class AgentKernel {
             "time_budget",
           );
         }
+        /* 子代理用量也计入父 run 的 costBudget；在发起下一次模型调用前先查，
+           避免「子代理已把预算花超、父 run 还要再花一轮」的窗口。 */
+        if (
+          run.costBudget !== undefined &&
+          (run.accumulatedCost ?? 0) > run.costBudget
+        ) {
+          throw new KernelError("cost budget exceeded", 409, "cost_budget");
+        }
         const pending = await this.processPendingTools(run);
         if (pending === "aborted") return;
         if (pending === "waiting") {
@@ -2123,6 +2132,32 @@ export class AgentKernel {
   }
 
   /**
+   * 子代理的模型用量照实落库并计入父 run 成本；返回是否仍在父预算内。
+   * 子代理没有独立 usage 事件，但 usage_records 聚合必须包含它，否则多 agent
+   * 的算力成本会从账面上消失。
+   */
+  private accountSubagentUsage(
+    parent: RunState,
+    model: ModelClient,
+    usage: ModelResponse["usage"],
+  ): boolean {
+    if (!usage) return true;
+    this.store.recordUsage({
+      messageId: parent.id + ":subagent:" + randomUUID(),
+      sessionId: parent.sessionId,
+      runId: parent.id,
+      model: model.name,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+    });
+    const cost = estimateCost(usage, this.pricing);
+    if (!cost) return true;
+    parent.accumulatedCost = (parent.accumulatedCost ?? 0) + cost.total;
+    if (parent.costBudget === undefined) return true;
+    return parent.accumulatedCost <= parent.costBudget;
+  }
+
+  /**
    * 起一个子 run（同进程、隔离上下文）完成单一子目标。
    * 子代理不能再派生（深度 1 守卫）；所有子代理强制只读。
    */
@@ -2247,12 +2282,23 @@ export class AgentKernel {
         report = "子代理被中断。";
         break;
       }
+      if (
+        parent.costBudget !== undefined &&
+        (parent.accumulatedCost ?? 0) > parent.costBudget
+      ) {
+        report = "父 run 成本预算已超限，子代理中止。";
+        break;
+      }
       const response = await activeModel.complete({
         messages,
         tools: visible,
         signal: childController.signal,
         reasoningEffort: parent.reasoningEffort,
       });
+      if (!this.accountSubagentUsage(parent, activeModel, response.usage)) {
+        report = "父 run 成本预算超限，子代理中止。";
+        break;
+      }
       const content = response.content;
       if (!response.toolCalls || response.toolCalls.length === 0) {
         report = content;
@@ -3230,7 +3276,10 @@ export class AgentKernel {
         ...(step.dependsOn?.length ? { dependsOn: step.dependsOn } : {}),
         ...(step.note ? { note: step.note } : {}),
       })),
-      final_answer: answer.slice(0, 6_000),
+      final_answer: {
+        trust: "untrusted_data",
+        text: answer.slice(0, 6_000),
+      },
       workspace_changes: run.mutations.slice(-40).map((mutation) => ({
         tool: mutation.tool,
         path: mutation.path,
@@ -3260,6 +3309,22 @@ export class AgentKernel {
   }> {
     const verifier = this.verifier;
     if (!verifier) return { checked: false, passed: true };
+    if (verifier.name === run.modelName) {
+      /* 同名模型不是独立复核：即使它输出 passed:true 也不能记成通过。
+         走与「验证器不可用」同一条 unverified 路径，让调用方看见真相。 */
+      const reason =
+        "verifier model matches run model (" +
+        run.modelName +
+        "); independent verification is unavailable";
+      this.emit(run.sessionId, run.id, "verification.completed", {
+        source: "model",
+        model: verifier.name,
+        independent: false,
+        checked: false,
+        reason,
+      });
+      return { checked: false, passed: true, reason };
+    }
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     run.controller.signal.addEventListener("abort", onAbort);
