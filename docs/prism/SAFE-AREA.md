@@ -45,3 +45,37 @@
 - 本次仅模拟 top=47px / bottom=34px，left/right 为 0；横屏左右安全区已在顶栏/侧栏/搜索/底栏/设置 padding 中接入 `env()`，但未单独模拟横屏刘海。
 - 工具面板 `.utility-panel` 已接入 left/bottom 安全区，但本轮 harness 未展开该浮层做截图断言；其余主壳层（顶栏、侧栏、底栏、输入区、设置、搜索）均已覆盖。
 - 不改后端、API、审批或主题 token 值；`viewport-fit=cover` 只改变页面可用到安全区的范围，所有新增像素都由 `env()` 派生，桌面/无安全区环境为 0。
+
+## SAFE-2（2026-12-29 补漏）：固定浮层与左右安全区
+
+### 补漏内容
+
+- **工具面板真问题修复**：`styles.css` 在 `@media (max-width: 560px)` 里还有一条旧的 `.utility-panel { left: 8px; bottom: 8px; }` 覆盖，抵消了基础规则里的 `env()`；本轮把它也改为 `calc(8px + env(...))`。
+- `.pr-skip-link`（主壳层）与 `.skip-link`（设置页）的 `top/left` 接入上下左右安全区。
+- `.pr-preview-backdrop` 的 padding 接入四向安全区；`.pr-preview` 的 `max-height` 额外扣除上下安全区与 48px 间距。
+- `.context-popover` 在窄屏固定定位时，`left/right/bottom` 接入左右与底部安全区。
+- `.pr-view-host .history-row.is-active` 从仅 accent 描边改为 `--p-accent-soft` 底 + 18% accent 描边（TONAL-3），与其余选中态一致。
+
+### 验证（Chrome 159 CDP，390×844）
+
+- 安全区 top=47 / bottom=34：
+  - 工具面板实际 `left=8px`、`bottom=802px`（844-42，CSS `bottom=42px`），不再压到 Home Indicator；
+  - `.context-popover` `left=12/right=378/bottom=692`，底栏 `top=746`，不重叠；
+  - 主壳层 `.pr-skip-link` 与设置页 `.skip-link` 计算 `top=57px`（10+47）、`left=12px`；
+  - 前一轮的顶栏/侧栏/底栏/输入区/设置/搜索断言全部继续通过，`overflow=0`、无 console.error。
+- 安全区 top=47 / bottom=34 / left=20 / right=20（校验横向避让）：
+  - 顶栏 `padding-left=30px`（10+20）、`padding-right=32px`（12+20）；
+  - 移动底栏 `padding-left/right=28px`（8+20）；
+  - 跳过链接 `top=57px / left=32px`（12+20）；
+  - 侧栏 `padding-left=32px`、品牌 `left=32px`；
+  - 搜索遮罩 `padding-left/right=30px`（10+20），对话框 `left=30 / right=360`，未越界；
+  - 全部 `overflow=0`。
+- 清零安全区后恢复（顶栏 0/56px、底栏 64px、工作区 64px）；桌面 1440×900 计划预设与分段控件 tonal、无溢出。
+- 回归：web **42 files / 270 tests pass**；双 typecheck、`vite build`、官方 mock E2E 全通过；lint 0 errors / 6 既有 warnings；breakpoints 65 文件 / 31 处全部登记。
+- 证据（仅本地）：`_tmp/prism-safe2/safe-e2e.log`、`_tmp/prism-safe2/shots/`（`safe-utility-light.png`、`safe-context-light.png`、`safe-lr-390.png` 等）。
+
+### 仍受环境限制的部分
+
+- 主机没有 WebKit/Safari（仅 Chrome 159 / Edge），真机 Safari/PWA 的最终目检仍无法在此环境执行；现有证据为 Chromium + CDP 安全区覆写。
+- `.pr-preview-backdrop` 已接入安全区样式，但 mock 工作区没有可预览文件，本轮 harness 没有展开该弹窗做截图断言。
+- 旧版 `.sidebar` 移动规则在 TSX 中没有引用（属于未使用 legacy 样式），未纳入本次改动。

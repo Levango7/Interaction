@@ -234,8 +234,8 @@ button:disabled {
 
 .pr-skip-link {
   position: fixed;
-  top: 10px;
-  left: 12px;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
   z-index: 200;
   padding: 8px 13px;
   border: 1px solid var(--p-line-strong);
@@ -3615,6 +3615,11 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
   box-shadow: none;
 }
 
+.pr-view-host .history-row.is-active {
+  border-color: color-mix(in srgb, var(--p-accent) 18%, transparent) !important;
+  background: var(--p-accent-soft) !important;
+}
+
 /* ─────────────────────────────── Responsive ── */
 
 @media (max-width: 1240px) {
@@ -5785,14 +5790,15 @@ html[data-motion="reduced"] *::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-right, 0px))
+    calc(24px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px));
   background: rgba(8, 9, 11, 0.48);
   backdrop-filter: blur(3px);
 }
 
 .pr-preview {
   width: min(100%, 920px);
-  max-height: min(86dvh, 820px);
+  max-height: min(86dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 48px), 820px);
   display: flex;
   flex-direction: column;
   overflow: hidden;

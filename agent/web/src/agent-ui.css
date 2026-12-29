@@ -1260,9 +1260,9 @@ button.task-launch-chip:hover {
     /* 375/390px 下按钮在工具栏中间，right:0 的 340px 浮层会向左溢出屏幕
        （实测 left=-109）；手机上改成固定在视口内、贴在 Composer 上方。 */
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: 118px;
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(118px + env(safe-area-inset-bottom, 0px));
     width: auto;
     max-width: none;
   }
