@@ -139,7 +139,7 @@
 .segmented button[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .swatches {
@@ -2257,4 +2257,3 @@ button.task-launch-chip:hover {
   font-size: 11px;
   line-height: 1.5;
 }
-
