@@ -2835,13 +2835,17 @@ export class AgentKernel {
       return;
     }
     const text = (response.content ?? "").trim();
-    if (!text) return;
-    this.store.saveContextSummary({
-      sessionId: run.sessionId,
-      summary: text.slice(0, 4000),
-      throughMessageId: lastIncluded.id,
-      throughSeq: lastIncluded.seq,
-    });
+    if (text) {
+      this.store.saveContextSummary({
+        sessionId: run.sessionId,
+        summary: text.slice(0, 4000),
+        throughMessageId: lastIncluded.id,
+        throughSeq: lastIncluded.seq,
+      });
+    }
+    /* 摘要也是一次真实模型调用：只要模型回报了 usage，不论摘要文本是否可用，
+       都照实落库并计入本 run 成本预算（与验证器/子代理同口径，不单发
+       usage.updated）。若本次调用把预算花超，在发起主模型调用前中止 run。 */
     if (response.usage) {
       this.store.recordUsage({
         messageId: "context-summary:" + randomUUID(),
@@ -2851,6 +2855,16 @@ export class AgentKernel {
         inputTokens: response.usage.inputTokens,
         outputTokens: response.usage.outputTokens,
       });
+      const cost = estimateCost(response.usage, this.pricing);
+      if (cost) {
+        run.accumulatedCost = (run.accumulatedCost ?? 0) + cost.total;
+        if (
+          run.costBudget !== undefined &&
+          run.accumulatedCost > run.costBudget
+        ) {
+          throw new KernelError("cost budget exceeded", 409, "cost_budget");
+        }
+      }
     }
   }
 
