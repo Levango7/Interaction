@@ -53,3 +53,12 @@
 - 工具组胶囊只在 >900px 显示；窄屏/平板/移动端保持原布局。
 - 未纳入本次统一的选择态：计划时间预设（仍是墨色开关）、设置项内部的小开关/控件、工作区高级列表以外的其他控件；后续如需可单独评估，避免一次改动过大。
 - 刘海/PWA 安全区仍未启用 `viewport-fit=cover`，需要真机或可用设备模拟验证后再单独处理。
+
+## TONAL-2（2026-12-29 收尾）：计划时间预设与设置分段控件
+
+> 后续批次 SAFE-1 一并补齐上面两条边界；详见 `docs/prism/SAFE-AREA.md`。
+
+- `.pr-schedule-preset.is-active`：原来使用 `--p-ink` 墨底（会和主操作抢层级），现改为 `background: var(--p-accent-soft)`、`border-color: color-mix(in srgb, var(--p-accent) 18%, transparent)`、`box-shadow: none`；预设主文字回到 `--p-text`，说明文字回到 `--p-text-3`。
+- 设置页分段控件 `.segmented button[aria-pressed="true"]`：保持 `--accent-soft` 底，内描边从 32% accent 调整为 18%，与 TONAL-1 的 tonal 选中态一致。
+- 实测（真 Chrome 390×844 模拟安全区 + 1440×900 桌面）：计划预设激活态背景 `rgb(246, 236, 226)` == `--p-accent-soft`、`box-shadow: none`；设置分段激活态背景同 token、内描边为 `accent 18% inset`；均无横向溢出。
+- 其余设置项内部非选中态控件、计划表单字段等不属于选中态统一范围。

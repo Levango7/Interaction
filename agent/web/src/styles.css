@@ -642,8 +642,8 @@ kbd {
 
 .utility-panel {
   position: absolute;
-  left: 8px;
-  bottom: 8px;
+  left: calc(8px + env(safe-area-inset-left, 0px));
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   width: min(252px, calc(100vw - 16px));
   max-height: min(560px, calc(100vh - 100px));
   overflow-y: auto;
