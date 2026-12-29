@@ -186,6 +186,15 @@ export interface ChatMessage {
   toolName?: string;
 }
 
+/** 会话级滚动上下文摘要：覆盖 seq <= throughSeq 的那些被裁掉的历史消息。 */
+export interface ContextSummary {
+  sessionId: string;
+  summary: string;
+  throughMessageId: string;
+  throughSeq: number;
+  updatedAt: number;
+}
+
 export interface PlanStep {
   id: string;
   title: string;

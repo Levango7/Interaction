@@ -177,6 +177,14 @@ describe("tool_result_read", () => {
       name: "compression-semantic",
       isDemo: true,
       async complete(request): Promise<ModelResponse> {
+        /* 本用例只验证没有模型摘要时的压缩索引语义；摘要请求返回空让内核回退。 */
+        if (
+          request.messages.some((message) =>
+            String(message.content ?? "").includes("context compaction assistant"),
+          )
+        ) {
+          return { content: "", toolCalls: [] };
+        }
         const block = request.messages.find((message) =>
           String(message.content ?? "").includes("<compressed_history>"),
         );
@@ -249,6 +257,13 @@ describe("tool_result_read", () => {
       name: "compression-test",
       isDemo: true,
       async complete(request): Promise<ModelResponse> {
+        if (
+          request.messages.some((message) =>
+            String(message.content ?? "").includes("context compaction assistant"),
+          )
+        ) {
+          return { content: "", toolCalls: [] };
+        }
         sawCompressedIndex = request.messages.some((message) =>
           String(message.content ?? "").includes("<compressed_history>"),
         );

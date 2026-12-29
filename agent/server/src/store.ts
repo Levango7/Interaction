@@ -7,6 +7,7 @@ import type {
   AgentEvent,
   Approval,
   ChatMessage,
+  ContextSummary,
   ContentPart,
   EventType,
   MessageRole,
@@ -481,6 +482,13 @@ const SCHEMA_STATEMENTS = [
     parts TEXT,
     created_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS context_summaries (
+    session_id TEXT PRIMARY KEY,
+    summary TEXT NOT NULL,
+    through_message_id TEXT NOT NULL,
+    through_seq INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id TEXT NOT NULL,
@@ -940,6 +948,7 @@ export class AgentStore {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db.prepare(`DELETE FROM messages WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM context_summaries WHERE session_id = ?`).run(id);
       this.db.prepare(`DELETE FROM events WHERE session_id = ?`).run(id);
       this.db.prepare(`DELETE FROM approvals WHERE session_id = ?`).run(id);
       this.db.prepare(`DELETE FROM plans WHERE session_id = ?`).run(id);
@@ -1148,6 +1157,55 @@ export class AgentStore {
       .prepare(`SELECT * FROM messages WHERE id = ?`)
       .get(id) as SqlRow | undefined;
     return row ? mapMessage(row) : undefined;
+  }
+
+  /** 会话级滚动摘要：只覆盖 <= throughSeq 的旧消息，随新消息增量更新。 */
+  getContextSummary(sessionId: string): ContextSummary | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM context_summaries WHERE session_id = ?`)
+      .get(sessionId) as SqlRow | undefined;
+    if (!row) return undefined;
+    return {
+      sessionId: asString(row.session_id),
+      summary: asString(row.summary),
+      throughMessageId: asString(row.through_message_id),
+      throughSeq: asNumber(row.through_seq),
+      updatedAt: asNumber(row.updated_at),
+    };
+  }
+
+  saveContextSummary(input: {
+    sessionId: string;
+    summary: string;
+    throughMessageId: string;
+    throughSeq: number;
+  }): ContextSummary {
+    const updatedAt = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO context_summaries
+           (session_id, summary, through_message_id, through_seq, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           summary = excluded.summary,
+           through_message_id = excluded.through_message_id,
+           through_seq = excluded.through_seq,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        input.sessionId,
+        input.summary,
+        input.throughMessageId,
+        input.throughSeq,
+        updatedAt,
+      );
+    return {
+      sessionId: input.sessionId,
+      summary: input.summary,
+      throughMessageId: input.throughMessageId,
+      throughSeq: input.throughSeq,
+      updatedAt,
+    };
   }
 
   addEvent(
