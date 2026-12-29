@@ -3544,6 +3544,22 @@ export class AgentKernel {
         signal: controller.signal,
         reasoningEffort: "low",
       });
+      /* 验证器是一次真实模型调用：usage 照实落 usage_records 并计入本 run 成本
+         （与 #146 子代理用量同口径：只入账，不单发 usage.updated）。 */
+      if (response.usage) {
+        this.store.recordUsage({
+          messageId: "verifier:" + randomUUID(),
+          sessionId: run.sessionId,
+          runId: run.id,
+          model: verifier.name,
+          inputTokens: response.usage.inputTokens,
+          outputTokens: response.usage.outputTokens,
+        });
+        const cost = estimateCost(response.usage, this.pricing);
+        if (cost) {
+          run.accumulatedCost = (run.accumulatedCost ?? 0) + cost.total;
+        }
+      }
       const verdict = parseVerifierVerdict(response.content);
       if (!verdict) {
         this.emit(run.sessionId, run.id, "verification.completed", {

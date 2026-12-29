@@ -220,7 +220,7 @@
 |---|---|---|
 | `GET /api/sessions/:id/context` | 上下文占用快照：token 估算 / 预算 / 窗口内条数 / 最近一次模型 usage | 新增端点，既有端点零改动 |
 | `GET /api/audit?limit=` | 内核级审计（外部工作区根），倒序取最新 | 新增端点；审计事件挂在保留 session id `__audit__` 下，不混进任何会话流 |
-| 事件 `usage.updated` | 模型回报 usage 后立即下发；**模型没报就不发**（不给假数）；子代理模型 usage 以父 run id 记入 `usage_records` 并累计进父 run `costBudget` | 客户端必须容忍未知事件（现有 `useAgent.ts` 已是忽略式处理） |
+| 事件 `usage.updated` | 模型回报 usage 后立即下发；**模型没报就不发**（不给假数）；子代理模型 usage 以父 run id 记入 `usage_records` 并累计进父 run `costBudget`；验证器模型 usage 同样落 `usage_records`（`message_id = verifier:<uuid>`）并累计进本 run `costBudget`（子代理与验证器都不单发 `usage.updated`） | 客户端必须容忍未知事件（现有 `useAgent.ts` 已是忽略式处理） |
 | 事件 `audit.log` | 审计条目 | 同上 |
 | 工具 `state_update` | 写入会话级 working state：goal / decisions / files / commands / dead_ends / next_steps；每轮以 `<working_state>` 注入 system，跨 run 持久；写工具成功后自动登记文件 | 新增只读工具；不碰工作区，不需要审批 |
 | 事件 `verification.completed` | 完成审计：`source` 为 `deterministic` 或 `model`，带 `passed` / `reason`；模型验证器还带 `independent`（是否与生成模型不同）；不可用时 `checked:false`（咨询性跳过，不阻塞收尾）；**验证器与 run 模型同名时不调用，`independent:false, checked:false`，run 记 `unverified` 而不是 `passed`**；验证器证据中的 `final_answer` 标记 `untrusted_data` | 新增事件；客户端按「未知事件忽略」处理 |
