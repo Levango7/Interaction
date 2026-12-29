@@ -6,6 +6,7 @@ import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
 import { ensureLoopbackAuthToken } from "./auth-token.js";
+import { contextSummaryView } from "./context-summary-view.js";
 import { RateLimiter } from "./rate-limit.js";
 import { EventBus } from "./events.js";
 import { AgentKernel, KernelError } from "./kernel.js";
@@ -1075,8 +1076,12 @@ async function route(
       Number.isFinite(requestedLimit) && requestedLimit > 0
         ? Math.min(Math.floor(requestedLimit), config.maxContextMessages)
         : config.maxContextMessages;
+    const summary = contextSummaryView(store.getContextSummary(sessionId));
     sendOk(response, {
-      context: kernel.contextSnapshot(sessionId, limit),
+      context: {
+        ...kernel.contextSnapshot(sessionId, limit),
+        ...(summary ? { summary } : {}),
+      },
     });
     return;
   }

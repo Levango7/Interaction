@@ -211,6 +211,37 @@ describe("Composer 输入区", () => {
     expect(dialog.textContent).toContain("42 条");
   });
 
+  it("上下文面板可展开查看模型滚动摘要与覆盖边界", async () => {
+    const onLoadContext = vi.fn().mockResolvedValue({
+      estimatedContextTokens: 4200,
+      contextTokenBudget: 12000,
+      messagesInContext: 9,
+      breakdown: {
+        systemTokens: 500,
+        messageTokens: 2900,
+        toolResultTokens: 700,
+        toolDefinitionTokens: 100,
+      },
+      summary: {
+        text: "用户确认采用默认鉴权并完成了配对流程。",
+        throughSeq: 37,
+        updatedAt: 123456,
+      },
+    });
+    renderComposer({ onLoadContext });
+    await userEvent.click(screen.getByRole("button", { name: /^上下文容量与用量：/ }));
+    const dialog = await screen.findByRole("dialog", { name: "上下文容量详情" });
+    const details = dialog.querySelector("details.context-summary");
+    expect(details).not.toBeNull();
+    expect(details?.textContent).toContain("模型滚动摘要（超预算时注入）");
+    expect(details?.textContent).toContain("覆盖至第 37 条");
+    expect(details?.querySelector("p")?.textContent).toBe(
+      "用户确认采用默认鉴权并完成了配对流程。",
+    );
+    await userEvent.click(within(details as HTMLElement).getByText(/模型滚动摘要/));
+    expect(details).toHaveAttribute("open");
+  });
+
   it("上下文统计乱序返回时只采用最新请求；重新打开面板会再刷新", async () => {
     const pending: Array<{
       limit: number;

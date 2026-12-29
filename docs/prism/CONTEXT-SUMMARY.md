@@ -57,3 +57,25 @@ DL-O27 的剩余项：上下文超预算时只按块丢弃旧轮次并保留一�
 - 摘要是模型生成的损失性压缩，可能遗漏细节；原始消息仍完整保存在 sessions 数据库中（UI 仍完整展示历史），工具结果原文仍可用 handle 回读。没有 UI 展示摘要内容或手动触发/查看入口。
 - 摘要调用与主 run 共用当前模型；不支持单独配置更便宜的摘要模型。
 - 摘要写入只在会话级，不跨会话共享。
+
+## CONTEXT-2（2026-12-30）：摘要可观测性
+
+### 改动
+
+- `agent/server/src/context-summary-view.ts`（新）：`contextSummaryView(summary)` 把 store 里的会话摘要转成只读视图 `{ text, throughSeq, updatedAt }`；空摘要/不存在返回 `undefined`。
+- `agent/server/src/index.ts`：`GET /api/sessions/:id/context` 在原有 `context` 快照旁按需附带 `summary` 字段（有摘要才出现），不改 kernel 摘要算法/事件。
+- `agent/web/src/lib/types.ts`：`UsageSnapshot` 增可选 `summary` 类型。
+- `agent/web/src/components/Composer.tsx`：上下文容量面板在已有分类明细下方新增可展开的「模型滚动摘要（超预算时注入）」详情，显示 `覆盖至第 N 条` 与摘要正文（`<details>` 原生展开/收起，文本用 React 文本渲染，无 HTML 注入）。
+- `agent/web/src/agent-ui.css`：`.context-summary` 紧凑样式，沿用现有 token 与 popover 宽度；摘要正文最高 150px 可滚动、`white-space: pre-wrap`、`overflow-wrap: anywhere`。
+- 测试：`server/tests/context-summary-view.test.ts` 2 条（去空白+字段、缺失/空摘要）；`server/tests/permission-mode.test.ts` 新增 1 条 HTTP 路由断言（未保存时不出现 `summary`，保存后返回去空白文本、覆盖边界与时间戳，原快照字段不变）；`web/tests/composer.test.tsx` 新增 1 条（面板展示标题、覆盖边界、正文，点击 summary 展开）。
+
+### 验证
+
+- server：`context-summary-view.test.ts`、`permission-mode.test.ts` 通过；全量 468 tests（467 pass / 1 skip）。
+- web：`composer.test.tsx` 通过；全量 43 files / 272 tests（含原有 271）；双 typecheck、build、官方 E2E、lint 0 errors / 6 既有 warnings、断点 66 文件 / 32 处见 PR/回执。
+
+### 边界
+
+- 只读展示已保存的滚动摘要；该摘要**实际被注入模型请求**的前提是当前上下文确实触发压缩且覆盖边界仍在保留区之前（面板文案写明「超预算时注入」），不提供手动压缩/清除/编辑。
+- 摘要正文可能很长：popover 内展示最新保存的完整摘要（≤4000 字符），容器内滚动；不额外做摘要搜索或折叠分段。
+- API 的 `summary` 只出现在 `GET /api/sessions/:id/context` 返回里，不进入 `usage.updated` 事件快照，也不改变 `UsageSnapshot` 其它字段的既有消费者。
