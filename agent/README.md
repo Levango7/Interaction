@@ -375,6 +375,9 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
   (`AGENT_MCP_SERVERS`) with no management UI yet; plugin registry/skill drafts are not fully
   surfaced; web search, memory, notes and subagents exist as kernel tools with partial UI
   management surfaces. Diff/undo and multi-user isolation are not implemented yet.
+- MCP HTTP transport accepts both `application/json` and `text/event-stream` (Streamable HTTP)
+  responses, parses SSE incrementally until the matching JSON-RPC response arrives, and echoes
+  the server's `mcp-session-id` on later requests. Stdio transport remains supported.
 - Token accounting is **working but coarse**: the model-reported `usage` is surfaced, and the
   context is trimmed to a token budget; there is no compaction/summarisation yet, so a very long
   session loses old turns instead of summarising them.

@@ -3,6 +3,12 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-30 · **MCP-1：HTTP Streamable 响应与 `mcp-session-id`**
+
+- `agent/server/src/mcp-client.ts` HTTP transport 支持 `text/event-stream` 响应：增量解析 SSE，忽略注释/心跳/通知，按 JSON-RPC `id` 匹配本次请求（支持多行 `data:`、CRLF/LF、JSON-RPC batch），匹配后立即取消读取（服务端可保持流打开）；响应体仍受 4 MB 上限保护，畸形 data 明确失败。
+- 服务端返回的 `mcp-session-id` 会保存并在后续请求回传；`close()` 清空会话 id。纯 JSON 响应与既有幂等重试/`tools/call` 不重放口径保持不变。
+- 测试：新增 `mcp-sse.test.ts` 3 条（SSE/多行 data/CRLF/通知/会话头回传、流保持打开仍即时返回、畸形 SSE 明确失败）；既有 `mcp.test.ts` 与 `mcp-client-hardening.test.ts` 全过。
+
 ### 2026-12-30 · **验证器模型用量入账：补 #148 的「verifier 臂 token 下限」缺口**
 
 - `verifyWithModel` 在验证器返回 `response.usage` 时照实落 `usage_records`（`message_id = verifier:<uuid>`）并按 `pricing` 累计本 run 的 `accumulatedCost`（受 `costBudget` 约束）；与 #146 的子代理用量同口径——只入账，不单发 `usage.updated`（`usage.updated` 仍是「主循环最近一次模型回报」语义）。
@@ -7847,4 +7853,3 @@ v3.7.0 之后的 12 个子版本集中在看板表单栅格对齐与 datepicker 
 - 周报生成器（办公/编程）、SM-2 间隔复习（学习）。
 - 命令面板（Ctrl/Cmd+K）、暗色模式、每日播报、Toast 通知。
 - 57 个测试用例。
-
