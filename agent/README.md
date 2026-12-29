@@ -378,9 +378,11 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
 - MCP HTTP transport accepts both `application/json` and `text/event-stream` (Streamable HTTP)
   responses, parses SSE incrementally until the matching JSON-RPC response arrives, and echoes
   the server's `mcp-session-id` on later requests. Stdio transport remains supported.
-- Token accounting is **working but coarse**: the model-reported `usage` is surfaced, and the
-  context is trimmed to a token budget; there is no compaction/summarisation yet, so a very long
-  session loses old turns instead of summarising them.
+- Token accounting surfaces the model-reported `usage`; context is trimmed to a token budget, and
+  old turns dropped over budget are folded into a persisted rolling model summary. Summary,
+  verifier and subagent model calls record their real `usage` and count toward the run cost
+  budget; only main-loop usage is emitted as `usage.updated` (the run-cost UI currently sums that
+  event only).
 - The legacy `agent-workbench.html` is untouched; migration happens after this kernel is
   stable.
 - SQLite is not encrypted at rest. Do not point the workspace at a directory with secrets
