@@ -3219,6 +3219,119 @@ html[data-prism-advanced="false"] .pr-app .composer-scope-switch {
   100% { background-position: -100% 0; }
 }
 
+/* ─────────────────────────────── 浏览器端令牌配对 ── */
+
+.pr-auth-pairing {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px))
+    calc(24px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
+  background: var(--p-bg);
+  color: var(--p-text);
+  font-family: var(--font, "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif);
+}
+
+.pr-auth-card {
+  width: min(100%, 430px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px;
+  border: 1px solid var(--p-line);
+  border-radius: 18px;
+  background: var(--p-surface);
+  box-shadow: var(--p-shadow-md);
+}
+
+.pr-auth-logo {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+  border: 1px solid var(--p-line);
+  border-radius: 18px;
+  background: var(--p-bg);
+}
+
+.pr-auth-card h1 {
+  margin: 0;
+  color: var(--p-text);
+  font-size: 22px;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+}
+
+.pr-auth-card p {
+  margin: 0;
+  color: var(--p-text-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.pr-auth-card code {
+  margin: 0 3px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--p-surface-2);
+  color: var(--p-text);
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  font-size: 11.5px;
+}
+
+.pr-auth-card form {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pr-auth-card input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 10px;
+  background: var(--p-bg);
+  color: var(--p-text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.pr-auth-card input::placeholder {
+  color: var(--p-text-3);
+}
+
+.pr-auth-card input:focus {
+  border-color: var(--p-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-accent) 14%, transparent);
+}
+
+.pr-auth-card .pr-button {
+  height: 40px;
+  flex: none;
+}
+
+.pr-auth-card p.pr-auth-error {
+  color: var(--p-danger);
+  font-size: 12px;
+}
+
+.pr-auth-card p.pr-auth-hint {
+  color: var(--p-text-3);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+@media (max-width: 560px) {
+  .pr-auth-card {
+    padding: 22px;
+  }
+}
+
 .pr-settings-root {
   background: var(--p-bg);
   color: var(--p-text);

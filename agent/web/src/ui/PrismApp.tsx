@@ -15,6 +15,7 @@ import { UtilityPanel, type UtilityPanelKind } from "../components/UtilityPanel.
 import type { PermissionMode } from "../lib/types.js";
 import type { AppView } from "../lib/ui-types.js";
 import { useAgent } from "../lib/useAgent.js";
+import { AuthPairing } from "./AuthPairing.js";
 import { ChatView } from "./ChatView.js";
 import { planProgress } from "./derive.js";
 import { Header } from "./Header.js";
@@ -195,6 +196,11 @@ export default function PrismApp() {
         <p>连接本地工作区…</p>
         <span className="pr-boot-line" aria-hidden="true" />
       </div>
+    );
+  }
+  if (agent.authRequired) {
+    return (
+      <AuthPairing error={agent.error} onSubmit={agent.submitAuthToken} />
     );
   }
   if (!agent.health) {

@@ -1678,6 +1678,11 @@ server.listen(config.port, config.host, async () => {
   console.log("[prism-agent] workspace: " + config.workspaceRoot);
   console.log("[prism-agent] model: " + defaultModel.name + (defaultModel.isDemo ? " (demo)" : ""));
   console.log("[prism-agent] db: " + config.dbPath);
+  if (config.authToken) {
+    console.log(
+      "[prism-agent] bearer auth enabled; paste AGENT_AUTH_TOKEN in the web pairing screen",
+    );
+  }
   if (!fs.existsSync(webDist)) {
     console.log("[prism-agent] web/dist not found; run the Vite dev server on :5173");
   }

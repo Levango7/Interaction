@@ -145,6 +145,21 @@ as default when a primary key is configured; otherwise the first extra becomes d
 | `AGENT_PORT` | `18787` | `0` lets the OS pick a free port; the kernel then **prints the actual port** on stdout (`[prism-agent] listening on http://127.0.0.1:<port>`). Hosts should read that line rather than guessing a port |
 | `AGENT_DEMO_MODEL=1` | unset | Force the demo model |
 
+### Bearer token in the browser
+
+`AGENT_AUTH_TOKEN` is optional for loopback binds and required for non-loopback binds.
+When it is set, `/api/health` stays public while every other `/api/*` request needs
+`Authorization: Bearer <token>`.
+
+- **Desktop app:** the host injects a fresh random token automatically.
+- **Browser / Web:** on a 401 the first screen becomes **需要配对令牌**; paste the token
+  the kernel was started with. The token is kept only in page memory — it is never written
+  to `localStorage`, `sessionStorage`, or a URL, so reloading asks for it again.
+- **CLI:** pass `PRISM_AUTH_TOKEN`.
+
+The kernel prints a hint (not the token) when bearer auth is enabled. Leaving
+`AGENT_AUTH_TOKEN` unset on loopback keeps the existing unauthenticated local behavior.
+
 ## UI shell
 
 - Sidebar: Prism mark with a search button beside it (Ctrl+K opens project/session/task

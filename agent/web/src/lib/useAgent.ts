@@ -109,6 +109,8 @@ export function useAgent() {
   const resumingRef = useRef(false);
   const [booting, setBooting] = useState(true);
   const [bootEpoch, setBootEpoch] = useState(0);
+  const [authRequired, setAuthRequired] = useState(false);
+  const pairingAttemptRef = useRef(false);
   const [desktopInfo, setDesktopInfo] = useState<DesktopBootstrap | null>(null);
   const lastSeqRef = useRef(0);
   const activeIdRef = useRef<string | null>(null);
@@ -423,9 +425,26 @@ export function useAgent() {
           setSessions([created.session]);
           await selectSession(created.session.id);
         }
+        if (!cancelled) {
+          pairingAttemptRef.current = false;
+          setAuthRequired(false);
+        }
       } catch (cause) {
         if (!cancelled) {
-          reportError(setError, cause);
+          if (cause instanceof ApiError && cause.status === 401) {
+            /* 浏览器态没有桌面宿主的自动令牌：显示配对页，让用户粘贴
+               AGENT_AUTH_TOKEN；输入后再带 Bearer 重试整个 bootstrap。 */
+            setAuthRequired(true);
+            setError(
+              pairingAttemptRef.current
+                ? "令牌不正确或已失效，请重新输入。"
+                : null,
+            );
+            pairingAttemptRef.current = false;
+          } else {
+            pairingAttemptRef.current = false;
+            reportError(setError, cause);
+          }
           setConnection("offline");
         }
       } finally {
@@ -593,6 +612,17 @@ export function useAgent() {
       }
       return;
     }
+  }, []);
+
+  /** 浏览器配对：令牌只交给 API 客户端内存；下一次 boot 用 Bearer 重试。 */
+  const submitAuthToken = useCallback((raw: string) => {
+    const token = raw.trim();
+    if (!token) return;
+    pairingAttemptRef.current = true;
+    setAuthToken(token);
+    setAuthRequired(false);
+    setError(null);
+    setBootEpoch((value) => value + 1);
   }, []);
 
   useEffect(() => {
@@ -1035,6 +1065,7 @@ export function useAgent() {
     resumable,
     resuming,
     booting,
+    authRequired,
     loadContextUsage,
     sessionsOpen,
     inspectorOpen,
@@ -1061,6 +1092,7 @@ export function useAgent() {
     removeSession,
     clearError: () => setError(null),
     retryBootstrap: () => setBootEpoch((value) => value + 1),
+    submitAuthToken,
   };
 }
 
