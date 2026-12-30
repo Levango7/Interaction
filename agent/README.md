@@ -145,6 +145,7 @@ as default when a primary key is configured; otherwise the first extra becomes d
 | `AGENT_WEB_DIR` | *(relative to the kernel build)* | Absolute path to the built web UI. Defaults to `../../web/dist` relative to the kernel entry. **Set this explicitly** when the kernel and the UI live in different directories (the desktop app does) |
 | `AGENT_PORT` | `18787` | `0` lets the OS pick a free port; the kernel then **prints the actual port** on stdout (`[prism-agent] listening on http://127.0.0.1:<port>`). Hosts should read that line rather than guessing a port |
 | `AGENT_DEMO_MODEL=1` | unset | Force the demo model |
+| `AGENT_HOOKS` | unset | JSON array of **lifecycle hooks**: `{event:"tool.before"\|"tool.after"\|"run.completed"\|"run.failed", match?: toolName\|"*", command, timeoutMs?}`. `tool.before` runs **before** an approval is requested and is fail-closed (non-zero exit / timeout → the call is denied with `hook_denied`, stderr's first line becomes the reason, audited as `hook.tool_denied`). Other events are non-blocking notifications. Hook commands run through the system shell with the kernel's privileges — configure trusted commands only. Invalid JSON/schema fails startup. `/api/health` reports `hooks: {enabled, count}` |
 
 ### Bearer token in the browser
 

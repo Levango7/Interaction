@@ -1295,7 +1295,7 @@ export function SettingsView({
           status: "前往扩展页",
           action: () => onOpenView("extensions"),
         },
-        { id: "hooks", name: "钩子", desc: "生命周期事件与拦截器", icon: "alert", status: "未接入" },
+        { id: "hooks", name: "钩子", desc: "生命周期事件与拦截器", icon: "alert", status: capabilities.hooks ? "可用" : "未接入" },
         { id: "vector", name: "向量搜索", desc: "语义检索与索引（当前为字面/二元组检索兜底）", icon: "search", status: "未接入" },
       ],
     },
