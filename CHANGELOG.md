@@ -3,6 +3,11 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-30 · **MCP-1：HTTP Streamable 响应与 `mcp-session-id`**
+
+- `agent/server/src/mcp-client.ts` HTTP transport 支持 `text/event-stream` 响应：增量解析 SSE，忽略注释/心跳/通知，按 JSON-RPC `id` 匹配本次请求（支持多行 `data:`、CRLF/LF、JSON-RPC batch），匹配后立即取消读取（服务端可保持流打开）；响应体仍受 4 MB 上限保护，畸形 data 明确失败。
+- 服务端返回的 `mcp-session-id` 会保存并在后续请求回传；`close()` 清空会话 id。纯 JSON 响应与既有幂等重试/`tools/call` 不重放口径保持不变。
+- 测试：新增 `mcp-sse.test.ts` 3 条（SSE/多行 data/CRLF/通知/会话头回传、流保持打开仍即时返回、畸形 SSE 明确失败）；既有 `mcp.test.ts` 与 `mcp-client-hardening.test.ts` 全过。
 ### 2026-12-30 · **HOOKS-1：生命周期钩子（AGENT_HOOKS）**
 
 - 新增 `agent/server/src/hooks.ts`：`parseHooks`（`AGENT_HOOKS` JSON 数组解析校验，非法配置启动即报错）、`hookMatches`（事件 + 工具名匹配，`*` 通配）、`runHook`（命令经系统 shell 执行；载荷以 JSON 走 stdin，`PRISM_HOOK_EVENT` 环境变量给出事件名；超时 kill；stdout/stderr 有上限）。
