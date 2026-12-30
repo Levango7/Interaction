@@ -3,6 +3,13 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-30 · **HOOKS-1：生命周期钩子（AGENT_HOOKS）**
+
+- 新增 `agent/server/src/hooks.ts`：`parseHooks`（`AGENT_HOOKS` JSON 数组解析校验，非法配置启动即报错）、`hookMatches`（事件 + 工具名匹配，`*` 通配）、`runHook`（命令经系统 shell 执行；载荷以 JSON 走 stdin，`PRISM_HOOK_EVENT` 环境变量给出事件名；超时 kill；stdout/stderr 有上限）。
+- 内核：`tool.before` 拦截器在审批卡创建**之前**运行——fail-closed：非 0 退出 / 超时 / 无法执行 → 拒绝该次工具调用（`hook_denied`，stderr 首行作 reason，落 audit `hook.tool_denied`）；同一 `tool_call_id` 只判一次（审批等待后重入不重复跑 hook）。`tool.after` / `run.completed` / `run.failed` 为不阻塞通知（失败只 `console.warn`）。`/api/health` 增 `hooks: {enabled, count}`。
+- Web：`Capabilities` 增 `hooks`（来自 `health.hooks.enabled`）→ 设置页「钩子」项从「未接入」翻「可用」（配置后才显示可用，未配置仍诚实标未接入）。
+- 测试：`hooks.test.ts`（parseHooks/匹配/runHook 4 组 + kernel 集成 4 例：tool.before 拒绝/放行、tool.after+run.completed 载荷、run.failed 通知）；web settings-view 2 例 + function-panel 适配。
+
 ### 2026-12-30 · **CONTEXT-3：摘要调用成本与预算入账**
 
 - `maybeSummarizeContext` 在摘要模型返回 `response.usage` 时，不论摘要文本是否可用都记入 `usage_records`（`message_id = context-summary:<uuid>`）、按 pricing 累计本 run 的 `accumulatedCost`，超过 `costBudget` 时保存已生成摘要后以 `409 cost_budget` 中止主 run（不再发起主模型调用）；摘要模型异常（无 response）仍回退压缩索引不拖垮 run。

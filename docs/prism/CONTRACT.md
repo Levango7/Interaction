@@ -227,6 +227,7 @@
 | 环境变量 `AGENT_VERIFIER_MODEL` | 启用**独立验证器**并指定模型名（另一模型、最小证据集、无工具）；缺省关闭，只跑确定性核验 | 缺省即旧行为 |
 | 环境变量 `AGENT_MAX_RUN_MS` | 单次 run 墙钟预算（毫秒，缺省 30 分钟）；超时以 `409 time_budget` 收口 | 缺省即旧行为 |
 | 环境变量 `AGENT_RUN_CODE` | `1` 启用 `run_code`：QuickJS WASM 只读沙盒里用 JS 编排 read/list/grep，带子调用/时间/内存/输出上限 | 缺省关闭（12 题基准显示小任务无 token 收益；大输出/聚合场景再开） |
+| 环境变量 `AGENT_HOOKS` | JSON 数组配置**生命周期钩子**：`{event:"tool.before"|"tool.after"|"run.completed"|"run.failed", match?: 工具名或"*", command, timeoutMs?}`；`tool.before` 在审批卡创建前运行，非 0 退出/超时/无法执行 → 拒绝该次工具调用（`hook_denied`，stderr 首行作 reason，落 audit `hook.tool_denied`）；其余事件为不阻塞通知（stdin JSON + `PRISM_HOOK_EVENT` 环境变量）；非法配置启动即报错 | 命令经系统 shell 以内核进程权限运行（只配置可信命令）；`/api/health` 增 `hooks: {enabled,count}`；缺省无钩子 |
 | 环境变量 `AGENT_MODEL_MIN_INTERVAL_MS` | 两次模型请求之间的最小间隔（毫秒，缺省 0）；免费/限流端点用 | 缺省即旧行为 |
 | 环境变量 `AGENT_MODELS` | JSON 数组注册额外 OpenAI 兼容模型（`name`/`baseUrl`/`apiKey` 或 `apiKeyEnv`/可选 `temperature`·`timeoutMs`·`minIntervalMs`）；注册后 `health.models` 列出且 Composer/任务页可按消息选 `model` | 仅内存持有 Key；非法 JSON/重复名/保留名/非法地址或空 Key 启动失败；注册顺序在主模型之后、`prism-demo` 之前 |
 | 环境变量 `AGENT_AUTO_RESUME` | `1` 启用控制面自动续跑：run 因**瞬态错误**失败、且没有已落盘的写变更时，按 checkpoint 自动续跑 | 缺省关闭；用户主动发消息会取消待执行的续跑 |

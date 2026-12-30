@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { McpServerConfig } from "./mcp-client.js";
+import { parseHooks, type HookConfig } from "./hooks.js";
 import { readPricing, type ModelPricing } from "./pricing.js";
 
 const serverRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -278,6 +279,8 @@ export interface AppConfig {
     fetchTimeoutMs: number;
     maxRedirects: number;
   };
+  /** 生命周期钩子（AGENT_HOOKS，JSON 数组）；缺省空数组。 */
+  hooks: HookConfig[];
 }
 
 export function loadConfig(): AppConfig {
@@ -434,6 +437,7 @@ export function loadConfig(): AppConfig {
       fetchTimeoutMs: envNumber("AGENT_WEB_FETCH_TIMEOUT_MS", 10_000),
       maxRedirects: envNumber("AGENT_WEB_MAX_REDIRECTS", 3),
     },
+    hooks: parseHooks(envString("AGENT_HOOKS")),
   };
 }
 

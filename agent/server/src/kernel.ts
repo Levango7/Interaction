@@ -14,6 +14,7 @@ import { proposeSkillDrafts, proposeClusterSkillDrafts } from "./skill-gen.js";
 import { McpClient } from "./mcp-client.js";
 import { mcpToolDefinitions } from "./mcp-tool.js";
 import type { McpServerConfig } from "./mcp-client.js";
+import { hookMatches, runHook, type HookConfig, type HookEvent } from "./hooks.js";
 import type {
   AgentEvent,
   Approval,
@@ -107,6 +108,8 @@ interface RunState {
   toolCallCounts: Map<string, number>;
   /** 已经计过数的 tool_call_id；审批等待后重入不能重复计数。 */
   countedCalls: Set<string>;
+  /** 已裁决过 tool.before hook 的 tool_call_id；审批等待后重入不重复跑 hook。 */
+  hookCheckedCalls?: Set<string>;
   /** 已进入 dispatch、结果尚未收口的 tool_call_id；取消时区分「未执行」与「结果未知」。 */
   inFlightToolCalls: Set<string>;
   duplicateCalls: Map<string, number>;
@@ -604,6 +607,8 @@ export interface AgentKernelOptions {  store: AgentStore;
    * 单测/嵌入场景；生产入口始终注入，模式切换与拒绝写调用都会留痕。
    */
   audit?: (type: string, payload: Record<string, unknown>) => void;
+  /** 生命周期钩子（AGENT_HOOKS）；缺省无。 */
+  hooks?: HookConfig[];
 }
 
 export class AgentKernel {
@@ -630,6 +635,7 @@ export class AgentKernel {
   private readonly autoResumeTimers = new Map<string, NodeJS.Timeout>();
   private readonly pricing?: ModelPricing;
   private readonly audit: (type: string, payload: Record<string, unknown>) => void;
+  private readonly hooks: HookConfig[];
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
   private readonly scheduler: RunScheduler;
@@ -694,6 +700,7 @@ export class AgentKernel {
       : null;
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
+    this.hooks = options.hooks ?? [];
     this.scheduler = new RunScheduler(
       options.maxConcurrent ?? 4,
       this.circuitBreaker ?? undefined,
@@ -1514,6 +1521,14 @@ export class AgentKernel {
             runId: run.id,
             verification: run.lastVerification,
           });
+          this.notifyHooks("run.completed", undefined, {
+            event: "run.completed",
+            sessionId: run.sessionId,
+            runId: run.id,
+            workspace: run.workspaceRoot,
+            verification: run.lastVerification,
+            timestamp: new Date().toISOString(),
+          });
           this.runs.delete(run.id);
           this.scheduler.recordSuccess();
           this.scheduler.release(run.id);
@@ -1718,6 +1733,36 @@ export class AgentKernel {
         });
         answered.add(call.id);
         continue;
+      }
+
+      /* 生命周期钩子（tool.before）：用户配置的拦截器，在审批卡创建之前运行。
+         fail-closed：非 0 退出 / 超时 / 无法执行 → 拒绝该次工具调用；
+         同一 tool_call_id 只判一次（审批等待后重入不重复跑 hook）。 */
+      run.hookCheckedCalls ??= new Set();
+      if (!run.hookCheckedCalls.has(call.id)) {
+        run.hookCheckedCalls.add(call.id);
+        const veto = await this.runToolBeforeHooks(run, call.name, parsedArgs);
+        if (veto.denied) {
+          this.appendToolMessage(
+            run,
+            call.id,
+            call.name,
+            {
+              error: "hook_denied",
+              tool: call.name,
+              reason: veto.reason ?? "",
+            },
+            true,
+          );
+          this.audit("hook.tool_denied", {
+            sessionId: run.sessionId,
+            runId: run.id,
+            toolName: call.name,
+            reason: veto.reason ?? "",
+          });
+          answered.add(call.id);
+          continue;
+        }
       }
 
       if (approvalRequiredForMode(tool, run.permissionMode)) {
@@ -1953,6 +1998,17 @@ export class AgentKernel {
         isError: result.isError === true,
       });
       this.recordToolOutcome(run, call.id, call.name, result.isError === true, result.content);
+      this.notifyHooks("tool.after", call.name, {
+        event: "tool.after",
+        sessionId: run.sessionId,
+        runId: run.id,
+        workspace: run.workspaceRoot,
+        tool: call.name,
+        toolCallId: call.id,
+        args: parsedArgs,
+        isError: result.isError === true,
+        timestamp: new Date().toISOString(),
+      });
       answered.add(call.id);
     }
     return "continue";
@@ -3991,6 +4047,62 @@ export class AgentKernel {
     );
   }
 
+  /** tool.before 拦截器：逐条运行匹配的 hook；任一拒绝即 deny（fail-closed）。 */
+  private async runToolBeforeHooks(
+    run: RunState,
+    toolName: string,
+    args: Record<string, unknown>,
+  ): Promise<{ denied: boolean; reason?: string }> {
+    const hooks = this.hooks.filter((hook) =>
+      hookMatches(hook, "tool.before", toolName),
+    );
+    for (const hook of hooks) {
+      const result = await runHook(hook, {
+        event: "tool.before",
+        sessionId: run.sessionId,
+        runId: run.id,
+        workspace: run.workspaceRoot,
+        tool: toolName,
+        args,
+        timestamp: new Date().toISOString(),
+      });
+      if (!result.ok) {
+        const firstStderrLine = result.stderr.trim().split(/\r?\n/)[0] ?? "";
+        return {
+          denied: true,
+          reason:
+            firstStderrLine ||
+            result.error ||
+            "hook exited with code " + String(result.exitCode),
+        };
+      }
+    }
+    return { denied: false };
+  }
+
+  /** 通知类 hooks（tool.after / run.completed / run.failed）：不阻塞，失败只告警。 */
+  private notifyHooks(
+    event: HookEvent,
+    toolName: string | undefined,
+    payload: Record<string, unknown>,
+  ): void {
+    const hooks = this.hooks.filter((hook) =>
+      hookMatches(hook, event, toolName),
+    );
+    for (const hook of hooks) {
+      void runHook(hook, payload).then((result) => {
+        if (!result.ok) {
+          console.warn(
+            "[prism-agent] hook " +
+              event +
+              " failed: " +
+              (result.error ?? "exit " + String(result.exitCode)),
+          );
+        }
+      });
+    }
+  }
+
   private fail(run: RunState, error: unknown): void {
     if (run.controller.signal.aborted) return;
     const message = error instanceof Error ? error.message : String(error);
@@ -4002,6 +4114,14 @@ export class AgentKernel {
       runId: run.id,
       message,
       ...(autoResume ? { autoResume } : {}),
+    });
+    this.notifyHooks("run.failed", undefined, {
+      event: "run.failed",
+      sessionId: run.sessionId,
+      runId: run.id,
+      workspace: run.workspaceRoot,
+      message,
+      timestamp: new Date().toISOString(),
     });
     this.runs.delete(run.id);
     this.scheduler.recordFailure(TRANSIENT_RUN_ERROR.test(message));
