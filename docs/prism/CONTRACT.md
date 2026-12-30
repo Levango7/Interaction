@@ -133,6 +133,8 @@
 | GET | `/api/sessions` | 会话列表 |
 | POST | `/api/sessions` | `{ workspaceId? }` |
 | GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId / activeRunPermissionMode / resumable（无活动 run 且存在未完成 checkpoint 时给出 `{ status, goal, lastError, mode, updatedAt }`，否则 null） |
+| GET | `/api/sessions/:id/changes?limit=` | 会话的工作区变更账本（写工具成功时记录，最新在前；含 `beforeText`/`afterText`、move 的 `fromPath`、delete 的 `trashedTo`、`revertedAt`）；limit 缺省 100 / 上限 500 |
+| POST | `/api/sessions/:id/changes/:changeId/revert` | 撤销一条已记录的工作区变更：恢复原文本 / 移回原位 / 从回收站移回；冲突（文件已被再改、原位已存在）409 `conflict`，已撤销 409 `already_reverted`，不可撤销（`.trash` 内永久删除或非文本快照）409 `not_revertable`，运行中会话 409 `busy`；落审计 `workspace.change_reverted` |
 | PATCH | `/api/sessions/:id` | `{ title?, permissionMode?, archived? }` 重命名 / 切换会话审批策略（`permissionMode` 为 `ask`·`read-only`·`plan`·`acceptEdits`）/ 归档或取消归档（`archived` 仅隐藏会话不删消息；运行中归档返回 409 `busy`） |
 | DELETE | `/api/sessions/:id` | 删空闲会话（运行中返回 409） |
 | POST | `/api/sessions/:id/messages` | 起一个 run：`{ content?, parts?, model?, reasoningEffort?, contextLimit?, permissionMode?, mode? }`；`parts` 为 `text` / `image_url`（`image_url.url` 可为 data URL、公网 URL 或工作区相对路径），有 `parts` 时 `content` 可为空 |
@@ -181,7 +183,8 @@
 | `host_not_allowed` / `origin_not_allowed` | 403 | Host allowlist / Origin 校验失败 |
 | `workspace_root_not_allowed` | 403 | 工作区根越出 `AGENT_WORKSPACE` 且策略拒绝 |
 | `not_found` | 404 | 会话/任务/审批/草稿/路由不存在 |
-| `busy` | 409 | 会话已有活动 run / 删除运行中的会话 |
+| `busy` | 409 | 会话已有活动 run / 删除运行中的会话 / 运行中撤销变更 |
+| `conflict` / `already_reverted` / `not_revertable` | 409 | 撤销工作区变更失败：文件已被再改或原位已存在 / 已撤销过 / 该变更不可撤销（`.trash` 内永久删除、非文本快照等） |
 | `already_resolved` / `stale_approval` | 409 | 审批已被处理 / 审批不属于当前活动 run |
 | `not_resumable` | 409 | `POST /resume` 时该会话没有未完成的 checkpoint |
 | `time_budget` / `cost_budget` | 409 | 超过单次 run 墙钟或成本预算 |
@@ -219,9 +222,11 @@
 | 新增 | 用途 | 兼容性 |
 |---|---|---|
 | `GET /api/sessions/:id/context` | 上下文占用快照：token 估算 / 预算 / 窗口内条数 / 最近一次模型 usage | 新增端点，既有端点零改动 |
+| `GET /api/sessions/:id/changes` · `POST /api/sessions/:id/changes/:changeId/revert` | **工作区变更账本与撤销（DIFF-1）**：写类工具（write/edit/move/delete）成功时落一条变更记录（before/after 全文快照只对 ≤200 KB 文本文件；move 记 `fromPath`，delete 记 `trashedTo`）；撤销做冲突检查（当前文件内容必须仍等于记录的 `afterText`）后恢复原状并落审计 `workspace.change_reverted`；运行中不可撤销 | 新增端点；不改写工具与审批语义；`workspace.changed` 事件供 UI 实时更新 |
 | `GET /api/audit?limit=` | 内核级审计（外部工作区根），倒序取最新 | 新增端点；审计事件挂在保留 session id `__audit__` 下，不混进任何会话流 |
 | 事件 `usage.updated` | 模型回报 usage 后立即下发；**模型没报就不发**（不给假数）；子代理模型 usage 以父 run id 记入 `usage_records` 并累计进父 run `costBudget`；验证器模型 usage 同样落 `usage_records`（`message_id = verifier:<uuid>`）并累计进本 run `costBudget`；上下文滚动摘要模型 usage 落 `usage_records`（`message_id = context-summary:<uuid>`）、累计进本 run `costBudget`（超预算中止主 run）；子代理、验证器与摘要 side-call 都不单发 `usage.updated` | 客户端必须容忍未知事件（现有 `useAgent.ts` 已是忽略式处理） |
 | 事件 `audit.log` | 审计条目 | 同上 |
+| 事件 `workspace.changed` | 写类工具成功并记入变更账本后广播 `{ change }`（含 before/after 文本、`fromPath`/`trashedTo`、`revertedAt:null`） | 新增事件；客户端按「未知事件忽略」处理 |
 | 工具 `state_update` | 写入会话级 working state：goal / decisions / files / commands / dead_ends / next_steps；每轮以 `<working_state>` 注入 system，跨 run 持久；写工具成功后自动登记文件 | 新增只读工具；不碰工作区，不需要审批 |
 | 事件 `verification.completed` | 完成审计：`source` 为 `deterministic` 或 `model`，带 `passed` / `reason`；模型验证器还带 `independent`（是否与生成模型不同）；不可用时 `checked:false`（咨询性跳过，不阻塞收尾）；**验证器与 run 模型同名时不调用，`independent:false, checked:false`，run 记 `unverified` 而不是 `passed`**；验证器证据中的 `final_answer` 标记 `untrusted_data` | 新增事件；客户端按「未知事件忽略」处理 |
 | 环境变量 `AGENT_VERIFIER_MODEL` | 启用**独立验证器**并指定模型名（另一模型、最小证据集、无工具）；缺省关闭，只跑确定性核验 | 缺省即旧行为 |

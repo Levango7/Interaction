@@ -108,6 +108,37 @@ export interface Schedule {
   updatedAt: number;
 }
 
+export type WorkspaceChangeTool =
+  | "workspace_write"
+  | "workspace_edit"
+  | "workspace_move"
+  | "workspace_delete";
+
+/**
+ * 一次写类工具成功调用留下的可撤销变更（DIFF-1）。
+ * beforeText / afterText 只对文本文件捕获（200 KB 上限）；move 记 fromPath，
+ * delete 记 trashedTo（.trash 内永久删除没有 trashedTo，不可撤销）。
+ */
+export interface WorkspaceChange {
+  id: string;
+  sessionId: string;
+  runId: string;
+  toolCallId?: string;
+  tool: WorkspaceChangeTool;
+  /** 目标路径（相对 run 的 workspace 根）；move/delete 的「去哪儿 / 删了谁」。 */
+  path: string;
+  /** move 的源路径。 */
+  fromPath?: string;
+  beforeText: string | null;
+  afterText: string | null;
+  existedBefore: boolean;
+  trashedTo: string | null;
+  workspaceRoot: string;
+  gitDir: string | null;
+  createdAt: number;
+  revertedAt: number | null;
+}
+
 export interface ToolCall {
   id: string;
   name: string;
@@ -367,6 +398,7 @@ export type EventType =
   | "run.cancelled"
   | "usage.updated"
   | "verification.completed"
+  | "workspace.changed"
   | "audit.log";
 
 /** 审计事件不挂在任何会话下，用这个保留 id 落库。 */

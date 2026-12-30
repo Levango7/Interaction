@@ -241,6 +241,8 @@ All JSON endpoints use `{ ok: true, data }` or `{ ok: false, error: { code, mess
 | `POST` | `/api/sessions` | Create session (`workspaceId?`) |
 | `GET` | `/api/sessions/:id` | Messages, plan, approvals, last event seq, active run |
 | `GET` | `/api/sessions/:id/context` | Context occupancy snapshot: token estimate, budget, messages in context, last model usage |
+| `GET` | `/api/sessions/:id/changes?limit=` | Workspace change ledger for write tools (newest first): before/after text snapshots (text files ≤200 KB), `fromPath` for moves, `trashedTo` for deletes, `revertedAt` |
+| `POST` | `/api/sessions/:id/changes/:changeId/revert` | Revert one recorded change (conflict-checked: refuses if the file changed after the edit; 409 `busy` while a run is active); audits `workspace.change_reverted` |
 | `PATCH` | `/api/sessions/:id` | `{ title }` rename and/or `{ permissionMode }` switch (`ask` \| `read-only` \| `plan` \| `acceptEdits`); invalid mode → 400 |
 | `DELETE` | `/api/sessions/:id` | Delete an idle session |
 | `POST` | `/api/sessions/:id/messages` | Start a run (`model`, `reasoningEffort`, `contextLimit`, `permissionMode` optional four-value override for this run; omitted → session value) |
@@ -255,7 +257,8 @@ All JSON endpoints use `{ ok: true, data }` or `{ ok: false, error: { code, mess
 
 Event types: `session.updated`, `message.created`, `message.delta`, `message.completed`,
 `tool.started`, `tool.completed`, `approval.requested`, `approval.resolved`, `plan.updated`,
-`run.started`, `run.completed`, `run.failed`, `run.cancelled`, `usage.updated`, `audit.log`.
+`run.started`, `run.completed`, `run.failed`, `run.cancelled`, `usage.updated`,
+`workspace.changed`, `audit.log`.
 
 `usage.updated` is emitted **only when the model endpoint actually reports usage** — a missing
 usage is reported as missing rather than estimated to a plausible-looking number. Clients must
@@ -327,6 +330,14 @@ write still fails with `sensitive paths are not writable`). Deletions go to the 
 `.trash/` folder (hidden from list/grep) and can be restored with `workspace_move` from the
 returned `trashedTo` path (still approval-gated); deleting a path already inside `.trash/`
 permanently removes it.
+
+Each successful write/edit/move/delete also records a reversible change entry: before/after
+text snapshots for text files (≤200 KB), the move source/destination, and the deleted item's
+trash path. `GET /api/sessions/:id/changes` lists them and
+`POST /api/sessions/:id/changes/:changeId/revert` restores the previous state only when the
+file still matches what was recorded (a later manual edit makes revert fail with `409
+conflict`); while a run is active, revert returns `409 busy`. The web client shows these
+entries in a 文件变更 panel with a line diff and a revert button.
 
 **Shell is out-of-process.** The kernel contains **no process-spawning code**;
 `shell_run` is registered only when `AGENT_SHELL_EXECUTOR_URL` and

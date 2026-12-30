@@ -15,9 +15,11 @@ import {
   getSession,
   getTasks,
   getTools,
+  getWorkspaceChanges,
   listSessions,
   resolveApproval,
   resumeSession,
+  revertWorkspaceChange,
   sendMessage,
   setAuthToken,
   streamEvents,
@@ -45,6 +47,7 @@ import type {
   Task,
   ToolCatalogEntry,
   UsageSnapshot,
+  WorkspaceChange,
 } from "./types.js";
 
 type Connection = "connecting" | "live" | "offline";
@@ -90,6 +93,8 @@ export function useAgent() {
   const [tools, setTools] = useState<ToolCatalogEntry[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
+  /* 当前会话的写工具变更账本（GET /api/sessions/:id/changes），供 diff 面板与撤销。 */
+  const [changes, setChanges] = useState<WorkspaceChange[]>([]);
   const [streaming, setStreaming] = useState<Record<string, string>>({});
   const [runId, setRunId] = useState<string | null>(null);
   /* 本次 run 实际生效的审批策略：只来自后端发布的事件/详情，绝不由前端推断。 */
@@ -126,6 +131,7 @@ export function useAgent() {
     lastSeqRef.current = 0;
     setActiveId(id);
     setDetail(null);
+    setChanges([]);
     setStreaming({});
     setRunId(null);
     setActiveRunPermissionMode(null);
@@ -133,10 +139,14 @@ export function useAgent() {
     setError(null);
     setActivity(null);
     try {
-      const data = await getSession(id);
+      const [data, changeResult] = await Promise.all([
+        getSession(id),
+        getWorkspaceChanges(id).catch(() => ({ changes: [] as WorkspaceChange[] })),
+      ]);
       if (activeIdRef.current !== id) return;
       lastSeqRef.current = data.lastSeq;
       setDetail(data);
+      setChanges(changeResult.changes);
       setRunId(data.activeRunId ?? null);
       setResumable(data.resumable ?? null);
       setActiveRunPermissionMode(
@@ -533,6 +543,16 @@ export function useAgent() {
       const plan = payload.plan as Plan | undefined;
       if (!plan) return;
       setDetail((current) => (current ? { ...current, plan } : current));
+      return;
+    }
+
+    if (event.type === "workspace.changed") {
+      const change = payload.change as WorkspaceChange | undefined;
+      if (!change) return;
+      setChanges((current) => [
+        change,
+        ...current.filter((item) => item.id !== change.id),
+      ]);
       return;
     }
 
@@ -955,6 +975,27 @@ export function useAgent() {
     [detail],
   );
 
+  const revertChange = useCallback(
+    async (changeId: string): Promise<boolean> => {
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return false;
+      setError(null);
+      try {
+        const result = await revertWorkspaceChange(sessionId, changeId);
+        if (activeIdRef.current === sessionId) {
+          setChanges((current) =>
+            current.map((item) => (item.id === changeId ? result.change : item)),
+          );
+        }
+        return true;
+      } catch (cause) {
+        reportError(setError, cause);
+        return false;
+      }
+    },
+    [],
+  );
+
   const stop = useCallback(async () => {
     if (!runId) return;
     try {
@@ -1054,6 +1095,7 @@ export function useAgent() {
     activeSession,
     detail,
     messages,
+    changes,
     pendingApprovals,
     plan: detail?.plan ?? null,
     runId,
@@ -1085,6 +1127,7 @@ export function useAgent() {
     send,
     setPermissionMode,
     approve,
+    revertChange,
     stop,
     resume,
     rename,
