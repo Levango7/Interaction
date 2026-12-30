@@ -22,6 +22,7 @@ import type {
   UsageSnapshot,
   UsageSummary,
   Workspace,
+  WorkspaceChange,
   WorkspaceFile,
 } from "./types.js";
 
@@ -366,6 +367,32 @@ export function getUsageSummary(
   signal?: AbortSignal,
 ): Promise<{ summary: UsageSummary }> {
   return request("/api/usage/summary", { signal });
+}
+
+/** 会话的写工具变更账本（最新在前；含 before/after 文本供 diff 展示）。 */
+export function getWorkspaceChanges(
+  sessionId: string,
+  limit?: number,
+): Promise<{ changes: WorkspaceChange[] }> {
+  const query = limit && limit > 0 ? "?limit=" + String(Math.floor(limit)) : "";
+  return request<{ changes: WorkspaceChange[] }>(
+    "/api/sessions/" + encodeURIComponent(sessionId) + "/changes" + query,
+  );
+}
+
+/** 撤销一条已记录的写工具变更（内核做冲突检查；运行中不可撤销）。 */
+export function revertWorkspaceChange(
+  sessionId: string,
+  changeId: string,
+): Promise<{ change: WorkspaceChange }> {
+  return request<{ change: WorkspaceChange }>(
+    "/api/sessions/" +
+      encodeURIComponent(sessionId) +
+      "/changes/" +
+      encodeURIComponent(changeId) +
+      "/revert",
+    { method: "POST" },
+  );
 }
 
 export function deleteSession(id: string): Promise<{ deleted: true }> {

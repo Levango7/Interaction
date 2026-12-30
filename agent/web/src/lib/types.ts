@@ -215,6 +215,34 @@ export interface Schedule {
   updatedAt: number;
 }
 
+export type WorkspaceChangeTool =
+  | "workspace_write"
+  | "workspace_edit"
+  | "workspace_move"
+  | "workspace_delete";
+
+/**
+ * 一次写类工具调用留下的可撤销变更（镜像 server/src/types.ts 的 WorkspaceChange）。
+ * beforeText / afterText 只对文本文件捕获；move 记 fromPath，delete 记 trashedTo。
+ */
+export interface WorkspaceChange {
+  id: string;
+  sessionId: string;
+  runId: string;
+  toolCallId?: string;
+  tool: WorkspaceChangeTool;
+  path: string;
+  fromPath?: string;
+  beforeText: string | null;
+  afterText: string | null;
+  existedBefore: boolean;
+  trashedTo: string | null;
+  workspaceRoot: string;
+  gitDir: string | null;
+  createdAt: number;
+  revertedAt: number | null;
+}
+
 export interface WorkspaceFile {
   name: string;
   path: string;

@@ -15,6 +15,10 @@ import { McpClient } from "./mcp-client.js";
 import { mcpToolDefinitions } from "./mcp-tool.js";
 import type { McpServerConfig } from "./mcp-client.js";
 import { hookMatches, runHook, type HookConfig, type HookEvent } from "./hooks.js";
+import {
+  beginWorkspaceChange,
+  finishWorkspaceChange,
+} from "./workspace-changes.js";
 import type {
   AgentEvent,
   Approval,
@@ -1941,6 +1945,18 @@ export class AgentKernel {
           this.store.updateWorkingState(run.sessionId, patch),
       };
       run.inFlightToolCalls.add(call.id);
+      /* DIFF-1：写工具前先拍目标现状（新建/覆盖/编辑前文本、move/delete 前状态），
+         成功后与 after 文本一起落变更账本，供 UI 展示 diff 并撤销。失败不影响工具本身。 */
+      const changeCapture = MUTATING_TOOLS.has(call.name)
+        ? await beginWorkspaceChange(
+            {
+              workspaceRoot: run.workspaceRoot,
+              ...(run.gitDir ? { gitDir: run.gitDir } : {}),
+            },
+            call.name,
+            parsedArgs,
+          )
+        : null;
       let result = await this.tools.dispatch(call.name, parsedArgs, toolContext);
       let retries = 0;
       /* 只读 + 瞬态错误才自动重试；写工具超时/断连必须先查外部状态，
@@ -1981,6 +1997,18 @@ export class AgentKernel {
       if (result.isError !== true) {
         if (MUTATING_TOOLS.has(call.name)) {
           this.recordMutation(run, call.name, parsedArgs);
+          if (changeCapture) {
+            const draft = await finishWorkspaceChange(changeCapture, result.content);
+            if (draft) {
+              const change = this.store.recordWorkspaceChange({
+                ...draft,
+                sessionId: run.sessionId,
+                runId: run.id,
+                toolCallId: call.id,
+              });
+              this.emit(run.sessionId, run.id, "workspace.changed", { change });
+            }
+          }
         } else if (tool.readOnly === false) {
           // shell_run / 外部工具：无法读盘核验，但已产生副作用，必须记账。
           this.recordOpaqueMutation(run, call.name, parsedArgs);

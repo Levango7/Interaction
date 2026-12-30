@@ -3,6 +3,14 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-31 · **DIFF-1：工作区变更审阅与撤销（Diff/Undo）**
+
+- 新增 `agent/server/src/workspace-changes.ts`：写类工具（`workspace_write` / `workspace_edit` / `workspace_move` / `workspace_delete`）成功时记录可撤销变更：新增/修改捕获前后全文快照（文本文件 ≤200 KB）、move 记 `fromPath`（含被覆盖目标的原文本）、delete 记 `trashedTo`；写前拍快照/写后补全，任一失败只跳过记录、不影响工具本身。
+- 内核：写工具成功时落 `workspace_changes` 表并广播 `workspace.changed` 事件（载荷 `{ change }`）；新增 store 方法 `recordWorkspaceChange` / `listWorkspaceChanges` / `getWorkspaceChange` / `markWorkspaceChangeReverted`，删会话时一并清理。
+- 新增端点：`GET /api/sessions/:id/changes`（最新在前，含 before/after 文本）；`POST /api/sessions/:id/changes/:changeId/revert` 做冲突检查后撤销（当前内容 ≠ 记录的 `afterText` 即 `409 conflict`；原路径已存在也 `conflict`；已撤销过 `already_reverted`；`.trash` 内永久删除或非文本快照 `not_revertable`；运行中 `409 busy`；落审计 `workspace.change_reverted`）。
+- Web：会话内新增「文件变更」面板（`ChangesPanel`），展示类型/路径/已撤销徽标，展开可看行级 diff（公共前后缀 + 删旧→加新），每行提供「撤销此修改」按钮（运行中禁用）；`useAgent` 加载 `changes` 并处理 `workspace.changed` 事件与 `revertChange`。
+- 测试：`agent/server/tests/workspace-changes.test.ts` 9 条（write 新建/覆盖、edit、move 含覆盖恢复、delete 含回收站/永久删除、冲突/重复撤销、列表/删会话清理、kernel kernel run 落库+事件+敏感路径失败不记录、HTTP 路由 GET/POST/409/404/审计）；`agent/web/tests/workspace-changes.test.tsx` 6 条（diff 生成、面板交互、App 集成撤销流程）。
+
 ### 2026-12-30 · **MCP-1：HTTP Streamable 响应与 `mcp-session-id`**
 
 - `agent/server/src/mcp-client.ts` HTTP transport 支持 `text/event-stream` 响应：增量解析 SSE，忽略注释/心跳/通知，按 JSON-RPC `id` 匹配本次请求（支持多行 `data:`、CRLF/LF、JSON-RPC batch），匹配后立即取消读取（服务端可保持流打开）；响应体仍受 4 MB 上限保护，畸形 data 明确失败。

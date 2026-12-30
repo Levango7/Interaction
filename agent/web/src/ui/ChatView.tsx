@@ -3,6 +3,7 @@ import { Icon } from "../components/Icon.js";
 import { loadMode } from "../lib/mode.js";
 import type { AgentController } from "../lib/useAgent.js";
 import type { PermissionMode } from "../lib/types.js";
+import { ChangesPanel } from "./ChangesPanel.js";
 import { ConversationStream } from "./Conversation.js";
 import { DeliverableStrip } from "./Deliverables.js";
 import { Home } from "./Home.js";
@@ -123,6 +124,12 @@ export function ChatView({
           />
 
           <DeliverableStrip messages={agent.messages} workspace={agent.currentWorkspace} />
+
+          <ChangesPanel
+            changes={agent.changes}
+            running={running}
+            onRevert={agent.revertChange}
+          />
 
           {agent.pendingApprovals.length > 0 && (
             <div className="pr-approval-zone" aria-label="待审批">

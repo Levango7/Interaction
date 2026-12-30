@@ -23,6 +23,10 @@ import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
 import { readWorkspaceFilePreview } from "./workspace-preview.js";
 import { workspaceRootPolicy as evaluateWorkspaceRoot } from "./workspace-policy.js";
+import {
+  WorkspaceChangeError,
+  revertWorkspaceChange,
+} from "./workspace-changes.js";
 import { describeTools, isPermissionMode } from "./permission-policy.js";
 import { AUDIT_SESSION_ID } from "./types.js";
 import type { ContentPart, ModelClient, PermissionMode } from "./types.js";
@@ -1085,6 +1089,85 @@ async function route(
         ...(summary ? { summary } : {}),
       },
     });
+    return;
+  }
+
+  const changesMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/changes$/);
+  if (changesMatch && method === "GET") {
+    const sessionId = changesMatch[1];
+    if (!sessionId) {
+      sendError(response, 400, "bad_request", "missing session id");
+      return;
+    }
+    if (!store.getSession(sessionId)) {
+      sendError(response, 404, "not_found", "session not found");
+      return;
+    }
+    const requestedLimit = Number(url.searchParams.get("limit") ?? "");
+    const limit =
+      Number.isFinite(requestedLimit) && requestedLimit > 0
+        ? Math.min(Math.floor(requestedLimit), 500)
+        : 100;
+    sendOk(response, { changes: store.listWorkspaceChanges(sessionId, limit) });
+    return;
+  }
+
+  const revertChangeMatch = pathname.match(
+    /^\/api\/sessions\/([^/]+)\/changes\/([^/]+)\/revert$/,
+  );
+  if (revertChangeMatch && method === "POST") {
+    const sessionId = revertChangeMatch[1];
+    const changeId = decodeURIComponent(revertChangeMatch[2] ?? "");
+    if (!sessionId || !changeId) {
+      sendError(response, 400, "bad_request", "missing session or change id");
+      return;
+    }
+    const session = store.getSession(sessionId);
+    if (!session) {
+      sendError(response, 404, "not_found", "session not found");
+      return;
+    }
+    const change = store.getWorkspaceChange(changeId);
+    if (!change || change.sessionId !== sessionId) {
+      sendError(response, 404, "not_found", "change not found");
+      return;
+    }
+    if (
+      session.status === "running" ||
+      session.status === "waiting_approval" ||
+      kernel.activeRunId(sessionId)
+    ) {
+      sendError(
+        response,
+        409,
+        "busy",
+        "cannot revert while a run is active; stop or wait for it to finish",
+      );
+      return;
+    }
+    try {
+      await revertWorkspaceChange(change);
+    } catch (error) {
+      if (error instanceof WorkspaceChangeError) {
+        sendError(response, error.status, error.code, error.message);
+        return;
+      }
+      throw error;
+    }
+    const updated = store.markWorkspaceChangeReverted(changeId);
+    if (!updated) {
+      /* 并发撤销：另一请求已经把这行标成已撤销。文件已回滚，不再重复回报成功。 */
+      sendError(response, 409, "already_reverted", "change has already been reverted");
+      return;
+    }
+    audit("workspace.change_reverted", {
+      sessionId,
+      runId: change.runId,
+      changeId,
+      tool: change.tool,
+      path: change.path,
+    });
+    sendOk(response, { change: updated });
     return;
   }
 

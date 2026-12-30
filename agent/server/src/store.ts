@@ -32,6 +32,7 @@ import type {
   FailureMode,
   FailureModeCluster,
   Workspace,
+  WorkspaceChange,
   WorkingFile,
   WorkingState,
   WorkingStatePatch,
@@ -137,6 +138,31 @@ function mapSchedule(row: SqlRow): Schedule {
     createdAt: asNumber(row.created_at),
     updatedAt: asNumber(row.updated_at),
   };
+}
+
+function mapWorkspaceChange(row: SqlRow): WorkspaceChange {
+  const change: WorkspaceChange = {
+    id: asString(row.id),
+    sessionId: asString(row.session_id),
+    runId: asString(row.run_id),
+    tool: asString(row.tool) as WorkspaceChange["tool"],
+    path: asString(row.path),
+    beforeText: typeof row.before_text === "string" ? row.before_text : null,
+    afterText: typeof row.after_text === "string" ? row.after_text : null,
+    existedBefore: asNumber(row.existed_before) === 1,
+    trashedTo: typeof row.trashed_to === "string" ? row.trashed_to : null,
+    workspaceRoot: asString(row.workspace_root),
+    gitDir: typeof row.git_dir === "string" ? row.git_dir : null,
+    createdAt: asNumber(row.created_at),
+    revertedAt: row.reverted_at === null || row.reverted_at === undefined
+      ? null
+      : asNumber(row.reverted_at),
+  };
+  const toolCallId = asString(row.tool_call_id);
+  if (toolCallId) change.toolCallId = toolCallId;
+  const fromPath = asString(row.from_path);
+  if (fromPath) change.fromPath = fromPath;
+  return change;
 }
 
 function mapMessage(row: SqlRow): ChatMessage {
@@ -637,6 +663,27 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_schedules_session
     ON schedules(session_id, created_at)`,
+  /* 写类工具的可撤销变更账本（DIFF-1）：写工具成功时追加，撤销时标 reverted_at。
+     before_text / after_text 只对文本文件捕获（≤200 KB）；其余列见 types.WorkspaceChange。 */
+  `CREATE TABLE IF NOT EXISTS workspace_changes (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    tool_call_id TEXT,
+    tool TEXT NOT NULL,
+    path TEXT NOT NULL,
+    from_path TEXT,
+    before_text TEXT,
+    after_text TEXT,
+    existed_before INTEGER NOT NULL DEFAULT 0,
+    trashed_to TEXT,
+    workspace_root TEXT NOT NULL,
+    git_dir TEXT,
+    created_at INTEGER NOT NULL,
+    reverted_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_workspace_changes_session
+    ON workspace_changes(session_id, created_at)`,
   /* 跨会话累计的模型调用真实 usage。纯追加事件日志：不建 version/deleted_at。
      message_id UNIQUE 作幂等键（防 recovery 重放 / 重复 emit），INSERT OR IGNORE。 */
   `CREATE TABLE IF NOT EXISTS usage_records (
@@ -958,6 +1005,7 @@ export class AgentStore {
         "session:" + id,
       );
       this.db.prepare(`DELETE FROM schedules WHERE session_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM workspace_changes WHERE session_id = ?`).run(id);
       this.db.prepare(`DELETE FROM usage_records WHERE session_id = ?`).run(id);
       this.db
         .prepare(`DELETE FROM tool_call_outcomes WHERE session_id = ?`)
@@ -2156,6 +2204,102 @@ export class AgentStore {
     this.db
       .prepare(`UPDATE schedules SET last_fired_at = ?, updated_at = ? WHERE id = ?`)
       .run(firedAt, firedAt, id);
+  }
+
+  /** 写类工具成功时追加一条可撤销变更（DIFF-1）。 */
+  recordWorkspaceChange(input: {
+    sessionId: string;
+    runId: string;
+    toolCallId?: string;
+    tool: WorkspaceChange["tool"];
+    path: string;
+    fromPath?: string;
+    beforeText: string | null;
+    afterText: string | null;
+    existedBefore: boolean;
+    trashedTo?: string | null;
+    workspaceRoot: string;
+    gitDir?: string | null;
+  }): WorkspaceChange {
+    const now = Date.now();
+    const change: WorkspaceChange = {
+      id: "chg-" + randomUUID(),
+      sessionId: input.sessionId,
+      runId: input.runId,
+      ...(input.toolCallId ? { toolCallId: input.toolCallId } : {}),
+      tool: input.tool,
+      path: input.path,
+      ...(input.fromPath ? { fromPath: input.fromPath } : {}),
+      beforeText: input.beforeText,
+      afterText: input.afterText,
+      existedBefore: input.existedBefore,
+      trashedTo: input.trashedTo ?? null,
+      workspaceRoot: input.workspaceRoot,
+      gitDir: input.gitDir ?? null,
+      createdAt: now,
+      revertedAt: null,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO workspace_changes
+         (id, session_id, run_id, tool_call_id, tool, path, from_path,
+          before_text, after_text, existed_before, trashed_to, workspace_root,
+          git_dir, created_at, reverted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        change.id,
+        change.sessionId,
+        change.runId,
+        change.toolCallId ?? null,
+        change.tool,
+        change.path,
+        change.fromPath ?? null,
+        change.beforeText,
+        change.afterText,
+        change.existedBefore ? 1 : 0,
+        change.trashedTo,
+        change.workspaceRoot,
+        change.gitDir,
+        change.createdAt,
+        change.revertedAt,
+      );
+    return change;
+  }
+
+  /** 某会话的变更账本，最新在前。 */
+  listWorkspaceChanges(sessionId: string, limit = 100): WorkspaceChange[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM workspace_changes
+         WHERE session_id = ?
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT ?`,
+      )
+      .all(sessionId, Math.max(1, Math.min(500, Math.floor(limit)))) as SqlRow[];
+    return rows.map(mapWorkspaceChange);
+  }
+
+  getWorkspaceChange(id: string): WorkspaceChange | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM workspace_changes WHERE id = ?`)
+      .get(id) as SqlRow | undefined;
+    return row ? mapWorkspaceChange(row) : undefined;
+  }
+
+  /** 标记已撤销；返回更新后的行（不存在或已撤销返回 undefined）。 */
+  markWorkspaceChangeReverted(
+    id: string,
+    revertedAt = Date.now(),
+  ): WorkspaceChange | undefined {
+    const result = this.db
+      .prepare(
+        `UPDATE workspace_changes SET reverted_at = ?
+         WHERE id = ? AND reverted_at IS NULL`,
+      )
+      .run(revertedAt, id);
+    if (Number(result.changes) === 0) return undefined;
+    return this.getWorkspaceChange(id);
   }
 
   createApproval(input: {
