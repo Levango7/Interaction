@@ -23,6 +23,38 @@ function stableStepId(title: string): string {
   );
 }
 
+/**
+ * 拒绝依赖成环的计划：环里的步骤永远无法满足 dependsOn，
+ * 会在 savePlan 之前失败，不留下死锁计划。
+ */
+function assertAcyclicPlan(steps: PlanStep[]): void {
+  const byId = new Map(steps.map((step) => [step.id, step]));
+  const state = new Map<string, 0 | 1 | 2>();
+  const path: string[] = [];
+  const visit = (id: string): void => {
+    const current = state.get(id) ?? 0;
+    if (current === 2) return;
+    if (current === 1) {
+      const start = path.indexOf(id);
+      const cycle = [
+        ...(start >= 0 ? path.slice(start) : []),
+        id,
+      ];
+      throw new ToolArgumentError(
+        "plan dependencies contain a cycle: " + cycle.join(" -> "),
+      );
+    }
+    state.set(id, 1);
+    path.push(id);
+    for (const dependency of byId.get(id)?.dependsOn ?? []) {
+      visit(dependency);
+    }
+    path.pop();
+    state.set(id, 2);
+  };
+  for (const step of steps) visit(step.id);
+}
+
 export const planTool: ToolDefinition = {
   name: "plan_set",
   description:
@@ -98,6 +130,7 @@ export const planTool: ToolDefinition = {
         ...(dependsOn.length ? { dependsOn } : {}),
       };
     });
+    assertAcyclicPlan(steps);
     // 与 complete_step 同一套依赖规则：plan_set 不能成为「跳过依赖直接标 done」的后门。
     for (const step of steps) {
       if (step.status !== "done" || !step.dependsOn?.length) continue;

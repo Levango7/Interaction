@@ -317,7 +317,7 @@ than pretending the agent can edit a remote checkout.
 | `workspace_edit` | **yes** | Exact `oldText`→`newText` replacement without rewriting the rest of the file |
 | `workspace_move` | **yes** | Move/rename a file or directory (overwrite is opt-in) |
 | `workspace_delete` | **yes** | Move a file (or directory with `recursive=true`) into workspace `.trash/`, returning `trashedTo` for recovery |
-| `plan_set` | no | Replace the visible plan (max 20 steps) |
+| `plan_set` | no | Replace the visible plan (max 20 steps; stable ids, dependency validation incl. cycle rejection) |
 | `shell_run` | **yes** | Run one command through the configured local executor (desktop app starts one automatically; see below) |
 
 All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes

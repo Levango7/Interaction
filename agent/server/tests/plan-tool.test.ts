@@ -147,4 +147,79 @@ describe("plan_set / complete_step", () => {
     assert.equal(result.isError, true);
     assert.match(result.content, /not found/);
   });
+
+  it("plan_set 拒绝循环依赖（直接与多节点）且不落库", async () => {
+    const registry = new ToolRegistry();
+    const holder = { steps: [] as PlanStep[] };
+    const direct = await registry.dispatch(
+      "plan_set",
+      {
+        steps: [
+          { id: "a", title: "A", dependsOn: ["b"] },
+          { id: "b", title: "B", dependsOn: ["a"] },
+        ],
+      },
+      context(holder),
+    );
+    assert.equal(direct.isError, true);
+    assert.match(direct.content, /cycle/);
+    assert.equal(holder.steps.length, 0, "循环计划不应落库");
+
+    const multi = await registry.dispatch(
+      "plan_set",
+      {
+        steps: [
+          { id: "a", title: "A", dependsOn: ["c"] },
+          { id: "b", title: "B", dependsOn: ["a"] },
+          { id: "c", title: "C", dependsOn: ["b"] },
+        ],
+      },
+      context(holder),
+    );
+    assert.equal(multi.isError, true);
+    assert.match(multi.content, /cycle/);
+    assert.match(multi.content, /a -> c -> b -> a/);
+    assert.equal(holder.steps.length, 0, "多节点循环计划不应落库");
+  });
+
+  it("plan_set 合法依赖 DAG 仍可保存并按依赖顺序完成", async () => {
+    const registry = new ToolRegistry();
+    const holder = { steps: [] as PlanStep[] };
+    const ctx = context(holder);
+    const saved = await registry.dispatch(
+      "plan_set",
+      {
+        steps: [
+          { id: "a", title: "A" },
+          { id: "b", title: "B", dependsOn: ["a"] },
+          { id: "c", title: "C", dependsOn: ["a", "b"] },
+        ],
+      },
+      ctx,
+    );
+    assert.notEqual(saved.isError, true);
+    assert.equal(holder.steps.length, 3);
+    assert.deepEqual(holder.steps[2]?.dependsOn, ["a", "b"]);
+
+    const blocked = await registry.dispatch(
+      "complete_step",
+      { id: "c", status: "done" },
+      ctx,
+    );
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.content, /dependencies unfinished/);
+
+    for (const id of ["a", "b", "c"]) {
+      const step = await registry.dispatch(
+        "complete_step",
+        { id, status: "done" },
+        ctx,
+      );
+      assert.notEqual(step.isError, true);
+    }
+    assert.deepEqual(
+      holder.steps.map((step) => step.status),
+      ["done", "done", "done"],
+    );
+  });
 });

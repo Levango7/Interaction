@@ -21,6 +21,11 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 - 与验证器/子代理同口径：摘要 side-call 只入账，不单发 `usage.updated`。
 - 测试：`context-summary.test.ts` 新增 2 条（摘要+主模型合计超预算中止、空摘要返回 usage 仍入账并受预算约束）；`agent/README.md` 修正过期说明。
 
+### 2026-12-30 · **PLAN-1：计划依赖环校验**
+
+- `agent/server/src/plan-tool.ts` 的 `plan_set` 在落库前用三色 DFS 校验 `dependsOn`：直接循环（A↔B）与多节点循环都会被拒绝，错误信息列出环路径（如 `a -> c -> b -> a`），且不会调用 `updatePlan` 留下死锁计划；合法 DAG 行为不变。
+- 测试：`plan-tool.test.ts` 新增 2 条（直接/多节点循环拒绝且不落库、合法 DAG 仍可保存并按依赖顺序完成）；`agent/README.md` 工具表补充说明。
+
 ### 2026-12-30 · **验证器模型用量入账：补 #148 的「verifier 臂 token 下限」缺口**
 
 - `verifyWithModel` 在验证器返回 `response.usage` 时照实落 `usage_records`（`message_id = verifier:<uuid>`）并按 `pricing` 累计本 run 的 `accumulatedCost`（受 `costBudget` 约束）；与 #146 的子代理用量同口径——只入账，不单发 `usage.updated`（`usage.updated` 仍是「主循环最近一次模型回报」语义）。
