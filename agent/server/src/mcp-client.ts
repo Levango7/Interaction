@@ -7,8 +7,9 @@
  *     tools/call 一次都不重放（避免重复执行副作用）。
  *   - 延迟读数：每条腿记录墙钟毫秒，进指标。
  *
- * 传输层最小实现：stdio 用子进程 stdin/stdout 传 JSON-RPC 行；
- * HTTP 用 fetch POST（SSE 流留后续）。
+ * 传输层实现：stdio 用子进程 stdin/stdout 传 JSON-RPC 行；
+ * HTTP 用 fetch POST，响应支持 application/json 与 text/event-stream
+ * （Streamable HTTP）；服务端返回的 mcp-session-id 会在后续请求回传。
  */
 import { spawn } from "node:child_process";
 import type { ExternalToolSpec } from "./types.js";
@@ -87,6 +88,132 @@ async function readTextCapped(
   return Buffer.concat(chunks).toString("utf8");
 }
 
+function isJsonRpcResponseFor(
+  value: unknown,
+  expectedId: number,
+): value is JsonRpcResponse {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return record.jsonrpc === "2.0" && record.id === expectedId;
+}
+
+/**
+ * 读取 text/event-stream 响应，直到拿到匹配本次请求 id 的 JSON-RPC 响应。
+ * 事件里的通知、注释与心跳会被跳过；响应到达后立即取消读取（服务端可能保持流）。
+ */
+async function readSseResponse(
+  response: Response,
+  expectedId: number,
+  maxBytes: number,
+): Promise<JsonRpcResponse> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("mcp http sse response has no body");
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let totalBytes = 0;
+  let done = false;
+  let dataLines: string[] = [];
+
+  const takeEvent = (): JsonRpcResponse | null => {
+    if (dataLines.length === 0) return null;
+    const data = dataLines.join("\n");
+    dataLines = [];
+    if (!data.trim()) return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      throw new Error("mcp http invalid sse json response");
+    }
+    const events = Array.isArray(parsed) ? parsed : [parsed];
+    for (const event of events) {
+      if (isJsonRpcResponseFor(event, expectedId)) return event;
+    }
+    return null;
+  };
+
+  const consumeLine = (line: string): JsonRpcResponse | null => {
+    if (line === "") return takeEvent();
+    if (line.startsWith(":")) return null;
+    const colon = line.indexOf(":");
+    const field = colon === -1 ? line : line.slice(0, colon);
+    let value = colon === -1 ? "" : line.slice(colon + 1);
+    if (value.startsWith(" ")) value = value.slice(1);
+    if (field === "data") dataLines.push(value);
+    return null;
+  };
+
+  try {
+    while (!done) {
+      const next = await reader.read();
+      if (next.value) {
+        totalBytes += next.value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new Error("mcp http response too large");
+        }
+      }
+      if (next.done) {
+        buffer += decoder.decode();
+        done = true;
+      } else {
+        buffer += decoder.decode(next.value, { stream: true });
+      }
+      for (;;) {
+        let end = -1;
+        let skip = 1;
+        let waitForCrLf = false;
+        for (let index = 0; index < buffer.length; index += 1) {
+          const code = buffer.charCodeAt(index);
+          if (code === 10) {
+            end = index;
+            skip = 1;
+            break;
+          }
+          if (code === 13) {
+            if (index + 1 === buffer.length && !done) {
+              waitForCrLf = true;
+              break;
+            }
+            end = index;
+            skip = buffer.charCodeAt(index + 1) === 10 ? 2 : 1;
+            break;
+          }
+        }
+        if (waitForCrLf) break;
+        if (end < 0) {
+          if (done && buffer.length > 0) {
+            const line = buffer;
+            buffer = "";
+            const result = consumeLine(line) ?? takeEvent();
+            if (result) {
+              await reader.cancel().catch(() => undefined);
+              return result;
+            }
+          }
+          break;
+        }
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + skip);
+        const result = consumeLine(line);
+        if (result) {
+          await reader.cancel().catch(() => undefined);
+          return result;
+        }
+      }
+    }
+    const result = takeEvent();
+    if (result) return result;
+    throw new Error("mcp http sse stream ended without response");
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* 已取消/释放 */
+    }
+  }
+}
+
 export class McpClient {
   private readonly config: McpServerConfig;
   private readonly timeoutMs: number;
@@ -98,6 +225,7 @@ export class McpClient {
   >();
   private buffer = "";
   private initialized = false;
+  private sessionId: string | null = null;
   readonly latency: McpLatency = {
     initializeMs: 0,
     listToolsMs: 0,
@@ -175,6 +303,7 @@ export class McpClient {
     }
     this.initialized = false;
     this.buffer = "";
+    this.sessionId = null;
   }
 
   private async request(
@@ -358,6 +487,7 @@ export class McpClient {
       accept: "application/json, text/event-stream",
     };
     if (this.config.token) headers.authorization = "Bearer " + this.config.token;
+    if (this.sessionId) headers["mcp-session-id"] = this.sessionId;
     const response = await fetch(this.config.url ?? "", {
       method: "POST",
       headers,
@@ -367,13 +497,21 @@ export class McpClient {
     if (!response.ok) {
       throw new Error("mcp http " + String(response.status));
     }
-    const text = await readTextCapped(response, MAX_MCP_RESPONSE_BYTES);
+    const sessionId = response.headers.get("mcp-session-id");
+    const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
     let body: JsonRpcResponse;
-    try {
-      body = JSON.parse(text) as JsonRpcResponse;
-    } catch {
-      throw new Error("mcp http invalid json response");
+    if (contentType.includes("text/event-stream")) {
+      body = await readSseResponse(response, payload.id, MAX_MCP_RESPONSE_BYTES);
+    } else {
+      const text = await readTextCapped(response, MAX_MCP_RESPONSE_BYTES);
+      if (!text.trim()) throw new Error("mcp http empty json response");
+      try {
+        body = JSON.parse(text) as JsonRpcResponse;
+      } catch {
+        throw new Error("mcp http invalid json response");
+      }
     }
+    if (sessionId) this.sessionId = sessionId;
     if (body.error) {
       throw new Error("mcp error: " + body.error.message);
     }

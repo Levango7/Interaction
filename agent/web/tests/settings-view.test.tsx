@@ -1183,6 +1183,32 @@ describe("诚实占位说明卡", () => {
     await openGroup("功能");
     expect(findItem("终端").textContent).toContain("命令执行未启用");
   });
+
+  it("hooks 已配置时钩子项显示可用、不再挂未接入占位卡", async () => {
+    renderSettings({
+      health: { ...onlineHealth, hooks: { enabled: true, count: 2 } },
+    });
+    await openGroup("Agent");
+    expect(
+      document.querySelector(
+        '[data-testid="placeholder-note"][data-category="hooks"]',
+      ),
+    ).toBeNull();
+    const item = findItem("钩子");
+    expect(item.className).not.toContain("is-unavailable");
+    expect(item.textContent).toContain("可用");
+  });
+
+  it("hooks 未配置时钩子项仍诚实标未接入", async () => {
+    renderSettings();
+    await openGroup("Agent");
+    expect(findItem("钩子").textContent).toContain("未接入");
+    expect(
+      document.querySelector(
+        '[data-testid="placeholder-note"][data-category="hooks"]',
+      ),
+    ).not.toBeNull();
+  });
 });
 
 describe("跳转文案统一", () => {

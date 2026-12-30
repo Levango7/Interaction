@@ -6,6 +6,7 @@ import type { Health, ToolCatalogEntry } from "./types.js";
  */
 export interface Capabilities {
   shell: boolean;
+  hooks: boolean;
   subagent: boolean;
   worktree: boolean;
   memory: boolean;
@@ -21,6 +22,8 @@ export function deriveCapabilities(
   return {
     /* health.shell.enabled 与内核是否注册 shell_run 同源（都由执行器配置决定）。 */
     shell: health?.shell?.enabled === true,
+    /* 钩子由 AGENT_HOOKS 配置；health.hooks.enabled 来自内核 /api/health。 */
+    hooks: health?.hooks?.enabled === true,
     subagent: names.has("spawn_agent") || names.has("spawn_agents_parallel"),
     worktree: names.has("git_worktree_add"),
     memory: names.has("remember") || names.has("recall"),

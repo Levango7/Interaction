@@ -64,6 +64,7 @@ describe("功能面板", () => {
         onOpenView={vi.fn()}
         capabilities={{
           shell: true,
+          hooks: true,
           subagent: true,
           worktree: true,
           memory: true,

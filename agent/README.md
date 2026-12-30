@@ -145,6 +145,7 @@ as default when a primary key is configured; otherwise the first extra becomes d
 | `AGENT_WEB_DIR` | *(relative to the kernel build)* | Absolute path to the built web UI. Defaults to `../../web/dist` relative to the kernel entry. **Set this explicitly** when the kernel and the UI live in different directories (the desktop app does) |
 | `AGENT_PORT` | `18787` | `0` lets the OS pick a free port; the kernel then **prints the actual port** on stdout (`[prism-agent] listening on http://127.0.0.1:<port>`). Hosts should read that line rather than guessing a port |
 | `AGENT_DEMO_MODEL=1` | unset | Force the demo model |
+| `AGENT_HOOKS` | unset | JSON array of **lifecycle hooks**: `{event:"tool.before"\|"tool.after"\|"run.completed"\|"run.failed", match?: toolName\|"*", command, timeoutMs?}`. `tool.before` runs **before** an approval is requested and is fail-closed (non-zero exit / timeout → the call is denied with `hook_denied`, stderr's first line becomes the reason, audited as `hook.tool_denied`). Other events are non-blocking notifications. Hook commands run through the system shell with the kernel's privileges — configure trusted commands only. Invalid JSON/schema fails startup. `/api/health` reports `hooks: {enabled, count}` |
 
 ### Bearer token in the browser
 
@@ -375,6 +376,9 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
   (`AGENT_MCP_SERVERS`) with no management UI yet; plugin registry/skill drafts are not fully
   surfaced; web search, memory, notes and subagents exist as kernel tools with partial UI
   management surfaces. Diff/undo and multi-user isolation are not implemented yet.
+- MCP HTTP transport accepts both `application/json` and `text/event-stream` (Streamable HTTP)
+  responses, parses SSE incrementally until the matching JSON-RPC response arrives, and echoes
+  the server's `mcp-session-id` on later requests. Stdio transport remains supported.
 - Token accounting surfaces the model-reported `usage`; context is trimmed to a token budget, and
   old turns dropped over budget are folded into a persisted rolling model summary. Summary,
   verifier and subagent model calls record their real `usage` and count toward the run cost

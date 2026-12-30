@@ -177,6 +177,7 @@ const kernel = new AgentKernel({
   ...(verifierModel ? { verifier: { model: verifierModel } } : {}),
   ...(config.autoResume ? { autoResume: config.autoResume } : {}),
   ...(config.model.pricing ? { pricing: config.model.pricing } : {}),
+  ...(config.hooks.length > 0 ? { hooks: config.hooks } : {}),
   audit,
 });
 
@@ -483,6 +484,7 @@ async function route(
       ],
       workspace: path.basename(config.workspaceRoot),
       shell: { enabled: Boolean(config.shellExecutor) },
+      hooks: { enabled: config.hooks.length > 0, count: config.hooks.length },
       uptimeMs: Date.now() - startedAt,
     });
     return;
