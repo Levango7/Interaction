@@ -75,6 +75,8 @@ export interface Health {
   provider?: { id: string; label: string };
   providers?: Array<{ id: string; label: string; active: boolean }>;
   shell?: { enabled: boolean };
+  /** 生命周期钩子（AGENT_HOOKS）；enabled=已配置 hook，count=条数。 */
+  hooks?: { enabled: boolean; count?: number };
   workspace: string;
   workspaceRoot?: string;
   uptimeMs: number;
