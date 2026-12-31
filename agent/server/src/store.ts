@@ -32,6 +32,7 @@ import type {
   ToolStat,
   FailureMode,
   FailureModeCluster,
+  McpServerRecord,
   Workspace,
   WorkspaceChange,
   WorkingFile,
@@ -136,6 +137,25 @@ function mapSchedule(row: SqlRow): Schedule {
     enabled: asNumber(row.enabled) === 1,
     goal: asString(row.goal),
     lastFiredAt: row.last_fired_at ? asNumber(row.last_fired_at) : null,
+    createdAt: asNumber(row.created_at),
+    updatedAt: asNumber(row.updated_at),
+  };
+}
+
+function mapMcpServer(row: SqlRow): McpServerRecord {
+  const parsedArgs = parseJson<string[]>(row.args, []);
+  return {
+    name: asString(row.name),
+    transport: asString(row.transport) === "http" ? "http" : "stdio",
+    command: typeof row.command === "string" ? row.command : null,
+    args: Array.isArray(parsedArgs) ? parsedArgs.map(String) : [],
+    url: typeof row.url === "string" ? row.url : null,
+    token: typeof row.token === "string" ? row.token : null,
+    timeoutMs:
+      row.timeout_ms === null || row.timeout_ms === undefined
+        ? null
+        : asNumber(row.timeout_ms),
+    enabled: asNumber(row.enabled) === 1,
     createdAt: asNumber(row.created_at),
     updatedAt: asNumber(row.updated_at),
   };
@@ -685,6 +705,20 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_workspace_changes_session
     ON workspace_changes(session_id, created_at)`,
+  /* MCP 服务器持久化配置（MCP-2）：管理 UI 增删改的服务器落这里；与 env 的
+     AGENT_MCP_SERVERS 合并生效。token 只存库、API 只回 tokenSet。 */
+  `CREATE TABLE IF NOT EXISTS mcp_servers (
+    name TEXT PRIMARY KEY,
+    transport TEXT NOT NULL,
+    command TEXT,
+    args TEXT NOT NULL DEFAULT '[]',
+    url TEXT,
+    token TEXT,
+    timeout_ms INTEGER,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
   /* 跨会话累计的模型调用真实 usage。纯追加事件日志：不建 version/deleted_at。
      message_id UNIQUE 作幂等键（防 recovery 重放 / 重复 emit），INSERT OR IGNORE。 */
   `CREATE TABLE IF NOT EXISTS usage_records (
@@ -2205,6 +2239,69 @@ export class AgentStore {
     this.db
       .prepare(`UPDATE schedules SET last_fired_at = ?, updated_at = ? WHERE id = ?`)
       .run(firedAt, firedAt, id);
+  }
+
+  listMcpServers(): McpServerRecord[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM mcp_servers ORDER BY created_at ASC, name ASC`)
+      .all() as SqlRow[];
+    return rows.map(mapMcpServer);
+  }
+
+  getMcpServer(name: string): McpServerRecord | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM mcp_servers WHERE name = ?`)
+      .get(name) as SqlRow | undefined;
+    return row ? mapMcpServer(row) : undefined;
+  }
+
+  saveMcpServer(input: {
+    name: string;
+    transport: McpServerRecord["transport"];
+    command: string | null;
+    args: string[];
+    url: string | null;
+    token: string | null;
+    timeoutMs: number | null;
+    enabled: boolean;
+  }): McpServerRecord {
+    const now = Date.now();
+    const existing = this.getMcpServer(input.name);
+    this.db
+      .prepare(
+        `INSERT INTO mcp_servers
+         (name, transport, command, args, url, token, timeout_ms, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(name) DO UPDATE SET
+           transport = excluded.transport,
+           command = excluded.command,
+           args = excluded.args,
+           url = excluded.url,
+           token = excluded.token,
+           timeout_ms = excluded.timeout_ms,
+           enabled = excluded.enabled,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        input.name,
+        input.transport,
+        input.command,
+        JSON.stringify(input.args),
+        input.url,
+        input.token,
+        input.timeoutMs,
+        input.enabled ? 1 : 0,
+        existing?.createdAt ?? now,
+        now,
+      );
+    return this.getMcpServer(input.name) as McpServerRecord;
+  }
+
+  deleteMcpServer(name: string): boolean {
+    const result = this.db
+      .prepare(`DELETE FROM mcp_servers WHERE name = ?`)
+      .run(name);
+    return Number(result.changes) > 0;
   }
 
   /** 写类工具成功时追加一条可撤销变更（DIFF-1）。 */

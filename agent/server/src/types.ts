@@ -139,6 +139,28 @@ export interface WorkspaceChange {
   revertedAt: number | null;
 }
 
+/** 持久化的 MCP 服务器配置（mcp_servers 表；token 仅存库，API 只回 tokenSet）。 */
+export interface McpServerRecord {
+  name: string;
+  transport: "stdio" | "http";
+  command: string | null;
+  args: string[];
+  url: string | null;
+  token: string | null;
+  timeoutMs: number | null;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** 内核侧 MCP 服务器运行状态（连接结果/已注册工具/错误）。 */
+export interface McpServerRuntimeStatus {
+  name: string;
+  connected: boolean;
+  tools: string[];
+  error?: string;
+}
+
 export interface ToolCall {
   id: string;
   name: string;

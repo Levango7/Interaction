@@ -143,6 +143,11 @@
 | POST | `/api/approvals/:id` | `{ decision: "approve"\|"reject", reason? }` |
 | POST | `/api/runs/:id/cancel` | 中断 run |
 | GET | `/api/tools` | 工具元数据（含 `requiresApproval` / `readOnly` / `source` 与四档模式派生事实） |
+| GET | `/api/mcp/servers` | MCP 服务器列表：env `AGENT_MCP_SERVERS` 只读展示（`source:"env"`，缺省名 `env-N`）+ 持久化配置（`source:"store"`）；带运行状态 `{connected,tools,error?}` 与 `tokenSet`（token 不回显） |
+| POST | `/api/mcp/servers` | 新增持久化 MCP 服务器 `{ name, transport:"stdio"\|"http", command?, args?, url?, token?, timeoutMs?, enabled? }` 并立即连接；201 返回 `{server}`；400 `invalid_mcp_server`、409 `mcp_server_exists` |
+| PATCH | `/api/mcp/servers/:name` | 修改持久化服务器（省略 `token` 保持原值、`""`/`null` 清空；`enabled` 启停即连/断）；env 服务器 409 `mcp_server_readonly` |
+| DELETE | `/api/mcp/servers/:name` | 删除持久化服务器并注销其工具；env 服务器 409 `mcp_server_readonly`；不存在 404 `mcp_server_not_found` |
+| POST | `/api/mcp/servers/:name/reconnect` | 重连并重新发现工具（env 或持久化服务器；已停用的持久化服务器 409 `mcp_server_disabled`） |
 | GET | `/api/export` | 用户数据备份快照：`schemaVersion` / `exportedAt` / projects / workspaces / sessions / messages / tasks / memories / notes / schedules / skills / workingStates / usage / truncated；**不含**密钥、令牌、宿主凭据、审批记录与事件流；messages 2 万、memories/notes 5 千有界截断并标记；导出写审计 `export.created` |
 | GET | `/api/memories?limit=` | 跨作用域长期记忆列表（管理面板用；按更新时间倒序，limit 缺省 100 / 上限 500） |
 | DELETE | `/api/memories/:id` | 删除一条记忆并写审计（不存在 404 `not_found`） |
@@ -183,6 +188,11 @@
 | `host_not_allowed` / `origin_not_allowed` | 403 | Host allowlist / Origin 校验失败 |
 | `workspace_root_not_allowed` | 403 | 工作区根越出 `AGENT_WORKSPACE` 且策略拒绝 |
 | `not_found` | 404 | 会话/任务/审批/草稿/路由不存在 |
+| `mcp_server_not_found` | 404 | MCP 服务器（持久化配置）不存在 |
+| `invalid_mcp_server` | 400 | MCP 服务器配置非法（name/transport/command/args/url/token/timeoutMs/enabled） |
+| `mcp_server_exists` | 409 | MCP 服务器名称已存在（含 env 派生名） |
+| `mcp_server_readonly` | 409 | 试图修改/删除 env `AGENT_MCP_SERVERS` 配置的只读服务器 |
+| `mcp_server_disabled` | 409 | 对已停用的持久化 MCP 服务器请求重连 |
 | `busy` | 409 | 会话已有活动 run / 删除运行中的会话 / 运行中撤销变更 |
 | `conflict` / `already_reverted` / `not_revertable` | 409 | 撤销工作区变更失败：文件已被再改或原位已存在 / 已撤销过 / 该变更不可撤销（`.trash` 内永久删除、非文本快照等） |
 | `already_resolved` / `stale_approval` | 409 | 审批已被处理 / 审批不属于当前活动 run |
@@ -224,6 +234,7 @@
 | `GET /api/sessions/:id/context` | 上下文占用快照：token 估算 / 预算 / 窗口内条数 / 最近一次模型 usage | 新增端点，既有端点零改动 |
 | `GET /api/sessions/:id/changes` · `POST /api/sessions/:id/changes/:changeId/revert` | **工作区变更账本与撤销（DIFF-1）**：写类工具（write/edit/move/delete）成功时落一条变更记录（before/after 全文快照只对 ≤200 KB 文本文件；move 记 `fromPath`，delete 记 `trashedTo`）；撤销做冲突检查（当前文件内容必须仍等于记录的 `afterText`）后恢复原状并落审计 `workspace.change_reverted`；运行中不可撤销 | 新增端点；不改写工具与审批语义；`workspace.changed` 事件供 UI 实时更新 |
 | `GET /api/audit?limit=` | 内核级审计（外部工作区根），倒序取最新 | 新增端点；审计事件挂在保留 session id `__audit__` 下，不混进任何会话流 |
+| MCP 服务器管理（MCP-2） | `GET/POST /api/mcp/servers`、`PATCH/DELETE /api/mcp/servers/:name`、`POST /api/mcp/servers/:name/reconnect`：持久化配置存 SQLite `mcp_servers` 表，与 env `AGENT_MCP_SERVERS` 合并生效（env 只读，缺省名 `env-N`）；新增/修改/启停/删除/重连立即热生效（内核按服务器名跟踪 client 与其工具，移除即注销工具）；API 不回显 token，只返回 `tokenSet`（省略 token 保持、`""` 清空）；落审计 `mcp.server_added`/`mcp.server_updated`/`mcp.server_removed`/`mcp.server_reconnected` | 新增端点/表/错误码；旧 env 配置语义不变 |
 | 事件 `usage.updated` | 模型回报 usage 后立即下发；**模型没报就不发**（不给假数）；子代理模型 usage 以父 run id 记入 `usage_records` 并累计进父 run `costBudget`；验证器模型 usage 同样落 `usage_records`（`message_id = verifier:<uuid>`）并累计进本 run `costBudget`；上下文滚动摘要模型 usage 落 `usage_records`（`message_id = context-summary:<uuid>`）、累计进本 run `costBudget`（超预算中止主 run）；子代理、验证器与摘要 side-call 都不单发 `usage.updated` | 客户端必须容忍未知事件（现有 `useAgent.ts` 已是忽略式处理） |
 | 事件 `audit.log` | 审计条目 | 同上 |
 | 事件 `workspace.changed` | 写类工具成功并记入变更账本后广播 `{ change }`（含 before/after 文本、`fromPath`/`trashedTo`、`revertedAt:null`） | 新增事件；客户端按「未知事件忽略」处理 |

@@ -27,6 +27,13 @@ import {
   WorkspaceChangeError,
   revertWorkspaceChange,
 } from "./workspace-changes.js";
+import {
+  McpServerInputError,
+  envMcpServers,
+  mcpConfigFromRecord,
+  parseMcpServerCreate,
+  parseMcpServerPatch,
+} from "./mcp-servers.js";
 import { describeTools, isPermissionMode } from "./permission-policy.js";
 import { AUDIT_SESSION_ID } from "./types.js";
 import type { ContentPart, ModelClient, PermissionMode } from "./types.js";
@@ -155,6 +162,16 @@ if (config.verifierModel && !verifierModel) {
   );
 }
 
+const envMcpServerList = envMcpServers(config.mcpServers);
+const envMcpNames = new Set(envMcpServerList.map((server) => server.name));
+const combinedMcpServers = [
+  ...envMcpServerList,
+  ...store
+    .listMcpServers()
+    .filter((record) => record.enabled)
+    .map((record) => mcpConfigFromRecord(record)),
+];
+
 const kernel = new AgentKernel({
   store,
   bus,
@@ -171,7 +188,7 @@ const kernel = new AgentKernel({
   maxSteps: config.maxSteps,
   maxContextMessages: config.maxContextMessages,
   maxConcurrent: config.maxConcurrent,
-  ...(config.mcpServers ? { mcpServers: config.mcpServers } : {}),
+  ...(combinedMcpServers.length > 0 ? { mcpServers: combinedMcpServers } : {}),
   contextTokenBudget: config.contextTokenBudget,
   maxToolResultChars: config.maxToolResultChars,
   maxRunDurationMs: config.maxRunDurationMs,
@@ -185,6 +202,84 @@ const kernel = new AgentKernel({
   ...(config.requireStepEvidence ? { requireStepEvidence: true } : {}),
   audit,
 });
+
+type McpServerView = {
+  name: string;
+  transport: "stdio" | "http";
+  source: "env" | "store";
+  command?: string;
+  args?: string[];
+  url?: string;
+  tokenSet: boolean;
+  timeoutMs?: number;
+  enabled: boolean;
+  connected: boolean;
+  tools: string[];
+  error?: string;
+};
+
+/** MCP 管理视图：env 配置（只读）+ 持久化配置（可编辑），合并内核运行状态。 */
+function mcpServerViews(): McpServerView[] {
+  const statusByName = new Map(
+    kernel.listMcpServerStatus().map((status) => [status.name, status]),
+  );
+  const views: McpServerView[] = [];
+  for (const server of envMcpServerList) {
+    const status = statusByName.get(server.name);
+    views.push({
+      name: server.name,
+      transport: server.transport,
+      source: "env",
+      ...(server.command ? { command: server.command } : {}),
+      ...(server.args?.length ? { args: [...server.args] } : {}),
+      ...(server.url ? { url: server.url } : {}),
+      tokenSet: Boolean(server.token),
+      ...(typeof server.timeoutMs === "number"
+        ? { timeoutMs: server.timeoutMs }
+        : {}),
+      enabled: true,
+      connected: status?.connected ?? false,
+      tools: status?.tools ?? [],
+      ...(status?.error ? { error: status.error } : {}),
+    });
+  }
+  for (const record of store.listMcpServers()) {
+    const status = statusByName.get(record.name);
+    views.push({
+      name: record.name,
+      transport: record.transport,
+      source: "store",
+      ...(record.command ? { command: record.command } : {}),
+      ...(record.args.length ? { args: [...record.args] } : {}),
+      ...(record.url ? { url: record.url } : {}),
+      tokenSet: Boolean(record.token),
+      ...(record.timeoutMs !== null ? { timeoutMs: record.timeoutMs } : {}),
+      enabled: record.enabled,
+      connected: status?.connected ?? false,
+      tools: status?.tools ?? [],
+      ...(status?.error ? { error: status.error } : {}),
+    });
+  }
+  return views;
+}
+
+async function applyStoredMcpServer(name: string): Promise<void> {
+  const record = store.getMcpServer(name);
+  if (!record || !record.enabled) {
+    kernel.removeMcpServer(name);
+    return;
+  }
+  await kernel.reloadMcpServer(name, mcpConfigFromRecord(record));
+}
+
+function decodePathSegment(raw: string | undefined): string {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
 
 // Web 界面目录：默认按「内核 dist 与 web 平级」的相对布局找（仓库内与 npm 包通用），
 // 但**允许用 AGENT_WEB_DIR 覆盖**——桌面端把内核与界面打进不同目录（resources/kernel
@@ -592,6 +687,131 @@ async function route(
     /* P0-B2：发布工具事实 + 按模式预导出的派生结果，前端不重算策略。 */
     sendOk(response, { tools: describeTools(tools.list()) });
     return;
+  }
+
+  if (pathname === "/api/mcp/servers" && method === "GET") {
+    sendOk(response, { servers: mcpServerViews() });
+    return;
+  }
+
+  if (pathname === "/api/mcp/servers" && method === "POST") {
+    try {
+      const body = objectBody(await readBody(request, config.bodyLimitBytes));
+      const existingNames = new Set<string>([
+        ...envMcpNames,
+        ...store.listMcpServers().map((server) => server.name),
+      ]);
+      const input = parseMcpServerCreate(body, existingNames);
+      const record = store.saveMcpServer(input);
+      await applyStoredMcpServer(record.name);
+      audit("mcp.server_added", {
+        name: record.name,
+        transport: record.transport,
+      });
+      sendOk(
+        response,
+        { server: mcpServerViews().find((item) => item.name === record.name) },
+        201,
+      );
+    } catch (error) {
+      if (error instanceof McpServerInputError) {
+        sendError(response, error.status, error.code, error.message);
+        return;
+      }
+      throw error;
+    }
+    return;
+  }
+
+  const mcpReconnectMatch = pathname.match(
+    /^\/api\/mcp\/servers\/([^/]+)\/reconnect$/,
+  );
+  if (mcpReconnectMatch && method === "POST") {
+    const name = decodePathSegment(mcpReconnectMatch[1]);
+    const stored = store.getMcpServer(name);
+    const envServer = envMcpServerList.find((server) => server.name === name);
+    if (!stored && !envServer) {
+      sendError(response, 404, "mcp_server_not_found", "MCP server not found");
+      return;
+    }
+    if (stored && !stored.enabled) {
+      sendError(
+        response,
+        409,
+        "mcp_server_disabled",
+        "enable the MCP server before reconnecting",
+      );
+      return;
+    }
+    if (stored) await applyStoredMcpServer(name);
+    else if (envServer) await kernel.reloadMcpServer(name, envServer);
+    audit("mcp.server_reconnected", { name });
+    sendOk(response, {
+      server: mcpServerViews().find((item) => item.name === name),
+    });
+    return;
+  }
+
+  const mcpServerMatch = pathname.match(/^\/api\/mcp\/servers\/([^/]+)$/);
+  if (mcpServerMatch) {
+    const name = decodePathSegment(mcpServerMatch[1]);
+    if (method === "PATCH") {
+      const existing = store.getMcpServer(name);
+      if (!existing) {
+        if (envMcpNames.has(name)) {
+          sendError(
+            response,
+            409,
+            "mcp_server_readonly",
+            "env-configured MCP server is read-only",
+          );
+        } else {
+          sendError(response, 404, "mcp_server_not_found", "MCP server not found");
+        }
+        return;
+      }
+      try {
+        const body = objectBody(await readBody(request, config.bodyLimitBytes));
+        const patch = parseMcpServerPatch(existing, body);
+        const record = store.saveMcpServer(patch);
+        await applyStoredMcpServer(record.name);
+        audit("mcp.server_updated", {
+          name: record.name,
+          transport: record.transport,
+          enabled: record.enabled,
+        });
+        sendOk(response, {
+          server: mcpServerViews().find((item) => item.name === record.name),
+        });
+      } catch (error) {
+        if (error instanceof McpServerInputError) {
+          sendError(response, error.status, error.code, error.message);
+          return;
+        }
+        throw error;
+      }
+      return;
+    }
+    if (method === "DELETE") {
+      if (envMcpNames.has(name)) {
+        sendError(
+          response,
+          409,
+          "mcp_server_readonly",
+          "env-configured MCP server is read-only",
+        );
+        return;
+      }
+      const deleted = store.deleteMcpServer(name);
+      if (!deleted) {
+        sendError(response, 404, "mcp_server_not_found", "MCP server not found");
+        return;
+      }
+      kernel.removeMcpServer(name);
+      audit("mcp.server_removed", { name });
+      sendOk(response, { deleted: true });
+      return;
+    }
   }
 
   if (pathname === "/api/memories" && method === "GET") {
@@ -1802,8 +2022,8 @@ server.listen(config.port, config.host, async () => {
   if (!fs.existsSync(webDist)) {
     console.log("[prism-agent] web/dist not found; run the Vite dev server on :5173");
   }
-  // MCP 服务器：连接并注册工具（失败不阻断启动）。
-  if (config.mcpServers && config.mcpServers.length > 0) {
+  // MCP 服务器：连接并注册工具（env 配置 + 管理 UI 持久化配置；失败不阻断启动）。
+  if (combinedMcpServers.length > 0) {
     const mcp = await kernel.connectMcpServers();
     console.log(
       "[prism-agent] mcp connected=" +

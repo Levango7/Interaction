@@ -1,9 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../src/lib/api.js";
 import { ExtensionsView } from "../src/components/ExtensionsView.js";
-import type { SkillDraft } from "../src/lib/types.js";
+import type { McpServerView, SkillDraft } from "../src/lib/types.js";
 
 vi.mock("../src/lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/api.js")>();
@@ -15,6 +15,11 @@ vi.mock("../src/lib/api.js", async (importOriginal) => {
     approveSkillDraft: vi.fn(),
     rejectSkillDraft: vi.fn(),
     deleteSkillDraft: vi.fn(),
+    getMcpServers: vi.fn(),
+    createMcpServer: vi.fn(),
+    updateMcpServer: vi.fn(),
+    deleteMcpServer: vi.fn(),
+    reconnectMcpServer: vi.fn(),
   };
 });
 
@@ -56,8 +61,36 @@ const approvedDraft: SkillDraft = {
   status: "approved",
 };
 
+const envMcpServer: McpServerView = {
+  name: "env-1",
+  transport: "http",
+  source: "env",
+  url: "http://127.0.0.1:9001/env",
+  tokenSet: false,
+  enabled: true,
+  connected: true,
+  tools: ["mcp_env_echo"],
+};
+
+const storeMcpServer: McpServerView = {
+  name: "demo",
+  transport: "http",
+  source: "store",
+  url: "http://127.0.0.1:9002/mcp",
+  tokenSet: true,
+  timeoutMs: 5000,
+  enabled: true,
+  connected: true,
+  tools: ["mcp_demo_echo"],
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.getMcpServers).mockResolvedValue({ servers: [] });
+  vi.mocked(api.createMcpServer).mockResolvedValue({ server: storeMcpServer });
+  vi.mocked(api.updateMcpServer).mockResolvedValue({ server: storeMcpServer });
+  vi.mocked(api.deleteMcpServer).mockResolvedValue({ deleted: true });
+  vi.mocked(api.reconnectMcpServer).mockResolvedValue({ server: storeMcpServer });
   vi.mocked(api.listSkillDrafts).mockImplementation(async (status) => ({
     drafts: status === "pending" ? [pendingDraft] : [approvedDraft],
   }));
@@ -169,5 +202,111 @@ describe("扩展页", () => {
         "没有已连接的 MCP 工具（检查 AGENT_MCP_SERVERS 配置与服务器可达性）",
       ),
     ).toBeNull();
+  });
+
+  it("MCP 页列出服务器（env 只读 / store 可编辑）并可新增与编辑", async () => {
+    vi.mocked(api.getMcpServers).mockResolvedValue({
+      servers: [envMcpServer, storeMcpServer],
+    });
+    render(<ExtensionsView tools={tools} />);
+    await userEvent.click(screen.getByRole("tab", { name: /MCP/ }));
+
+    expect(await screen.findByText("env-1")).toBeInTheDocument();
+    expect(screen.getByText("demo")).toBeInTheDocument();
+    expect(screen.getByText("环境变量")).toBeInTheDocument();
+    expect(screen.getByText("已保存")).toBeInTheDocument();
+    expect(
+      screen.getByText("1 个工具：mcp_demo_echo"),
+    ).toBeInTheDocument();
+    /* env 服务器只读：没有编辑/停用/删除，只有重新连接 */
+    expect(
+      screen.queryByRole("button", { name: "编辑服务器 env-1" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "删除服务器 env-1" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "重新连接服务器 env-1" }),
+    ).toBeInTheDocument();
+
+    /* 新增 stdio 服务器 */
+    await userEvent.click(screen.getByRole("button", { name: "添加服务器" }));
+    const createForm = screen.getByRole("form", { name: "添加 MCP 服务器" });
+    await userEvent.type(within(createForm).getByLabelText("名称"), "fs");
+    await userEvent.type(within(createForm).getByLabelText("命令"), "npx");
+    fireEvent.change(within(createForm).getByLabelText("参数（每行一个）"), {
+      target: { value: "-y\nserver-fs" },
+    });
+    await userEvent.click(
+      within(createForm).getByRole("button", { name: "添加服务器" }),
+    );
+    await waitFor(() =>
+      expect(api.createMcpServer).toHaveBeenCalledWith({
+        name: "fs",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "server-fs"],
+        timeoutMs: null,
+      }),
+    );
+
+    /* 编辑 http 服务器：token 留空不发送 */
+    await userEvent.click(
+      screen.getByRole("button", { name: "编辑服务器 demo" }),
+    );
+    const editForm = screen.getByRole("form", { name: "编辑 MCP 服务器" });
+    const urlInput = within(editForm).getByLabelText("URL");
+    expect(urlInput).toHaveValue("http://127.0.0.1:9002/mcp");
+    fireEvent.change(urlInput, {
+      target: { value: "http://127.0.0.1:9002/new" },
+    });
+    await userEvent.click(
+      within(editForm).getByRole("button", { name: "保存修改" }),
+    );
+    await waitFor(() =>
+      expect(api.updateMcpServer).toHaveBeenCalledWith("demo", {
+        transport: "http",
+        url: "http://127.0.0.1:9002/new",
+        timeoutMs: 5000,
+      }),
+    );
+  });
+
+  it("MCP 页执行停用 / 重新连接 / 删除动作并刷新列表", async () => {
+    vi.mocked(api.getMcpServers).mockResolvedValue({
+      servers: [storeMcpServer],
+    });
+    vi.mocked(api.updateMcpServer).mockResolvedValue({
+      server: { ...storeMcpServer, enabled: false, connected: false },
+    });
+    render(<ExtensionsView tools={tools} />);
+    await userEvent.click(screen.getByRole("tab", { name: /MCP/ }));
+    await screen.findByText("demo");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "停用服务器 demo" }),
+    );
+    await waitFor(() =>
+      expect(api.updateMcpServer).toHaveBeenCalledWith("demo", {
+        enabled: false,
+      }),
+    );
+    expect(await screen.findByText("已停用「demo」")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "重新连接服务器 demo" }),
+    );
+    await waitFor(() =>
+      expect(api.reconnectMcpServer).toHaveBeenCalledWith("demo"),
+    );
+    expect(await screen.findByText("已重新连接「demo」")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "删除服务器 demo" }),
+    );
+    await waitFor(() =>
+      expect(api.deleteMcpServer).toHaveBeenCalledWith("demo"),
+    );
+    expect(await screen.findByText("已删除「demo」")).toBeInTheDocument();
   });
 });
