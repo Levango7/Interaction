@@ -2064,6 +2064,97 @@ button.task-launch-chip:hover {
   line-height: 1.5;
 }
 
+/* MCP 服务器管理（MCP-2） */
+.extension-row.mcp-server-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding-top: 10px;
+  padding-bottom: 6px;
+}
+
+.mcp-server-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mcp-server-head code {
+  flex: none;
+}
+
+.mcp-server-status {
+  color: var(--muted-2);
+  font-size: 10.5px;
+}
+
+.mcp-server-detail {
+  color: var(--muted);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.mcp-server-tools {
+  color: var(--muted-2);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.mcp-server-row .extension-actions {
+  margin-bottom: 0;
+}
+
+.mcp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.mcp-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.mcp-field input,
+.mcp-field select,
+.mcp-field textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.mcp-field textarea {
+  resize: vertical;
+  font-family: var(--mono);
+}
+
+@media (max-width: 640px) {
+  .mcp-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* 会话历史 / 归档 */
 .history-toolbar {
   display: flex;

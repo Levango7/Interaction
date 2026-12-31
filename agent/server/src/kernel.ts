@@ -28,6 +28,7 @@ import type {
   ModelClient,
   ModelMessage,
   ModelResponse,
+  McpServerRuntimeStatus,
   PermissionMode,
   PlanStep,
   PlanStepEvidence,
@@ -152,6 +153,14 @@ export interface StepEvidenceAudit {
   totalDone: number;
   withEvidence: number;
   missing: Array<{ stepId: string; title: string }>;
+}
+
+interface McpServerHandle {
+  config: McpServerConfig;
+  client: McpClient;
+  tools: string[];
+  connected: boolean;
+  error?: string;
 }
 
 export interface RunOptions {
@@ -665,7 +674,7 @@ export class AgentKernel {
   private readonly lastUsage = new Map<string, UsageSnapshot>();
   private readonly scheduler: RunScheduler;
   private readonly scheduleRunner: ScheduleRunner | null;
-  private readonly mcpClients: McpClient[] = [];
+  private readonly mcpHandles = new Map<string, McpServerHandle>();
 
   constructor(options: AgentKernelOptions) {
     this.store = options.store;
@@ -739,9 +748,15 @@ export class AgentKernel {
         : {}),
     });
     if (options.schedule?.enabled) this.scheduleRunner.start();
-    for (const server of options.mcpServers ?? []) {
-      this.mcpClients.push(new McpClient(server));
-    }
+    (options.mcpServers ?? []).forEach((server, index) => {
+      const name = server.name?.trim() || "env-" + String(index + 1);
+      this.mcpHandles.set(name, {
+        config: server,
+        client: new McpClient(server),
+        tools: [],
+        connected: false,
+      });
+    });
   }
 
   modelsInfo(): Array<{ name: string; demo: boolean }> {
@@ -1441,6 +1456,10 @@ export class AgentKernel {
 
   shutdown(): void {
     this.scheduleRunner?.stop();
+    for (const handle of this.mcpHandles.values()) {
+      handle.client.close();
+    }
+    this.mcpHandles.clear();
     for (const timer of this.autoResumeTimers.values()) {
       clearTimeout(timer);
     }
@@ -2631,34 +2650,88 @@ export class AgentKernel {
   }> {
     let connected = 0;
     let tools = 0;
-    for (const client of this.mcpClients) {
-      try {
-        const specs = await client.listTools();
-        let accepted = 0;
-        for (const definition of mcpToolDefinitions(
-          client,
-          specs,
-          "mcp",
-        )) {
-          /* MCP 工具名是外部输入：同名覆盖内置会让 run_code 白名单按名字
-             派发到 MCP 工具上，绕过审批/审计。重名一律拒绝，内置优先。 */
-          if (this.tools.get(definition.name)) {
-            this.audit("mcp.tool_name_rejected", {
-              name: definition.name,
-              reason: "name_collision",
-            });
-            continue;
-          }
-          this.tools.register(definition);
-          accepted += 1;
-        }
-        connected += 1;
-        tools += accepted;
-      } catch {
-        /* 单个 MCP 服务器不可达不阻断启动 */
-      }
+    for (const [name, handle] of this.mcpHandles) {
+      const status = await this.connectMcpHandle(name, handle);
+      if (status.connected) connected += 1;
+      tools += status.tools.length;
     }
     return { connected, tools };
+  }
+
+  /** 连接单台 MCP 服务器并注册其工具；失败记录 error 但不抛出（其他服务器继续）。 */
+  private async connectMcpHandle(
+    name: string,
+    handle: McpServerHandle,
+  ): Promise<McpServerRuntimeStatus> {
+    try {
+      const specs = await handle.client.listTools();
+      const accepted: string[] = [];
+      for (const definition of mcpToolDefinitions(handle.client, specs, name)) {
+        /* MCP 工具名是外部输入：同名覆盖内置会让 run_code 白名单按名字
+           派发到 MCP 工具上，绕过审批/审计。重名一律拒绝，内置优先。 */
+        if (this.tools.get(definition.name)) {
+          this.audit("mcp.tool_name_rejected", {
+            name: definition.name,
+            reason: "name_collision",
+            server: name,
+          });
+          continue;
+        }
+        this.tools.register(definition);
+        accepted.push(definition.name);
+      }
+      handle.tools = accepted;
+      handle.connected = true;
+      delete handle.error;
+      return { name, connected: true, tools: [...accepted] };
+    } catch (error) {
+      handle.tools = [];
+      handle.connected = false;
+      handle.error = error instanceof Error ? error.message : String(error);
+      return { name, connected: false, tools: [], error: handle.error };
+    }
+  }
+
+  /** 各 MCP 服务器的运行状态（连接结果 / 已注册工具 / 错误）。 */
+  listMcpServerStatus(): McpServerRuntimeStatus[] {
+    return [...this.mcpHandles.entries()].map(([name, handle]) => ({
+      name,
+      connected: handle.connected,
+      tools: [...handle.tools],
+      ...(handle.error ? { error: handle.error } : {}),
+    }));
+  }
+
+  private disposeMcpHandle(name: string): void {
+    const existing = this.mcpHandles.get(name);
+    if (!existing) return;
+    for (const toolName of existing.tools) this.tools.unregister(toolName);
+    existing.client.close();
+    this.mcpHandles.delete(name);
+  }
+
+  /**
+   * 添加/替换一台 MCP 服务器并立即生效（管理 UI 用）：先移除旧 client 与其工具，
+   * 再连接新配置。config 为 null 等价于移除。
+   */
+  async reloadMcpServer(
+    name: string,
+    config: McpServerConfig | null,
+  ): Promise<McpServerRuntimeStatus | null> {
+    this.disposeMcpHandle(name);
+    if (!config) return null;
+    const handle: McpServerHandle = {
+      config,
+      client: new McpClient({ ...config, name }),
+      tools: [],
+      connected: false,
+    };
+    this.mcpHandles.set(name, handle);
+    return this.connectMcpHandle(name, handle);
+  }
+
+  removeMcpServer(name: string): void {
+    this.disposeMcpHandle(name);
   }
 
   private buildModelMessages(

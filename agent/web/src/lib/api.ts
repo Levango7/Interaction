@@ -7,6 +7,8 @@ import type {
   GitProviderStatus,
   GitRepo,
   Health,
+  McpServerInput,
+  McpServerView,
   Memory,
   Note,
   PermissionMode,
@@ -219,6 +221,45 @@ export function getSchedules(sessionId?: string): Promise<{ schedules: Schedule[
     ? "?sessionId=" + encodeURIComponent(sessionId)
     : "";
   return request("/api/schedules" + query);
+}
+
+export function getMcpServers(): Promise<{ servers: McpServerView[] }> {
+  return request<{ servers: McpServerView[] }>("/api/mcp/servers");
+}
+
+export function createMcpServer(
+  input: McpServerInput,
+): Promise<{ server: McpServerView }> {
+  return request<{ server: McpServerView }>("/api/mcp/servers", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateMcpServer(
+  name: string,
+  patch: Partial<McpServerInput>,
+): Promise<{ server: McpServerView }> {
+  return request<{ server: McpServerView }>(
+    "/api/mcp/servers/" + encodeURIComponent(name),
+    { method: "PATCH", body: JSON.stringify(patch) },
+  );
+}
+
+export function deleteMcpServer(name: string): Promise<{ deleted: true }> {
+  return request<{ deleted: true }>(
+    "/api/mcp/servers/" + encodeURIComponent(name),
+    { method: "DELETE" },
+  );
+}
+
+export function reconnectMcpServer(
+  name: string,
+): Promise<{ server: McpServerView }> {
+  return request<{ server: McpServerView }>(
+    "/api/mcp/servers/" + encodeURIComponent(name) + "/reconnect",
+    { method: "POST" },
+  );
 }
 
 export function createSchedule(input: {

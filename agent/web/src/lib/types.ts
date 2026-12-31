@@ -215,6 +215,35 @@ export interface Schedule {
   updatedAt: number;
 }
 
+export type McpTransport = "stdio" | "http";
+
+/** MCP 服务器视图（/api/mcp/servers）：env 配置只读（source=env），持久化配置可编辑（source=store）。 */
+export interface McpServerView {
+  name: string;
+  transport: McpTransport;
+  source: "env" | "store";
+  command?: string;
+  args?: string[];
+  url?: string;
+  tokenSet: boolean;
+  timeoutMs?: number;
+  enabled: boolean;
+  connected: boolean;
+  tools: string[];
+  error?: string;
+}
+
+export interface McpServerInput {
+  name?: string;
+  transport: McpTransport;
+  command?: string;
+  args?: string[];
+  url?: string;
+  token?: string | null;
+  timeoutMs?: number | null;
+  enabled?: boolean;
+}
+
 export type WorkspaceChangeTool =
   | "workspace_write"
   | "workspace_edit"

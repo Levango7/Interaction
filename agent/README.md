@@ -251,6 +251,11 @@ All JSON endpoints use `{ ok: true, data }` or `{ ok: false, error: { code, mess
 | `POST` | `/api/approvals/:id` | `{ decision: "approve" \| "reject", reason? }` |
 | `POST` | `/api/runs/:id/cancel` | Abort a run |
 | `GET` | `/api/tools` | Tool metadata |
+| `GET` | `/api/mcp/servers` | MCP servers (env `AGENT_MCP_SERVERS` as read-only `source:"env"` + persisted `source:"store"`) with runtime status, tools and `tokenSet` (the token itself is never returned) |
+| `POST` | `/api/mcp/servers` | `{ name, transport, command?, args?, url?, token?, timeoutMs?, enabled? }` add a persisted MCP server and connect immediately (201; 409 `mcp_server_exists`, 400 `invalid_mcp_server`) |
+| `PATCH` | `/api/mcp/servers/:name` | Update a persisted server (omit `token` to keep it, `""` clears it; `enabled` toggles connect/disconnect); env servers → 409 `mcp_server_readonly` |
+| `DELETE` | `/api/mcp/servers/:name` | Delete a persisted server and unregister its tools |
+| `POST` | `/api/mcp/servers/:name/reconnect` | Reconnect an env or persisted server and re-discover its tools (disabled persisted → 409 `mcp_server_disabled`) |
 | `GET` | `/api/git/status` | GitHub / GitLab / Gitee connection status |
 | `POST` | `/api/git/connect` | `{ provider, token }` → validate with the provider and keep the token in process memory |
 | `POST` | `/api/git/disconnect` | `{ provider }` |
@@ -396,14 +401,20 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
 - There is no cloud runtime: cloud sessions and remote connections are explicit empty
   states. Enabled cron schedules are auto-executed by the kernel (`GET/POST /api/schedules`).
 - Shell execution: the desktop app starts a built-in local executor automatically; a
-  standalone kernel needs its own executor configured. MCP is env-configured
-  (`AGENT_MCP_SERVERS`) with no management UI yet; plugin registry is not fully surfaced;
+  standalone kernel needs its own executor configured. MCP servers can be added/edited in
+  the extensions view (persisted in `mcp_servers` and hot-reloaded) or configured via
+  `AGENT_MCP_SERVERS` (env entries are read-only); plugin registry is not fully surfaced;
   skill drafts are reviewed in the extensions view; web search, memory, notes and subagents
   exist as kernel tools with partial UI management surfaces. Multi-user isolation is not
   implemented yet.
 - MCP HTTP transport accepts both `application/json` and `text/event-stream` (Streamable HTTP)
   responses, parses SSE incrementally until the matching JSON-RPC response arrives, and echoes
   the server's `mcp-session-id` on later requests. Stdio transport remains supported.
+  Management (MCP-2): persisted servers live in SQLite (`mcp_servers`); env servers are listed
+  read-only (`env-N` or explicit `name`); tokens are write-only through the API (`tokenSet` is
+  returned instead) and stored in the local SQLite DB (not encrypted at rest, same as
+  sessions). Add/edit/delete/reconnect apply immediately via kernel hot reload and audit
+  `mcp.server_added` / `mcp.server_updated` / `mcp.server_removed` / `mcp.server_reconnected`.
 - Token accounting surfaces the model-reported `usage`; context is trimmed to a token budget, and
   old turns dropped over budget are folded into a persisted rolling model summary. Summary,
   verifier and subagent model calls record their real `usage` and count toward the run cost

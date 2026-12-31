@@ -3,6 +3,16 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-31 · **MCP-2：MCP 服务器管理 UI + 持久化配置**
+
+- 新增 `agent/server/src/mcp-servers.ts`：MCP 配置归一/校验（`parseMcpServerCreate` / `parseMcpServerPatch`：名称 1–64 位、transport 仅 stdio/http、stdio 需 command+args、http 需 http(s) URL、timeoutMs 100–120000、token ≤4000 且只写不回显；env 配置派生 `env-N` 名称并保持只读）。
+- `mcp_servers` 表 + store 方法（`listMcpServers` / `getMcpServer` / `saveMcpServer` / `deleteMcpServer`）；启动时 env `AGENT_MCP_SERVERS` 与已启用的持久化服务器合并连接。
+- 内核 MCP 管理改为按服务器名跟踪 client/工具：`connectMcpServers` 记录每台状态（connected/tools/error），新增 `listMcpServerStatus` / `reloadMcpServer` / `removeMcpServer`（移除时注销工具、关闭 client；新增/修改/启停/删除/重连立即生效，无需重启）。
+- 新端点：`GET/POST /api/mcp/servers`、`PATCH/DELETE /api/mcp/servers/:name`、`POST /api/mcp/servers/:name/reconnect`；env 服务器只读（409 `mcp_server_readonly`）；错误码 `invalid_mcp_server` / `mcp_server_exists` / `mcp_server_not_found` / `mcp_server_disabled`；落审计 `mcp.server_added` / `mcp.server_updated` / `mcp.server_removed` / `mcp.server_reconnected`；API 只回 `tokenSet`，token 不出 API 响应。
+- Web：扩展页 MCP 标签改为服务器管理——列出 env（只读）与持久化服务器（状态/工具/来源）、新增/编辑表单（stdio 命令+参数、http URL+令牌、超时）、启停/重新连接/删除；已连接工具列表合并运行中服务器的工具。
+- 文档：README 端点表/Scope/MCP 段、CONTRACT 端点/错误码/新增表同步。
+- 测试：`agent/server/tests/mcp-servers.test.ts` 5 条（env 命名、create/patch 校验、env 只读 409、持久化全生命周期：新增→工具生效→停用/启用→重连→删除、token 不回显且清空后不再发送、审计事件）；web `extensions-view.test.tsx` 增至 5 条（服务器列表/新增/编辑/停用/重连/删除）。
+
 ### 2026-12-31 · **STEP-1：计划步骤证据绑定（PR-025）**
 
 - `PlanStep` 增 `evidence?: [{toolCallId, tool, detail?}]` 与 `evidenceMissing?: boolean`（`types.ts`）；`complete_step` / `plan_set` 接受可选 `evidence`（成功 `tool_call_id` 数组，≤8）：内核按本会话 `tool_call_outcomes` 校验，未知/失败 id 拒绝整条调用（`unknown or unsuccessful evidence tool call`）；离开 done 的步骤清掉旧证据。

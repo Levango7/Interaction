@@ -15,6 +15,8 @@ import { spawn } from "node:child_process";
 import type { ExternalToolSpec } from "./types.js";
 
 export interface McpServerConfig {
+  /** 显示名（管理 UI / 状态跟踪用）；缺省 env-N。 */
+  name?: string;
   /** stdio：要 spawn 的命令；http：服务基址。 */
   transport: "stdio" | "http";
   /** stdio 命令（如 npx/uvx）。 */
