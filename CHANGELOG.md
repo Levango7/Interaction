@@ -3,6 +3,12 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-01 · **RETIRE：旧工坊下线（停旧 CI / 发布）**
+
+- 删除 `.github/workflows/ci.yml`、`deploy.yml`、`electron-build.yml` 三条旧工坊工作流；配套 `tests/ci-workflow-guard.test.js` 同提交删除（「改 workflow = 改断言」）；Prism 的 `prism.yml` / `prism-desktop-release.yml` 保留不动。
+- 旧工坊不再在每次 push 时跑 ubuntu+windows 双矩阵单测、11 个 `server-verify` 脚本、Playwright e2e，也不再自动发布 gh-pages 与旧 Electron 便携版；主线只跑 Prism 门禁。
+- 旧工坊站点 `levango7.github.io/Interaction` 下线：远端 `gh-pages` 分支以 `archive/gh-pages-final` 留档后删除，`deploy.yml` 移除后不再重发（Pages 停用 API 被平台拒绝，`gh-pages` 为 legacy 构建源）。
+
 ### 2026-12-31 · **STEP-2：计划步骤完成条件（doneWhen，PR-025 续）**
 
 - `PlanStep` 增 `doneWhen?: string`（≤240，具体可观察完成条件）；`plan_set` / `complete_step` 接受并保留（`plan_set` 重发同 id 未写时沿用旧值；`complete_step` 可覆盖、空串清空；超长由 zod 拒绝）。
