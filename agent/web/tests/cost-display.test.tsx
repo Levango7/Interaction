@@ -330,4 +330,23 @@ describe("run 级花费落点（P0-F3）", () => {
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByTestId("run-cost")).toBeNull());
   });
+
+  it("把 usage.side 的摘要/验证器/子代理金额也累计进本次花费", async () => {
+    render(<App />);
+    await userEvent.click((await screen.findAllByRole("button", { name: /花费会话/ }))[0]!);
+    const composerInput = await screen.findByPlaceholderText(/描述任务/);
+    await userEvent.type(composerInput, "带 side-call 的 run");
+    await userEvent.keyboard("{Enter}");
+
+    emit("run.started", { runId: "run-cost-1" });
+    emit("usage.updated", costUsage(0.001));
+    emit("usage.side", costUsage(0.002));
+    emit("usage.side", costUsage(0.0005));
+    emit("run.completed", { runId: "run-cost-1" });
+
+    await waitFor(() => {
+      const line = screen.getByTestId("run-cost");
+      expect(line.textContent).toContain("¥0.0035");
+    });
+  });
 });

@@ -441,6 +441,7 @@ export type EventType =
   | "run.failed"
   | "run.cancelled"
   | "usage.updated"
+  | "usage.side"
   | "verification.completed"
   | "workspace.changed"
   | "audit.log";
@@ -526,6 +527,17 @@ export interface UsageSnapshot {
   breakdown: UsageBreakdown;
   /** 估算金额，未配置单价时不出现。 */
   cost?: UsageCost;
+}
+
+/** side-call（子代理 / 验证器 / 上下文滚动摘要）的用量事件载荷。 */
+export type SideUsageSource = "context-summary" | "verifier" | "subagent";
+
+export interface SideUsageSnapshot {
+  model: string;
+  source: SideUsageSource;
+  inputTokens?: number;
+  outputTokens?: number;
+  cost: UsageCost;
 }
 
 export interface ModelClient {

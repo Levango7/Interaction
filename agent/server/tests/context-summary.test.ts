@@ -286,6 +286,21 @@ describe("上下文压缩摘要（模型生成、持久化、增量滚动）", (
       1,
       "摘要侧调用只入账，不单发 usage.updated",
     );
+    const sideEvents = store
+      .listEvents(id)
+      .filter((event) => event.type === "usage.side");
+    assert.equal(sideEvents.length, 1, "摘要 side-call 应发 usage.side 供前端累计花费");
+    const sideUsage = sideEvents[0]!.payload.usage as {
+      source?: string;
+      model?: string;
+      cost?: { total?: number };
+    };
+    assert.equal(sideUsage.source, "context-summary");
+    assert.equal(sideUsage.model, model.name);
+    assert.ok(
+      Math.abs((sideUsage.cost?.total ?? 0) - 0.00012) < 1e-9,
+      "20×2/M + 10×8/M = 0.00012",
+    );
   });
 
   it("摘要返回空内容但模型已回报 usage：仍入账并受预算约束", async () => {
@@ -326,6 +341,11 @@ describe("上下文压缩摘要（模型生成、持久化、增量滚动）", (
     assert.equal(
       store.listEvents(id).filter((event) => event.type === "usage.updated").length,
       0,
+    );
+    assert.equal(
+      store.listEvents(id).filter((event) => event.type === "usage.side").length,
+      1,
+      "空摘要调用只要回报 usage 且有成本，也要发 usage.side",
     );
   });
 });

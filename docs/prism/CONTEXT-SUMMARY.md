@@ -86,7 +86,7 @@ DL-O27 的剩余项：上下文超预算时只按块丢弃旧轮次并保留一�
 
 - `agent/server/src/kernel.ts` 的 `maybeSummarizeContext`：只要摘要模型返回了 `response.usage`，不论摘要文本是否为空/可用，都写入 `usage_records`（`message_id = context-summary:<uuid>`），并按 `pricing` 估算金额、累计到本 run 的 `accumulatedCost`。
 - 超预算处理：保存已生成的摘要后，若 `accumulatedCost > costBudget`，抛 `KernelError(409, "cost_budget")` 中止主 run，不再发起主模型调用；若摘要只是网络/模型异常（没有 response/usage），仍静默回退到压缩索引，不拖垮主 run。
-- 与验证器（PR #159）和子代理（PR #146）同口径：摘要调用只入账，不单发 `usage.updated`；`usage.updated` 仍是「主循环最近一次模型回报」语义。
+- 与验证器（PR #159）和子代理（PR #146）同口径：摘要调用不单发 `usage.updated`；`usage.updated` 仍是「主循环最近一次模型回报」语义（配置单价时摘要成本另发 `usage.side`）。
 - `agent/README.md` 修正过期的「没有 compaction/summarisation」说明。
 
 ### 测试
@@ -98,7 +98,7 @@ DL-O27 的剩余项：上下文超预算时只按块丢弃旧轮次并保留一�
 ### 边界
 
 - 摘要模型抛错/超时没有 response，无法拿到 usage（不编造 0 成本）；成功返回但 usage 缺失时只保留摘要文本、不写 usage_records，也不启用预算中止。
-- 本次只把摘要调用纳入成本预算/用量账本；`usage.updated` 事件仍不包含摘要、验证器、子代理 side-call 的成本，前端「本次花费」仍只累计 `usage.updated` 的主模型金额。
+- 本批把摘要调用纳入成本预算/用量账本；`usage.updated` 事件仍不包含摘要、验证器、子代理 side-call 的成本。后续 RUN-USAGE-1 新增 `usage.side` 事件，前端「本次花费」同时累计主模型 `usage.updated` 与 side-call `usage.side` 的成本。
 
 ### 验证
 

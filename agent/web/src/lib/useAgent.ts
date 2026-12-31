@@ -102,8 +102,8 @@ export function useAgent() {
     useState<PermissionMode | null>(null);
   /* 可续跑快照：来自会话详情或 run 终态事件；只在无活动 run 时提供「继续」入口。 */
   const [resumable, setResumable] = useState<ResumableRun | null>(null);
-  /* 本次 run 的估算花费：累计 usage.updated 载荷里的 cost.total（每次模型调用发一次），
-     新 run 重置、run 结束定格；token 统计仍只走 /api/usage/summary，不做第二套口径。 */
+  /* 本次 run 的估算花费：累计 usage.updated（主模型）与 usage.side（子代理/验证器/摘要）
+     载荷里的 cost.total；新 run 重置、run 结束定格；token 统计仍只走 /api/usage/summary。 */
   const [runCost, setRunCost] = useState<{ total: number; currency: string } | null>(
     null,
   );
@@ -564,9 +564,10 @@ export function useAgent() {
       setActivity("工具 " + String(payload.name ?? "") + " 已完成");
       return;
     }
-    /* usage.updated 每次模型调用发一次。只累计金额（成本货币主单位）作为本次 run 的
-       花费落点；token 统计仍只走 /api/usage/summary，不在事件里重建第二套口径。 */
-    if (event.type === "usage.updated") {
+    /* usage.updated = 主循环模型回报；usage.side = 子代理/验证器/滚动摘要的 side-call。
+       两者都只累计金额（成本货币主单位）作为本次 run 的花费落点；token 统计仍只走
+       /api/usage/summary，不在事件里重建第二套口径。 */
+    if (event.type === "usage.updated" || event.type === "usage.side") {
       const usage = payload.usage;
       const cost =
         usage && typeof usage === "object"

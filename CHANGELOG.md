@@ -3,6 +3,13 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-01 · **RUN-USAGE-1：run 级花费统一口径（`usage.side`）**
+
+- 新增事件 `usage.side`：子代理、独立验证器、上下文滚动摘要在模型回报 `usage` 且配置了单价时发送 `{ usage: { model, source, inputTokens?, outputTokens?, cost } }`；`usage.updated` 仍只代表主循环最近一次模型回报，不被 side-call 覆盖。
+- 内核：`accountSubagentUsage` / `maybeSummarizeContext` / `verifyWithModel` 在计算并累计 `accumulatedCost` 后发 `usage.side`（只在有 `cost` 时发，不编造未配置单价的金额）。
+- Web：`useAgent` 的本次 run 花费同时累计 `usage.updated` 与 `usage.side` 的 `cost.total`；新 run 重置、run 结束定格、token 统计口径不变。
+- 测试：`subagent-budget.test.ts`、`verifier.test.ts`、`context-summary.test.ts` 增加 `usage.side` 载荷/金额断言；`cost-display.test.tsx` 新增 1 条（主模型 `¥0.001` + 两条 `usage.side` `¥0.002`/`¥0.0005` → 本次花费 `¥0.0035`）。
+
 ### 2027-01-01 · **RETIRE：旧工坊下线（停旧 CI / 发布）**
 
 - 删除 `.github/workflows/ci.yml`、`deploy.yml`、`electron-build.yml` 三条旧工坊工作流；配套 `tests/ci-workflow-guard.test.js` 同提交删除（「改 workflow = 改断言」）；Prism 的 `prism.yml` / `prism-desktop-release.yml` 保留不动。

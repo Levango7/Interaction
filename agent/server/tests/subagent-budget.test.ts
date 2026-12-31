@@ -123,6 +123,21 @@ describe("子代理成本边界", () => {
       Math.abs((parent.accumulatedCost ?? 0) - 0.006) < 1e-9,
       "1000×2/M + 500×8/M = 0.006",
     );
+    const sideEvents = store
+      .listEvents(sessionId)
+      .filter((event) => event.type === "usage.side");
+    assert.equal(sideEvents.length, 1, "子代理 side-call 应发 usage.side");
+    const sideUsage = sideEvents[0]!.payload.usage as {
+      source?: string;
+      model?: string;
+      cost?: { total?: number };
+    };
+    assert.equal(sideUsage.source, "subagent");
+    assert.equal(sideUsage.model, "child-model");
+    assert.ok(
+      Math.abs((sideUsage.cost?.total ?? 0) - 0.006) < 1e-9,
+      "usage.side 金额应与父 run 累计一致",
+    );
   });
 
   it("子代理把父 run 预算花超：中止子代理、不再调用模型、用量仍落库", async () => {
