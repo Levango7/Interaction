@@ -301,11 +301,20 @@ export interface ChatMessage {
   toolName?: string;
 }
 
+export interface PlanStepEvidence {
+  toolCallId: string;
+  tool: string;
+  detail?: string;
+}
+
 export interface PlanStep {
   id: string;
   title: string;
   status: StepStatus;
   note?: string;
+  dependsOn?: string[];
+  evidence?: PlanStepEvidence[];
+  evidenceMissing?: boolean;
 }
 
 export interface Plan {

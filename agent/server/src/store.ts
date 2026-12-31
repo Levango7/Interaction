@@ -28,6 +28,7 @@ import type {
   SessionStatus,
   Task,
   ToolCall,
+  ToolCallOutcome,
   ToolStat,
   FailureMode,
   FailureModeCluster,
@@ -2613,6 +2614,25 @@ export class AgentStore {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /** 按 tool_call_id 读回一条工具调用结果（步骤证据校验用）；不存在返回 undefined。 */
+  getToolCallOutcome(toolCallId: string): ToolCallOutcome | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM tool_call_outcomes WHERE tool_call_id = ?`)
+      .get(toolCallId) as SqlRow | undefined;
+    if (!row) return undefined;
+    const outcome = asString(row.outcome) === "ok" ? "ok" : "error";
+    return {
+      toolCallId: asString(row.tool_call_id),
+      sessionId: asString(row.session_id),
+      runId: asString(row.run_id),
+      toolName: asString(row.tool_name),
+      outcome,
+      errorCode:
+        typeof row.error_code === "string" ? row.error_code : null,
+      createdAt: asNumber(row.created_at),
+    };
   }
 
   /**

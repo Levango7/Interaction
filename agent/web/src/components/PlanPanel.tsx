@@ -37,6 +37,16 @@ export function PlanPanel({ plan }: { plan: Plan | null }) {
                 <span className="step-copy">
                   <span className="step-title">{step.title}</span>
                   {step.note && <span className="step-note">{step.note}</span>}
+                  {step.status === "done" &&
+                    step.evidence &&
+                    step.evidence.length > 0 && (
+                      <span className="step-note">
+                        证据：{step.evidence.map((item) => item.tool).join(" · ")}
+                      </span>
+                    )}
+                  {step.status === "done" && step.evidenceMissing && (
+                    <span className="step-note">无工具证据（模型自称完成）</span>
+                  )}
                 </span>
               </li>
             ))}

@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ToolArgumentError } from "./path-safety.js";
-import type { PlanStep, ToolDefinition } from "./types.js";
+import type {
+  PlanStep,
+  PlanStepEvidence,
+  ToolContext,
+  ToolDefinition,
+} from "./types.js";
+
+const evidenceIdsSchema = z.array(z.string().min(1).max(120)).max(8);
 
 const planSchema = z.object({
   steps: z
@@ -12,10 +19,42 @@ const planSchema = z.object({
         status: z.enum(["pending", "running", "done", "failed"]).optional(),
         note: z.string().max(300).optional(),
         dependsOn: z.array(z.string().min(1).max(80)).max(20).optional(),
+        evidence: evidenceIdsSchema.optional(),
       }),
     )
     .max(20),
 });
+
+/**
+ * 把模型给的 evidence tool_call_id 列表解析为证据条目。
+ * 未提供返回 undefined（由内核按最近成功工具调用自动绑定）；
+ * 提供了就必须每个 id 都是本会话里成功的工具调用，否则整条调用失败。
+ */
+function resolveEvidence(
+  raw: unknown,
+  ctx: ToolContext,
+): PlanStepEvidence[] | undefined {
+  if (raw === undefined) return undefined;
+  const ids = evidenceIdsSchema.parse(raw);
+  if (ids.length === 0) return [];
+  if (!ctx.lookupToolEvidence) {
+    throw new ToolArgumentError("evidence verification is not available");
+  }
+  const resolved: PlanStepEvidence[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const entry = ctx.lookupToolEvidence(id);
+    if (!entry) {
+      throw new ToolArgumentError(
+        "unknown or unsuccessful evidence tool call: " + id,
+      );
+    }
+    resolved.push(entry);
+  }
+  return resolved;
+}
 
 function stableStepId(title: string): string {
   return (
@@ -78,6 +117,12 @@ export const planTool: ToolDefinition = {
               type: "array",
               items: { type: "string" },
             },
+            evidence: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "Successful tool_call_ids from this session that prove the step (required in spirit for done steps).",
+            },
           },
           required: ["title"],
           additionalProperties: false,
@@ -108,14 +153,17 @@ export const planTool: ToolDefinition = {
         suffix += 1;
       }
       used.add(id);
+      const evidence = resolveEvidence(step.evidence, ctx);
+      const status = (step.status as PlanStep["status"] | undefined) ?? "pending";
       return {
         id,
         title,
-        status: (step.status as PlanStep["status"] | undefined) ?? "pending",
+        status,
         note: step.note ? String(step.note) : undefined,
         dependsOn: Array.isArray(step.dependsOn)
           ? step.dependsOn.map(String)
           : [],
+        evidence,
       };
     });
     const steps: PlanStep[] = prepared.map((step) => {
@@ -128,6 +176,9 @@ export const planTool: ToolDefinition = {
         status: step.status,
         ...(step.note ? { note: step.note } : {}),
         ...(dependsOn.length ? { dependsOn } : {}),
+        ...(step.status === "done" && step.evidence?.length
+          ? { evidence: step.evidence }
+          : {}),
       };
     });
     assertAcyclicPlan(steps);
@@ -162,12 +213,13 @@ const completeStepSchema = z.object({
   id: z.string().min(1).max(80),
   status: z.enum(["pending", "running", "done", "failed"]),
   note: z.string().max(300).optional(),
+  evidence: evidenceIdsSchema.optional(),
 });
 
 export const completeStepTool: ToolDefinition = {
   name: "complete_step",
   description:
-    "Update one plan step by id (status/note). done requires all dependsOn done.",
+    "Update one plan step by id (status/note). done requires all dependsOn done. When marking done, pass evidence: tool_call_ids from this session's successful tool calls that prove the step.",
   parameters: {
     type: "object",
     properties: {
@@ -177,6 +229,12 @@ export const completeStepTool: ToolDefinition = {
         enum: ["pending", "running", "done", "failed"],
       },
       note: { type: "string" },
+      evidence: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Successful tool_call_ids from this session that prove the step; omitted → kernel binds the latest successful call(s).",
+      },
     },
     required: ["id", "status"],
     additionalProperties: false,
@@ -197,6 +255,7 @@ export const completeStepTool: ToolDefinition = {
       throw new ToolArgumentError("plan step not found: " + id);
     }
     const status = String(input.status) as PlanStep["status"];
+    const evidence = resolveEvidence(input.evidence, ctx);
     if (status === "done") {
       const unfinished = (step.dependsOn ?? []).filter((dependency) => {
         const target = steps.find((item) => item.id === dependency);
@@ -207,6 +266,14 @@ export const completeStepTool: ToolDefinition = {
           "dependencies unfinished: " + unfinished.join(", "),
         );
       }
+      if (evidence && evidence.length > 0) {
+        step.evidence = evidence;
+        delete step.evidenceMissing;
+      }
+    } else {
+      /* 离 done 的步骤：旧证据不再适用，由下一次 done 重新绑定。 */
+      delete step.evidence;
+      delete step.evidenceMissing;
     }
     step.status = status;
     if (input.note) step.note = String(input.note);
