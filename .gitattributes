@@ -1,5 +1,5 @@
-# 强制源码与构建产物使用 LF 行尾，保证 scripts/build.mjs 字节级构建可复现
-# （本仓库开启 autocrlf，若不锁定，checkout 后源码变 CRLF 会导致 build --check 失真）
+# 强制源码与构建产物使用 LF 行尾，保证跨平台检出与逐字节比对一致
+# （本仓库开启 autocrlf，若不锁定，checkout 后源码变 CRLF 会导致比对失真）
 * text=auto
 *.js text eol=lf
 *.mjs text eol=lf
@@ -7,22 +7,8 @@
 *.json text eol=lf
 *.css text eol=lf
 *.md text eol=lf
-# v3.7.90 补：workflow 与 yml 也锁 LF。原先未列 → 实测仓库内 4 个 yml 的 blob 均为 LF
-# （因 core.autocrlf=true 会自动归一化），故**当前零实际影响**；此处是防御性加固，
-# 防将来有人以 autocrlf=false 提交 CRLF 的 yml 混入（GitHub Actions 两种都能跑，
-# 但仓库内混行尾会污染 diff 与字节级比对）。
+# workflow 与 yml 也锁 LF，避免混入 CRLF 的行尾污染 diff 与字节级比对
 *.yml text eol=lf
 *.yaml text eol=lf
-
-# v3.7.131 补：.githooks/ 下的钩子必须 LF —— shebang 遇 CRLF 会 "bad interpreter: No such file or directory"
-# （本仓 autocrlf=true，不锁的话 Windows 检出后钩子直接跑不起来）
-.githooks/** text eol=lf
-
-# v3.7.139：第三方产物按字节分发。pdf.js 的 LICENSE 无扩展名，默认 text=auto 会在 Windows
-# 检出时转 CRLF，导致 pdf-vendor 的逐字节校验失真（node_modules 里是 LF）。
-vendor/pdfjs/LICENSE -text
-# 同一坑对 mermaid 也成立（2026-10-23 批次）：vendor:mermaid:check 是逐字节比对，
-# LICENSE 无扩展名 → 不锁就会在 Windows 检出后与 node_modules 的 LF 副本不一致。
-vendor/mermaid/LICENSE -text
 # .cjs 此前未锁；测试辅助文件也走 LF，避免本地/CI 行尾差异
 *.cjs text eol=lf
