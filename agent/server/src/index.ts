@@ -200,6 +200,7 @@ const kernel = new AgentKernel({
   ...(config.model.pricing ? { pricing: config.model.pricing } : {}),
   ...(config.hooks.length > 0 ? { hooks: config.hooks } : {}),
   ...(config.requireStepEvidence ? { requireStepEvidence: true } : {}),
+  ...(config.requireStepDoneWhen ? { requireStepDoneWhen: true } : {}),
   audit,
 });
 

@@ -232,7 +232,17 @@ describe("kernel 步骤证据绑定（STEP-1）", () => {
 
   it("工具成功后 complete_step(done) 未给 evidence → 自动绑定该成功调用（严格模式也通过）", async () => {
     const model = scriptedModel([
-      { toolCalls: [planCall("call_plan", [{ id: "s1", title: "读取笔记" }])] },
+      {
+        toolCalls: [
+          planCall("call_plan", [
+            {
+              id: "s1",
+              title: "读取笔记",
+              doneWhen: "note.txt 的内容被工具读取",
+            },
+          ]),
+        ],
+      },
       { toolCalls: [readCall("call_read", "note.txt")] },
       { toolCalls: [completeCall("call_done", { id: "s1", status: "done" })] },
       { content: "笔记内容是 hello-step。" },

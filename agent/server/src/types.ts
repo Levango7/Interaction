@@ -265,6 +265,11 @@ export interface PlanStep {
   note?: string;
   dependsOn?: string[];
   /**
+   * 可验证的完成条件（STEP-2）：该步骤怎样才算完成（如「文件 X 包含 Y」「node --test 退出 0」）。
+   * 模型在 plan_set / complete_step 里声明；核验据此判断 done 是否有条件支撑。
+   */
+  doneWhen?: string;
+  /**
    * 标 done 时绑定的工具证据（STEP-1）：模型显式给出的 tool_call_id 经内核校验，
    * 或由内核从本 run 成功工具调用自动绑定。空数组 / 缺省视为无证据。
    */

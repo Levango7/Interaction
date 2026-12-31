@@ -147,6 +147,7 @@ as default when a primary key is configured; otherwise the first extra becomes d
 | `AGENT_DEMO_MODEL=1` | unset | Force the demo model |
 | `AGENT_HOOKS` | unset | JSON array of **lifecycle hooks**: `{event:"tool.before"\|"tool.after"\|"run.completed"\|"run.failed", match?: toolName\|"*", command, timeoutMs?}`. `tool.before` runs **before** an approval is requested and is fail-closed (non-zero exit / timeout → the call is denied with `hook_denied`, stderr's first line becomes the reason, audited as `hook.tool_denied`). Other events are non-blocking notifications. Hook commands run through the system shell with the kernel's privileges — configure trusted commands only. Invalid JSON/schema fails startup. `/api/health` reports `hooks: {enabled, count}` |
 | `AGENT_REQUIRE_STEP_EVIDENCE` | unset | `1` enables strict step evidence: deterministic completion verification fails when any `done` plan step has no valid tool-call evidence, and the run continues/fails through the normal verification rounds. Default off: such steps are still flagged (`evidenceMissing`) and reported in `verification.completed.step_evidence`, and without an independent verifier the run is marked `unverified` instead of `deterministic` |
+| `AGENT_REQUIRE_STEP_DONEWHEN` | unset | `1` enables strict step conditions: deterministic completion verification fails when any `done` plan step has no `doneWhen` acceptance condition. Default off: such steps are reported in `verification.completed.step_conditions` and, without an independent verifier, the run is marked `unverified` instead of `deterministic` |
 
 ### Bearer token in the browser
 
@@ -318,6 +319,15 @@ than pretending the agent can edit a remote checkout.
   steps lack evidence is reported as `unverified` (not `deterministic`). Set
   `AGENT_REQUIRE_STEP_EVIDENCE=1` to make the deterministic check fail on evidence-less done
   steps.
+- **Step conditions (STEP-2):** every plan step can (and should) carry `doneWhen` — a concrete
+  observable acceptance condition (≤240 chars) — via `plan_set` or `complete_step`; `plan_set`
+  keeps a step's previous `doneWhen` when a resubmitted step omits it, and `complete_step` can
+  override it (empty string clears). `verification.completed` carries
+  `step_conditions: { totalDone, withDoneWhen, missing }`; the model verifier sees each step's
+  `doneWhen` / `doneWhen_missing` plus that summary. With no independent verifier a run whose
+  done steps lack `doneWhen` is reported as `unverified` (not `deterministic`). Set
+  `AGENT_REQUIRE_STEP_DONEWHEN=1` to make the deterministic check fail on done steps without a
+  `doneWhen` acceptance condition; the plan panel shows 完成条件 / 未声明完成条件.
 - The model verifier only counts when its model name differs from the run model. A same-name
   verifier is **not called**; the run still completes for availability but carries
   `verification: { status: "unverified" }` and a `verification.completed` event with
@@ -337,8 +347,8 @@ than pretending the agent can edit a remote checkout.
 | `workspace_edit` | **yes** | Exact `oldText`→`newText` replacement without rewriting the rest of the file |
 | `workspace_move` | **yes** | Move/rename a file or directory (overwrite is opt-in) |
 | `workspace_delete` | **yes** | Move a file (or directory with `recursive=true`) into workspace `.trash/`, returning `trashedTo` for recovery |
-| `plan_set` | no | Replace the visible plan (max 20 steps; stable ids, dependency validation incl. cycle rejection; optional `evidence` array on `done` steps) |
-| `complete_step` | no | Update one step by id; `done` requires all `dependsOn` done and accepts optional `evidence` (successful `tool_call_id`s from this session). Omitted → kernel auto-binds the latest successful tool call(s), or flags `evidenceMissing` |
+| `plan_set` | no | Replace the visible plan (max 20 steps; stable ids, dependency validation incl. cycle rejection; optional `doneWhen` acceptance condition and `evidence` array on `done` steps) |
+| `complete_step` | no | Update one step by id; `done` requires all `dependsOn` done and accepts optional `evidence` (successful `tool_call_id`s from this session) and `doneWhen` (overrides plan_set; `""` clears). Omitted evidence → kernel auto-binds the latest successful tool call(s), or flags `evidenceMissing` |
 | `shell_run` | **yes** | Run one command through the configured local executor (desktop app starts one automatically; see below) |
 
 All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes

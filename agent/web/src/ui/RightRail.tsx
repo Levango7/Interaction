@@ -126,6 +126,10 @@ export function RightRail({
                   <span className="pr-plan-step-body">
                     <strong>{step.title}</strong>
                     {step.note && <span>{step.note}</span>}
+                    {step.doneWhen && <span>完成条件：{step.doneWhen}</span>}
+                    {step.status === "done" && !step.doneWhen && (
+                      <span>未声明完成条件</span>
+                    )}
                     {step.status === "done" &&
                       step.evidence &&
                       step.evidence.length > 0 && (

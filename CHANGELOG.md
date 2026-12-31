@@ -3,6 +3,15 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-31 · **STEP-2：计划步骤完成条件（doneWhen，PR-025 续）**
+
+- `PlanStep` 增 `doneWhen?: string`（≤240，具体可观察完成条件）；`plan_set` / `complete_step` 接受并保留（`plan_set` 重发同 id 未写时沿用旧值；`complete_step` 可覆盖、空串清空；超长由 zod 拒绝）。
+- 内核：`verifyCompletion` 汇总 `step_conditions: {totalDone, withDoneWhen, missing}` 随 `verification.completed` 输出；无独立验证器且 done 步骤缺 `doneWhen` → run 记 `unverified`（reason 列出缺条件步骤；与缺证据的 reason 合并）；`AGENT_REQUIRE_STEP_DONEWHEN=1` 严格模式确定性核验直接失败（走既有 verification_failed 流程）；验证器证据集含每步 `doneWhen` / `doneWhen_missing` 与 `step_conditions`。
+- `config.requireStepDoneWhen`（`AGENT_REQUIRE_STEP_DONEWHEN`）+ index 传参；`PROMPT_VERSION` / `VERIFIER_PROMPT_VERSION` → `2026-12-31.2`（每步声明 doneWhen；done 证据需满足 doneWhen；验证器按 doneWhen 判缺）。
+- Web：`PlanPanel` / `RightRail` 计划区显示「完成条件：…」或「未声明完成条件」。
+- 文档：README 增 `AGENT_REQUIRE_STEP_DONEWHEN` 行 / Step conditions 段 / 工具表补 doneWhen；CONTRACT 增 STEP-2 行、`step_conditions`、env 行。
+- 测试：新增 `agent/server/tests/step-donewhen.test.ts` 4 条 + plan-tool 单测（保存/沿用/覆盖/清空/超长拒绝）；web `plan-panel.test.tsx` 补完成条件断言；`step-evidence.test.ts` 适配（expect deterministic 的用例补 doneWhen）。
+
 ### 2026-12-31 · **MCP-2：MCP 服务器管理 UI + 持久化配置**
 
 - 新增 `agent/server/src/mcp-servers.ts`：MCP 配置归一/校验（`parseMcpServerCreate` / `parseMcpServerPatch`：名称 1–64 位、transport 仅 stdio/http、stdio 需 command+args、http 需 http(s) URL、timeoutMs 100–120000、token ≤4000 且只写不回显；env 配置派生 `env-N` 名称并保持只读）。

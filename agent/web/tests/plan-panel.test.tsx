@@ -12,6 +12,7 @@ const plan: Plan = {
       id: "s1",
       title: "读取笔记",
       status: "done",
+      doneWhen: "note.txt 内容被读取",
       evidence: [
         { toolCallId: "call_read", tool: "workspace_read", detail: "note.txt" },
       ],
@@ -22,9 +23,11 @@ const plan: Plan = {
 };
 
 describe("计划步骤证据展示（STEP-1）", () => {
-  it("PlanPanel 显示 done 步骤的证据工具名与无证据提示", () => {
+  it("PlanPanel 显示 done 步骤的证据工具名、完成条件与无证据提示", () => {
     render(<PlanPanel plan={plan} />);
     expect(screen.getByText("证据：workspace_read")).toBeInTheDocument();
+    expect(screen.getByText("完成条件：note.txt 内容被读取")).toBeInTheDocument();
+    expect(screen.getByText("未声明完成条件")).toBeInTheDocument();
     expect(screen.getByText("无工具证据（模型自称完成）")).toBeInTheDocument();
     expect(screen.getByText("读取笔记")).toBeInTheDocument();
   });
@@ -48,6 +51,8 @@ describe("计划步骤证据展示（STEP-1）", () => {
     expect(
       screen.getByText(/证据：workspace_read\(note\.txt\)/),
     ).toBeInTheDocument();
+    expect(screen.getByText("完成条件：note.txt 内容被读取")).toBeInTheDocument();
+    expect(screen.getByText("未声明完成条件")).toBeInTheDocument();
     expect(screen.getByText("无工具证据（模型自称完成）")).toBeInTheDocument();
   });
 });

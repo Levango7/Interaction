@@ -342,6 +342,7 @@ export interface PlanStep {
   status: StepStatus;
   note?: string;
   dependsOn?: string[];
+  doneWhen?: string;
   evidence?: PlanStepEvidence[];
   evidenceMissing?: boolean;
 }

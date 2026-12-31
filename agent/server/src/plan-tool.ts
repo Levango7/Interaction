@@ -19,6 +19,7 @@ const planSchema = z.object({
         status: z.enum(["pending", "running", "done", "failed"]).optional(),
         note: z.string().max(300).optional(),
         dependsOn: z.array(z.string().min(1).max(80)).max(20).optional(),
+        doneWhen: z.string().max(240).optional(),
         evidence: evidenceIdsSchema.optional(),
       }),
     )
@@ -117,6 +118,11 @@ export const planTool: ToolDefinition = {
               type: "array",
               items: { type: "string" },
             },
+            doneWhen: {
+              type: "string",
+              description:
+                "Concrete observable completion condition for this step (max 240 chars).",
+            },
             evidence: {
               type: "array",
               items: { type: "string" },
@@ -139,6 +145,9 @@ export const planTool: ToolDefinition = {
   },
   async invoke(input, ctx) {
     const incoming = Array.isArray(input.steps) ? input.steps : [];
+    const existingById = new Map(
+      (ctx.getPlan?.() ?? []).map((step) => [step.id, step]),
+    );
     const used = new Set<string>();
     const prepared = incoming.map((raw) => {
       const step = raw as Record<string, unknown>;
@@ -155,6 +164,10 @@ export const planTool: ToolDefinition = {
       used.add(id);
       const evidence = resolveEvidence(step.evidence, ctx);
       const status = (step.status as PlanStep["status"] | undefined) ?? "pending";
+      const rawDoneWhen =
+        typeof step.doneWhen === "string" ? step.doneWhen.trim() : "";
+      /* plan_set 重发同一 id 且没写 doneWhen 时，沿用之前声明的完成条件。 */
+      const doneWhen = rawDoneWhen || existingById.get(id)?.doneWhen || "";
       return {
         id,
         title,
@@ -163,6 +176,7 @@ export const planTool: ToolDefinition = {
         dependsOn: Array.isArray(step.dependsOn)
           ? step.dependsOn.map(String)
           : [],
+        doneWhen,
         evidence,
       };
     });
@@ -176,6 +190,7 @@ export const planTool: ToolDefinition = {
         status: step.status,
         ...(step.note ? { note: step.note } : {}),
         ...(dependsOn.length ? { dependsOn } : {}),
+        ...(step.doneWhen ? { doneWhen: step.doneWhen } : {}),
         ...(step.status === "done" && step.evidence?.length
           ? { evidence: step.evidence }
           : {}),
@@ -213,13 +228,14 @@ const completeStepSchema = z.object({
   id: z.string().min(1).max(80),
   status: z.enum(["pending", "running", "done", "failed"]),
   note: z.string().max(300).optional(),
+  doneWhen: z.string().max(240).optional(),
   evidence: evidenceIdsSchema.optional(),
 });
 
 export const completeStepTool: ToolDefinition = {
   name: "complete_step",
   description:
-    "Update one plan step by id (status/note). done requires all dependsOn done. When marking done, pass evidence: tool_call_ids from this session's successful tool calls that prove the step.",
+    "Update one plan step by id (status/note/doneWhen). done requires all dependsOn done. When marking done, pass evidence: tool_call_ids from this session's successful tool calls that prove the step; keep the step's doneWhen acceptance condition concrete.",
   parameters: {
     type: "object",
     properties: {
@@ -229,6 +245,11 @@ export const completeStepTool: ToolDefinition = {
         enum: ["pending", "running", "done", "failed"],
       },
       note: { type: "string" },
+      doneWhen: {
+        type: "string",
+        description:
+          "Concrete observable completion condition for this step (max 240 chars); setting it here overrides plan_set.",
+      },
       evidence: {
         type: "array",
         items: { type: "string" },
@@ -277,6 +298,11 @@ export const completeStepTool: ToolDefinition = {
     }
     step.status = status;
     if (input.note) step.note = String(input.note);
+    if (input.doneWhen !== undefined) {
+      const doneWhen = String(input.doneWhen).trim();
+      if (doneWhen) step.doneWhen = doneWhen;
+      else delete step.doneWhen;
+    }
     ctx.updatePlan(steps);
     return {
       content: JSON.stringify({ ok: true, step }, null, 2),
