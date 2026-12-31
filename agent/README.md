@@ -264,12 +264,17 @@ All JSON endpoints use `{ ok: true, data }` or `{ ok: false, error: { code, mess
 
 Event types: `session.updated`, `message.created`, `message.delta`, `message.completed`,
 `tool.started`, `tool.completed`, `approval.requested`, `approval.resolved`, `plan.updated`,
-`run.started`, `run.completed`, `run.failed`, `run.cancelled`, `usage.updated`,
+`run.started`, `run.completed`, `run.failed`, `run.cancelled`, `usage.updated`, `usage.side`,
 `workspace.changed`, `audit.log`.
 
 `usage.updated` is emitted **only when the model endpoint actually reports usage** — a missing
 usage is reported as missing rather than estimated to a plausible-looking number. Clients must
 ignore unknown event types.
+
+`usage.side` is emitted for side-call model usage (subagent / independent verifier / rolling
+context summary) when pricing is configured: `{ usage: { model, source, inputTokens?,
+outputTokens?, cost } }`. It never replaces `usage.updated`; the web run-cost display sums
+`cost.total` from both events.
 
 ### Cloud repositories (GitHub / GitLab / Gitee)
 
@@ -291,7 +296,8 @@ than pretending the agent can edit a remote checkout.
   The oldest kept block is never a tool-only orphan.
 - Token counts are **estimated** (CJK ≈ 1 token/char, other ≈ 4 chars/token). The estimate decides
   what to trim; it does not decide what it costs. The authoritative number is the model's own
-  `usage`, surfaced through `usage.updated` and `/api/sessions/:id/context`.
+  `usage`, surfaced through `usage.updated` (main loop), `usage.side` (side-calls) and
+  `/api/sessions/:id/context`.
 - A tool result longer than `AGENT_MAX_TOOL_RESULT_CHARS` is truncated **in the copy the model
   sees**; the stored message keeps its original text. Tool results are usually JSON
   (`{ path, text }`), so the longest string field is the one that gets trimmed — cutting the raw
@@ -428,8 +434,8 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
 - Token accounting surfaces the model-reported `usage`; context is trimmed to a token budget, and
   old turns dropped over budget are folded into a persisted rolling model summary. Summary,
   verifier and subagent model calls record their real `usage` and count toward the run cost
-  budget; only main-loop usage is emitted as `usage.updated` (the run-cost UI currently sums that
-  event only).
+  budget. Main-loop usage is emitted as `usage.updated`; side-calls emit `usage.side` when
+  pricing is configured, and the run-cost UI sums the cost from both events.
 - The legacy `agent-workbench.html` is untouched; migration happens after this kernel is
   stable.
 - SQLite is not encrypted at rest. Do not point the workspace at a directory with secrets

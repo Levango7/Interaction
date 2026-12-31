@@ -14,6 +14,12 @@ import type {
   ModelResponse,
 } from "../src/types.js";
 
+const VERIFIER_PRICING = {
+  inputPerMillion: 2,
+  outputPerMillion: 8,
+  currency: "¥",
+};
+
 async function waitFor<T>(
   fn: () => T | undefined,
   timeoutMs = 5000,
@@ -47,6 +53,7 @@ describe("独立验证器", () => {
   function kernelFor(
     model: ModelClient,
     verifier?: ModelClient,
+    pricing?: typeof VERIFIER_PRICING,
   ): AgentKernel {
     return new AgentKernel({
       store,
@@ -61,6 +68,7 @@ describe("独立验证器", () => {
       maxSteps: 8,
       maxContextMessages: 80,
       ...(verifier ? { verifier: { model: verifier } } : {}),
+      ...(pricing ? { pricing } : {}),
     });
   }
 
@@ -298,7 +306,10 @@ describe("独立验证器", () => {
       },
     };
 
-    await kernelFor(generator, verifier).startRun(id, "do something");
+    await kernelFor(generator, verifier, VERIFIER_PRICING).startRun(
+      id,
+      "do something",
+    );
     await waitFor(() =>
       store.getSession(id)?.status === "idle" ? true : undefined,
     );
@@ -312,6 +323,21 @@ describe("独立验证器", () => {
       store.listEvents(id).filter((event) => event.type === "usage.updated").length,
       0,
       "验证器用量只入 usage_records，不单发 usage.updated（与子代理同口径）",
+    );
+    const sideEvents = store
+      .listEvents(id)
+      .filter((event) => event.type === "usage.side");
+    assert.equal(sideEvents.length, 1, "验证器 side-call 应发 usage.side");
+    const sideUsage = sideEvents[0]!.payload.usage as {
+      source?: string;
+      model?: string;
+      cost?: { total?: number };
+    };
+    assert.equal(sideUsage.source, "verifier");
+    assert.equal(sideUsage.model, "verifier");
+    assert.ok(
+      Math.abs((sideUsage.cost?.total ?? 0) - 0.000738) < 1e-9,
+      "321×2/M + 12×8/M = 0.000738",
     );
   });
 

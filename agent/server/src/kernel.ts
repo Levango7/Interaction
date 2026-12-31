@@ -34,6 +34,8 @@ import type {
   PlanStepEvidence,
   RunCheckpoint,
   RunStatus,
+  SideUsageSnapshot,
+  SideUsageSource,
   FailureMode,
   FailureModeCluster,
   Skill,
@@ -43,6 +45,7 @@ import type {
   SessionStatus,
   ToolContext,
   ToolStat,
+  UsageCost,
   UsageSnapshot,
 } from "./types.js";
 import {
@@ -2433,9 +2436,31 @@ export class AgentKernel {
   }
 
   /**
+   * side-call 的估算成本通知（摘要 / 验证器 / 子代理）。与 usage.updated 分开，
+   * 避免覆盖「主循环最近一次模型回报」的快照；前端把它累计进本次 run 花费。
+   */
+  private emitSideUsage(
+    run: RunState,
+    source: SideUsageSource,
+    model: string,
+    usage: NonNullable<ModelResponse["usage"]>,
+    cost: UsageCost,
+  ): void {
+    const side: SideUsageSnapshot = {
+      model,
+      source,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      cost,
+    };
+    this.emit(run.sessionId, run.id, "usage.side", { usage: side });
+  }
+
+  /**
    * 子代理的模型用量照实落库并计入父 run 成本；返回是否仍在父预算内。
-   * 子代理没有独立 usage 事件，但 usage_records 聚合必须包含它，否则多 agent
-   * 的算力成本会从账面上消失。
+   * 子代理不单发 usage.updated；配置了单价且有 cost 时发 usage.side 供前端
+   * 累计本次 run 花费。usage_records 聚合同样必须包含它，否则多 agent 的
+   * 算力成本会从账面上消失。
    */
   private accountSubagentUsage(
     parent: RunState,
@@ -2454,6 +2479,7 @@ export class AgentKernel {
     const cost = estimateCost(usage, this.pricing);
     if (!cost) return true;
     parent.accumulatedCost = (parent.accumulatedCost ?? 0) + cost.total;
+    this.emitSideUsage(parent, "subagent", model.name, usage, cost);
     if (parent.costBudget === undefined) return true;
     return parent.accumulatedCost <= parent.costBudget;
   }
@@ -3199,7 +3225,8 @@ export class AgentKernel {
     }
     /* 摘要也是一次真实模型调用：只要模型回报了 usage，不论摘要文本是否可用，
        都照实落库并计入本 run 成本预算（与验证器/子代理同口径，不单发
-       usage.updated）。若本次调用把预算花超，在发起主模型调用前中止 run。 */
+       usage.updated，有 cost 时发 usage.side）。若本次调用把预算花超，在发起
+       主模型调用前中止 run。 */
     if (response.usage) {
       this.store.recordUsage({
         messageId: "context-summary:" + randomUUID(),
@@ -3212,6 +3239,13 @@ export class AgentKernel {
       const cost = estimateCost(response.usage, this.pricing);
       if (cost) {
         run.accumulatedCost = (run.accumulatedCost ?? 0) + cost.total;
+        this.emitSideUsage(
+          run,
+          "context-summary",
+          activeModel.name,
+          response.usage,
+          cost,
+        );
         if (
           run.costBudget !== undefined &&
           run.accumulatedCost > run.costBudget
@@ -4003,7 +4037,7 @@ export class AgentKernel {
         reasoningEffort: "low",
       });
       /* 验证器是一次真实模型调用：usage 照实落 usage_records 并计入本 run 成本
-         （与 #146 子代理用量同口径：只入账，不单发 usage.updated）。 */
+         （与 #146 子代理用量同口径：不单发 usage.updated，有 cost 时发 usage.side）。 */
       if (response.usage) {
         this.store.recordUsage({
           messageId: "verifier:" + randomUUID(),
@@ -4016,6 +4050,7 @@ export class AgentKernel {
         const cost = estimateCost(response.usage, this.pricing);
         if (cost) {
           run.accumulatedCost = (run.accumulatedCost ?? 0) + cost.total;
+          this.emitSideUsage(run, "verifier", verifier.name, response.usage, cost);
         }
       }
       const verdict = parseVerifierVerdict(response.content);
