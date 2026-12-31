@@ -155,6 +155,13 @@ export interface StepEvidenceAudit {
   missing: Array<{ stepId: string; title: string }>;
 }
 
+/** done 步骤的完成条件审计摘要（STEP-2）：随 verification.completed / 验证器证据集输出。 */
+export interface StepConditionAudit {
+  totalDone: number;
+  withDoneWhen: number;
+  missing: Array<{ stepId: string; title: string }>;
+}
+
 interface McpServerHandle {
   config: McpServerConfig;
   client: McpClient;
@@ -642,6 +649,8 @@ export interface AgentKernelOptions {  store: AgentStore;
   hooks?: HookConfig[];
   /** 严格步骤证据模式（AGENT_REQUIRE_STEP_EVIDENCE=1）：done 步骤无成功工具证据即核验失败。 */
   requireStepEvidence?: boolean;
+  /** 严格完成条件模式（AGENT_REQUIRE_STEP_DONEWHEN=1）：done 步骤没有 doneWhen 验收条件即核验失败。 */
+  requireStepDoneWhen?: boolean;
 }
 
 export class AgentKernel {
@@ -670,6 +679,7 @@ export class AgentKernel {
   private readonly audit: (type: string, payload: Record<string, unknown>) => void;
   private readonly hooks: HookConfig[];
   private readonly requireStepEvidence: boolean;
+  private readonly requireStepDoneWhen: boolean;
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
   private readonly scheduler: RunScheduler;
@@ -736,6 +746,7 @@ export class AgentKernel {
     this.audit = options.audit ?? (() => undefined);
     this.hooks = options.hooks ?? [];
     this.requireStepEvidence = options.requireStepEvidence === true;
+    this.requireStepDoneWhen = options.requireStepDoneWhen === true;
     this.scheduler = new RunScheduler(
       options.maxConcurrent ?? 4,
       this.circuitBreaker ?? undefined,
@@ -1341,6 +1352,24 @@ export class AgentKernel {
       else missing.push({ stepId: step.id, title: step.title });
     }
     return { totalDone: done.length, withEvidence, missing };
+  }
+
+  /**
+   * 汇总 done 步骤的完成条件（STEP-2）：每个 done 步骤应声明 doneWhen
+   * （具体可观察的验收条件）；没声明的记入 missing。
+   */
+  private auditStepConditions(steps: PlanStep[]): StepConditionAudit {
+    const done = steps.filter((step) => step.status === "done");
+    const missing: Array<{ stepId: string; title: string }> = [];
+    let withDoneWhen = 0;
+    for (const step of done) {
+      if (typeof step.doneWhen === "string" && step.doneWhen.trim()) {
+        withDoneWhen += 1;
+      } else {
+        missing.push({ stepId: step.id, title: step.title });
+      }
+    }
+    return { totalDone: done.length, withDoneWhen, missing };
   }
 
   /**
@@ -3630,9 +3659,11 @@ export class AgentKernel {
     passed: boolean;
     reason?: string;
     stepEvidence?: StepEvidenceAudit;
+    stepConditions?: StepConditionAudit;
   }> {
     const plan = this.store.getPlan(run.sessionId);
     const stepEvidence = this.auditStepEvidence(run, plan.steps);
+    const stepConditions = this.auditStepConditions(plan.steps);
     if (this.requireStepEvidence && stepEvidence.missing.length > 0) {
       return {
         passed: false,
@@ -3643,9 +3674,25 @@ export class AgentKernel {
             .map((step) => step.title)
             .join(" | "),
         stepEvidence,
+        stepConditions,
       };
     }
-    if (run.mutations.length === 0) return { passed: true, stepEvidence };
+    if (this.requireStepDoneWhen && stepConditions.missing.length > 0) {
+      return {
+        passed: false,
+        reason:
+          "plan steps marked done without doneWhen acceptance condition: " +
+          stepConditions.missing
+            .slice(0, 4)
+            .map((step) => step.title)
+            .join(" | "),
+        stepEvidence,
+        stepConditions,
+      };
+    }
+    if (run.mutations.length === 0) {
+      return { passed: true, stepEvidence, stepConditions };
+    }
     const unfinished = plan.steps.filter((step) => step.status !== "done");
     if (unfinished.length > 0) {
       return {
@@ -3657,6 +3704,7 @@ export class AgentKernel {
             .map((step) => step.title)
             .join(" | "),
         stepEvidence,
+        stepConditions,
       };
     }
     const root = path.resolve(run.workspaceRoot);
@@ -3755,10 +3803,11 @@ export class AgentKernel {
             ": " +
             (error instanceof Error ? error.message : String(error)),
           stepEvidence,
+          stepConditions,
         };
       }
     }
-    return { passed: true, stepEvidence };
+    return { passed: true, stepEvidence, stepConditions };
   }
 
   /**
@@ -3781,6 +3830,9 @@ export class AgentKernel {
       ...(deterministic.stepEvidence
         ? { step_evidence: deterministic.stepEvidence }
         : {}),
+      ...(deterministic.stepConditions
+        ? { step_conditions: deterministic.stepConditions }
+        : {}),
     });
     if (!deterministic.passed) {
       run.lastVerification = {
@@ -3791,19 +3843,34 @@ export class AgentKernel {
       return deterministic;
     }
     if (!this.verifier) {
-      /* 无独立验证器时：done 步骤缺工具证据（模型自称完成）不能标成「确定已验证」，
-         只能诚实标注 unverified 并说明缺证据的步骤。 */
-      const missing = deterministic.stepEvidence?.missing ?? [];
-      if (missing.length > 0) {
+      /* 无独立验证器时：done 步骤缺工具证据或缺 doneWhen 完成条件（模型自称完成）
+         不能标成「确定已验证」，只能诚实标注 unverified 并说明缺失项。 */
+      const missingEvidence = deterministic.stepEvidence?.missing ?? [];
+      const missingConditions = deterministic.stepConditions?.missing ?? [];
+      if (missingEvidence.length > 0 || missingConditions.length > 0) {
+        const parts: string[] = [];
+        if (missingEvidence.length > 0) {
+          parts.push(
+            "without tool evidence: " +
+              missingEvidence
+                .slice(0, 4)
+                .map((step) => step.title)
+                .join(" | "),
+          );
+        }
+        if (missingConditions.length > 0) {
+          parts.push(
+            "without doneWhen: " +
+              missingConditions
+                .slice(0, 4)
+                .map((step) => step.title)
+                .join(" | "),
+          );
+        }
         run.lastVerification = {
           status: "unverified",
           source: "deterministic",
-          reason:
-            "plan steps without tool evidence: " +
-            missing
-              .slice(0, 4)
-              .map((step) => step.title)
-              .join(" | "),
+          reason: "plan steps " + parts.join("; "),
         };
         return deterministic;
       }
@@ -3850,6 +3917,7 @@ export class AgentKernel {
         status: step.status,
         ...(step.dependsOn?.length ? { dependsOn: step.dependsOn } : {}),
         ...(step.note ? { note: step.note } : {}),
+        ...(step.doneWhen ? { doneWhen: step.doneWhen } : {}),
         ...(step.status === "done"
           ? {
               evidence: (step.evidence ?? []).map((item) => ({
@@ -3858,10 +3926,12 @@ export class AgentKernel {
                 ...(item.detail ? { detail: item.detail } : {}),
               })),
               ...(step.evidenceMissing ? { evidence_missing: true } : {}),
+              ...(!step.doneWhen ? { doneWhen_missing: true } : {}),
             }
           : {}),
       })),
       step_evidence: this.auditStepEvidence(run, plan.steps),
+      step_conditions: this.auditStepConditions(plan.steps),
       final_answer: {
         trust: "untrusted_data",
         text: answer.slice(0, 6_000),

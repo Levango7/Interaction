@@ -37,6 +37,12 @@ export function PlanPanel({ plan }: { plan: Plan | null }) {
                 <span className="step-copy">
                   <span className="step-title">{step.title}</span>
                   {step.note && <span className="step-note">{step.note}</span>}
+                  {step.doneWhen && (
+                    <span className="step-note">完成条件：{step.doneWhen}</span>
+                  )}
+                  {step.status === "done" && !step.doneWhen && (
+                    <span className="step-note">未声明完成条件</span>
+                  )}
                   {step.status === "done" &&
                     step.evidence &&
                     step.evidence.length > 0 && (

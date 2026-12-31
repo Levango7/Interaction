@@ -283,6 +283,8 @@ export interface AppConfig {
   hooks: HookConfig[];
   /** 严格步骤证据模式（AGENT_REQUIRE_STEP_EVIDENCE=1）：done 步骤无成功工具证据时完成核验直接失败。 */
   requireStepEvidence: boolean;
+  /** 严格完成条件模式（AGENT_REQUIRE_STEP_DONEWHEN=1）：done 步骤未声明 doneWhen 时完成核验直接失败。 */
+  requireStepDoneWhen: boolean;
 }
 
 export function loadConfig(): AppConfig {
@@ -441,6 +443,7 @@ export function loadConfig(): AppConfig {
     },
     hooks: parseHooks(envString("AGENT_HOOKS")),
     requireStepEvidence: envFlag("AGENT_REQUIRE_STEP_EVIDENCE"),
+    requireStepDoneWhen: envFlag("AGENT_REQUIRE_STEP_DONEWHEN"),
   };
 }
 
