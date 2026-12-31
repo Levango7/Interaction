@@ -281,6 +281,8 @@ export interface AppConfig {
   };
   /** 生命周期钩子（AGENT_HOOKS，JSON 数组）；缺省空数组。 */
   hooks: HookConfig[];
+  /** 严格步骤证据模式（AGENT_REQUIRE_STEP_EVIDENCE=1）：done 步骤无成功工具证据时完成核验直接失败。 */
+  requireStepEvidence: boolean;
 }
 
 export function loadConfig(): AppConfig {
@@ -438,6 +440,7 @@ export function loadConfig(): AppConfig {
       maxRedirects: envNumber("AGENT_WEB_MAX_REDIRECTS", 3),
     },
     hooks: parseHooks(envString("AGENT_HOOKS")),
+    requireStepEvidence: envFlag("AGENT_REQUIRE_STEP_EVIDENCE"),
   };
 }
 

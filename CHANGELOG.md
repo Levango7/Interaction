@@ -3,6 +3,17 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2026-12-31 · **STEP-1：计划步骤证据绑定（PR-025）**
+
+- `PlanStep` 增 `evidence?: [{toolCallId, tool, detail?}]` 与 `evidenceMissing?: boolean`（`types.ts`）；`complete_step` / `plan_set` 接受可选 `evidence`（成功 `tool_call_id` 数组，≤8）：内核按本会话 `tool_call_outcomes` 校验，未知/失败 id 拒绝整条调用（`unknown or unsuccessful evidence tool call`）；离开 done 的步骤清掉旧证据。
+- 内核（`kernel.ts`）：每次成功工具调用记入本次 run 的证据候选（`toolEvidence`，簿记工具 `plan_set`/`complete_step`/`state_update` 不计）；`updatePlan` 时对新 done 且无显式证据的步骤自动绑定本 run 最近成功工具调用（≤4，跨 updatePlan 的增量优先，退化到最近 1 条），并保留原 done 步骤的旧证据；整个 run 没有任何成功工具调用时标 `evidenceMissing: true`（模型自称完成）。
+- 完成核验：`verifyCompletion` 汇总 `step_evidence: {totalDone, withEvidence, missing}` 并随 `verification.completed` 输出；无独立验证器且 done 步骤缺失效证据时 run 记 `unverified`（而非 `deterministic`），`reason` 列出缺证据步骤；`AGENT_REQUIRE_STEP_EVIDENCE=1` 时确定性核验直接失败（走既有 verification_failed 纠正/失败回合）；验证器证据集包含每步 `evidence`/`evidence_missing` 与 `step_evidence`。
+- `store.getToolCallOutcome(toolCallId)` 用于证据校验（同会话 + outcome=ok）；`config.ts` 增 `requireStepEvidence`（`AGENT_REQUIRE_STEP_EVIDENCE`）。
+- 提示词：`PROMPT_VERSION` → `2026-12-31.1`（要求 complete_step(done) 传 evidence = 成功 tool_call_ids；无工具证据的 done 只是模型声明）；`VERIFIER_PROMPT_VERSION` → `2026-12-31.1`（证据集新增 plan[].evidence / evidence_missing / step_evidence；空证据的 done 不得当已验证）。
+- Web：`PlanPanel` 与 `RightRail` 计划区显示 done 步骤的「证据：工具名(细节)」或「无工具证据（模型自称完成）」。
+- 文档：`agent/README.md` 增 `AGENT_REQUIRE_STEP_EVIDENCE` 行与 Completion audit 证据说明、工具表补 `complete_step`；顺带订正 Scope 三句过期描述（Diff/undo 已实现、定时任务已自动执行、浏览器端 token 配对已实现）。
+- 测试：`agent/server/tests/step-evidence.test.ts` 7 条（显式 evidence 校验/拒绝/缺钩子与 plan_set evidence；kernel 自动绑定+严格模式通过；显式成功引用；失败调用不能当证据；无证据 done → `evidenceMissing`+`unverified`+`step_evidence`；严格模式失败收口；验证器证据集含每步证据）；`agent/web/tests/plan-panel.test.tsx` 2 条（PlanPanel 与 RightRail 证据展示）。
+
 ### 2026-12-31 · **DIFF-1：工作区变更审阅与撤销（Diff/Undo）**
 
 - 新增 `agent/server/src/workspace-changes.ts`：写类工具（`workspace_write` / `workspace_edit` / `workspace_move` / `workspace_delete`）成功时记录可撤销变更：新增/修改捕获前后全文快照（文本文件 ≤200 KB）、move 记 `fromPath`（含被覆盖目标的原文本）、delete 记 `trashedTo`；写前拍快照/写后补全，任一失败只跳过记录、不影响工具本身。

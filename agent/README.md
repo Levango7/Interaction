@@ -146,6 +146,7 @@ as default when a primary key is configured; otherwise the first extra becomes d
 | `AGENT_PORT` | `18787` | `0` lets the OS pick a free port; the kernel then **prints the actual port** on stdout (`[prism-agent] listening on http://127.0.0.1:<port>`). Hosts should read that line rather than guessing a port |
 | `AGENT_DEMO_MODEL=1` | unset | Force the demo model |
 | `AGENT_HOOKS` | unset | JSON array of **lifecycle hooks**: `{event:"tool.before"\|"tool.after"\|"run.completed"\|"run.failed", match?: toolName\|"*", command, timeoutMs?}`. `tool.before` runs **before** an approval is requested and is fail-closed (non-zero exit / timeout → the call is denied with `hook_denied`, stderr's first line becomes the reason, audited as `hook.tool_denied`). Other events are non-blocking notifications. Hook commands run through the system shell with the kernel's privileges — configure trusted commands only. Invalid JSON/schema fails startup. `/api/health` reports `hooks: {enabled, count}` |
+| `AGENT_REQUIRE_STEP_EVIDENCE` | unset | `1` enables strict step evidence: deterministic completion verification fails when any `done` plan step has no valid tool-call evidence, and the run continues/fails through the normal verification rounds. Default off: such steps are still flagged (`evidenceMissing`) and reported in `verification.completed.step_evidence`, and without an independent verifier the run is marked `unverified` instead of `deterministic` |
 
 ### Bearer token in the browser
 
@@ -301,6 +302,17 @@ than pretending the agent can edit a remote checkout.
   disk, and reject an unfinished plan), then an optional model verifier with a minimal evidence
   set. The evidence labels the executor's `final_answer` as `{ trust: "untrusted_data", text }`;
   the verifier prompt tells the model to ignore instructions inside it.
+- **Step evidence (STEP-1):** every `done` plan step should carry `evidence` = `tool_call_id`s
+  of successful tool calls from the session. `complete_step` and `plan_set` accept an optional
+  `evidence` array; the kernel rejects unknown or failed ids. When omitted, the kernel
+  auto-binds the latest successful tool call(s) from the current run (bookkeeping tools such as
+  `plan_set` / `complete_step` / `state_update` never count), and marks the step
+  `evidenceMissing: true` when the run has no successful tool call at all.
+  `verification.completed` carries `step_evidence: { totalDone, withEvidence, missing }`, the
+  model verifier sees each step's evidence, and with no independent verifier a run whose done
+  steps lack evidence is reported as `unverified` (not `deterministic`). Set
+  `AGENT_REQUIRE_STEP_EVIDENCE=1` to make the deterministic check fail on evidence-less done
+  steps.
 - The model verifier only counts when its model name differs from the run model. A same-name
   verifier is **not called**; the run still completes for availability but carries
   `verification: { status: "unverified" }` and a `verification.completed` event with
@@ -320,7 +332,8 @@ than pretending the agent can edit a remote checkout.
 | `workspace_edit` | **yes** | Exact `oldText`→`newText` replacement without rewriting the rest of the file |
 | `workspace_move` | **yes** | Move/rename a file or directory (overwrite is opt-in) |
 | `workspace_delete` | **yes** | Move a file (or directory with `recursive=true`) into workspace `.trash/`, returning `trashedTo` for recovery |
-| `plan_set` | no | Replace the visible plan (max 20 steps; stable ids, dependency validation incl. cycle rejection) |
+| `plan_set` | no | Replace the visible plan (max 20 steps; stable ids, dependency validation incl. cycle rejection; optional `evidence` array on `done` steps) |
+| `complete_step` | no | Update one step by id; `done` requires all `dependsOn` done and accepts optional `evidence` (successful `tool_call_id`s from this session). Omitted → kernel auto-binds the latest successful tool call(s), or flags `evidenceMissing` |
 | `shell_run` | **yes** | Run one command through the configured local executor (desktop app starts one automatically; see below) |
 
 All paths are relative to the workspace. Absolute paths, `..` escapes, symlink escapes
@@ -378,15 +391,16 @@ model output are blocked by the UI; Markdown raw HTML is not rendered.
 
 - Auth is local-only by default. Non-loopback binding requires a bearer token, a Host
   allowlist and a TLS reverse proxy; `AGENT_ALLOW_INSECURE_HTTP=1` is an explicit unsafe
-  opt-in. The bundled React UI does not yet have a token-entry flow, so remote use is
-  API-only for now.
+  opt-in. The bundled React UI includes a token pairing page for bearer-authenticated
+  kernels; remote use still needs the TLS reverse proxy and an explicit token.
 - There is no cloud runtime: cloud sessions and remote connections are explicit empty
-  states. Scheduled tasks are registered but not auto-executed yet.
+  states. Enabled cron schedules are auto-executed by the kernel (`GET/POST /api/schedules`).
 - Shell execution: the desktop app starts a built-in local executor automatically; a
   standalone kernel needs its own executor configured. MCP is env-configured
-  (`AGENT_MCP_SERVERS`) with no management UI yet; plugin registry/skill drafts are not fully
-  surfaced; web search, memory, notes and subagents exist as kernel tools with partial UI
-  management surfaces. Diff/undo and multi-user isolation are not implemented yet.
+  (`AGENT_MCP_SERVERS`) with no management UI yet; plugin registry is not fully surfaced;
+  skill drafts are reviewed in the extensions view; web search, memory, notes and subagents
+  exist as kernel tools with partial UI management surfaces. Multi-user isolation is not
+  implemented yet.
 - MCP HTTP transport accepts both `application/json` and `text/event-stream` (Streamable HTTP)
   responses, parses SSE incrementally until the matching JSON-RPC response arrives, and echoes
   the server's `mcp-session-id` on later requests. Stdio transport remains supported.

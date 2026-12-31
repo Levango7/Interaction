@@ -226,12 +226,29 @@ export interface ContextSummary {
   updatedAt: number;
 }
 
+/**
+ * 计划步骤的完成证据：引用本会话里一次成功执行的工具调用（tool_call_id）。
+ * `detail` 从参数提取（路径 / URL / 命令首行），供 UI 与验证器快速识别。
+ */
+export interface PlanStepEvidence {
+  toolCallId: string;
+  tool: string;
+  detail?: string;
+}
+
 export interface PlanStep {
   id: string;
   title: string;
   status: StepStatus;
   note?: string;
   dependsOn?: string[];
+  /**
+   * 标 done 时绑定的工具证据（STEP-1）：模型显式给出的 tool_call_id 经内核校验，
+   * 或由内核从本 run 成功工具调用自动绑定。空数组 / 缺省视为无证据。
+   */
+  evidence?: PlanStepEvidence[];
+  /** 模型标 done 但本会话没有任何成功工具调用可绑（自称完成）。 */
+  evidenceMissing?: boolean;
 }
 
 export interface Plan {
@@ -509,6 +526,11 @@ export interface ToolContext {
   updatePlan(steps: PlanStep[]): void;
   /** 读取当前会话的计划；complete_step 需要按 id 更新单步。 */
   getPlan?(): PlanStep[];
+  /**
+   * 内核注入：把 evidence 里的 tool_call_id 解析为成功工具调用的证据条目；
+   * 不存在 / 不属于本会话 / 结果不是 ok 时返回 null（complete_step 拒绝）。
+   */
+  lookupToolEvidence?(toolCallId: string): PlanStepEvidence | null;
   /** 回读被截断的工具结果；只允许读同一会话里的 tool 消息。 */
   readToolResult?(
     handle: string,

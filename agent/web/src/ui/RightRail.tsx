@@ -126,6 +126,23 @@ export function RightRail({
                   <span className="pr-plan-step-body">
                     <strong>{step.title}</strong>
                     {step.note && <span>{step.note}</span>}
+                    {step.status === "done" &&
+                      step.evidence &&
+                      step.evidence.length > 0 && (
+                        <span>
+                          证据：
+                          {step.evidence
+                            .map((item) =>
+                              item.detail
+                                ? item.tool + "(" + item.detail + ")"
+                                : item.tool,
+                            )
+                            .join(" · ")}
+                        </span>
+                      )}
+                    {step.status === "done" && step.evidenceMissing && (
+                      <span>无工具证据（模型自称完成）</span>
+                    )}
                   </span>
                   <span className="pr-plan-step-state">{stepText(step.status)}</span>
                 </li>

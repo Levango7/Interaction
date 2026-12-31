@@ -30,6 +30,7 @@ import type {
   ModelResponse,
   PermissionMode,
   PlanStep,
+  PlanStepEvidence,
   RunCheckpoint,
   RunStatus,
   FailureMode,
@@ -130,6 +131,10 @@ interface RunState {
   /** 进入等待审批的时间；续跑/恢复时把这部分时长从墙钟预算里扣掉。 */
   waitingSince: number | null;
   mutations: MutationRecord[];
+  /** 本次 run 成功执行的工具调用（STEP-1 步骤证据来源，按发生顺序）。 */
+  toolEvidence: PlanStepEvidence[];
+  /** plan update 已消费到的 toolEvidence 下标；新 done 的步骤只自动绑新增区间。 */
+  evidenceCursor: number;
   /** 本次 run 的估算金额上限（pricing 货币单位）；未配置不启用。 */
   costBudget?: number;
   /** 本次 run 累计估算金额（pricing 货币单位）。 */
@@ -141,6 +146,13 @@ type VerificationState = {
   source: "deterministic" | "model";
   reason?: string;
 };
+
+/** done 步骤的证据审计摘要（STEP-1）：随 verification.completed / 验证器证据集输出。 */
+export interface StepEvidenceAudit {
+  totalDone: number;
+  withEvidence: number;
+  missing: Array<{ stepId: string; title: string }>;
+}
 
 export interface RunOptions {
   model?: string;
@@ -203,6 +215,12 @@ const MUTATING_TOOLS = new Set([
   "workspace_edit",
   "workspace_move",
   "workspace_delete",
+]);
+/** 计划/状态簿记类工具不充当步骤证据：它们只描述计划，不证明外部事实。 */
+const NON_EVIDENCE_TOOLS = new Set([
+  "plan_set",
+  "complete_step",
+  "state_update",
 ]);
 /** run_code 沙盒只能调用这些只读工具；不按 readOnly 泛化，避免新工具被自动放行。 */
 const RUN_CODE_CHILD_TOOLS = new Set([
@@ -613,6 +631,8 @@ export interface AgentKernelOptions {  store: AgentStore;
   audit?: (type: string, payload: Record<string, unknown>) => void;
   /** 生命周期钩子（AGENT_HOOKS）；缺省无。 */
   hooks?: HookConfig[];
+  /** 严格步骤证据模式（AGENT_REQUIRE_STEP_EVIDENCE=1）：done 步骤无成功工具证据即核验失败。 */
+  requireStepEvidence?: boolean;
 }
 
 export class AgentKernel {
@@ -640,6 +660,7 @@ export class AgentKernel {
   private readonly pricing?: ModelPricing;
   private readonly audit: (type: string, payload: Record<string, unknown>) => void;
   private readonly hooks: HookConfig[];
+  private readonly requireStepEvidence: boolean;
   private readonly runs = new Map<string, RunState>();
   private readonly lastUsage = new Map<string, UsageSnapshot>();
   private readonly scheduler: RunScheduler;
@@ -705,6 +726,7 @@ export class AgentKernel {
     this.pricing = options.pricing;
     this.audit = options.audit ?? (() => undefined);
     this.hooks = options.hooks ?? [];
+    this.requireStepEvidence = options.requireStepEvidence === true;
     this.scheduler = new RunScheduler(
       options.maxConcurrent ?? 4,
       this.circuitBreaker ?? undefined,
@@ -898,6 +920,8 @@ export class AgentKernel {
       lastVerification: null,
       waitingSince: null,
       mutations: [],
+      toolEvidence: [],
+      evidenceCursor: 0,
       ...(options.maxCost ?? this.maxCost
         ? { costBudget: options.maxCost ?? this.maxCost }
         : {}),
@@ -1003,6 +1027,8 @@ export class AgentKernel {
         lastVerification: null,
         waitingSince: null,
         mutations: [],
+        toolEvidence: [],
+        evidenceCursor: 0,
       };
       this.store.recordRunSettings(approval.sessionId, {
         mode: run.mode,
@@ -1164,6 +1190,142 @@ export class AgentKernel {
       errorCode: toolErrorCode(content),
       errorKind: isError ? toolErrorKind(content) : null,
     });
+  }
+
+  /** 把一次成功工具调用记成本 run 的候选证据（STEP-1），detail 从参数提取便于识别。 */
+  private pushToolEvidence(
+    run: RunState,
+    toolCallId: string,
+    tool: string,
+    args: Record<string, unknown>,
+  ): void {
+    if (NON_EVIDENCE_TOOLS.has(tool)) return;
+    const rawDetail =
+      tool === "workspace_move"
+        ? args.from && args.to
+          ? String(args.from) + " → " + String(args.to)
+          : undefined
+        : tool === "web_fetch"
+          ? typeof args.url === "string"
+            ? args.url
+            : undefined
+          : tool === "shell_run"
+            ? typeof args.command === "string"
+              ? args.command.slice(0, 100)
+              : undefined
+            : typeof args.path === "string"
+              ? args.path
+              : undefined;
+    const evidence: PlanStepEvidence = {
+      toolCallId,
+      tool,
+      ...(rawDetail ? { detail: String(rawDetail).slice(0, 120) } : {}),
+    };
+    run.toolEvidence.push(evidence);
+    if (run.toolEvidence.length > 60) {
+      const drop = run.toolEvidence.length - 60;
+      run.toolEvidence.splice(0, drop);
+      run.evidenceCursor = Math.max(0, run.evidenceCursor - drop);
+    }
+  }
+
+  /**
+   * 把 evidence 里的 tool_call_id 解析为成功工具调用证据：
+   * 先查本次 run 的记录，再回退到本会话的 tool_call_outcomes（跨 run 成功调用也可引用）；
+   * 不存在 / 不属于本会话 / 结果不是 ok 一律返回 null。
+   */
+  private lookupToolEvidence(
+    run: RunState,
+    toolCallId: string,
+  ): PlanStepEvidence | null {
+    const local = run.toolEvidence.find(
+      (item) => item.toolCallId === toolCallId,
+    );
+    if (local) return { ...local };
+    const outcome = this.store.getToolCallOutcome(toolCallId);
+    if (
+      !outcome ||
+      outcome.sessionId !== run.sessionId ||
+      outcome.outcome !== "ok"
+    ) {
+      return null;
+    }
+    return { toolCallId, tool: outcome.toolName };
+  }
+
+  /**
+   * 步骤证据绑定（STEP-1）：每次 updatePlan 前执行。
+   * - 新 done 且无显式证据的步骤：自动绑定本 run 自上次 updatePlan 以来的成功工具调用
+   *   （最多 4 条；若期间没有新调用，退化到最近 1 条成功调用）；
+   * - 原 done 步骤（plan_set 重发）保留旧证据；
+   * - 全 run 没有任何成功工具调用 → evidenceMissing = true（模型自称完成）。
+   */
+  private bindStepEvidence(run: RunState, steps: PlanStep[]): PlanStep[] {
+    const previous = new Map(
+      this.store.getPlan(run.sessionId).steps.map((step) => [step.id, step]),
+    );
+    const fresh = run.toolEvidence.slice(run.evidenceCursor);
+    const auto = (fresh.length > 0 ? fresh : run.toolEvidence.slice(-1)).slice(-4);
+    const bound = steps.map((raw) => {
+      const step: PlanStep = { ...raw };
+      const prior = previous.get(step.id);
+      if (step.status === "done") {
+        if (!step.evidence?.length && prior?.evidence?.length) {
+          step.evidence = prior.evidence.map((item) => ({ ...item }));
+        }
+        if (!step.evidence?.length) {
+          if (auto.length > 0) {
+            step.evidence = auto.map((item) => ({ ...item }));
+            delete step.evidenceMissing;
+          } else {
+            delete step.evidence;
+            step.evidenceMissing = true;
+          }
+        } else {
+          delete step.evidenceMissing;
+        }
+      } else {
+        delete step.evidence;
+        delete step.evidenceMissing;
+      }
+      return step;
+    });
+    run.evidenceCursor = run.toolEvidence.length;
+    return bound;
+  }
+
+  /**
+   * 汇总 done 步骤的证据情况：每个 done 步骤至少有一条证据引用指向
+   * 本会话里真实的成功工具调用，否则记入 missing（「模型自称完成」）。
+   */
+  private auditStepEvidence(
+    run: RunState,
+    steps: PlanStep[],
+  ): {
+    totalDone: number;
+    withEvidence: number;
+    missing: Array<{ stepId: string; title: string }>;
+  } {
+    const done = steps.filter((step) => step.status === "done");
+    const missing: Array<{ stepId: string; title: string }> = [];
+    let withEvidence = 0;
+    for (const step of done) {
+      const valid = (step.evidence ?? []).some((item) => {
+        if (!item.toolCallId) return false;
+        if (run.toolEvidence.some((e) => e.toolCallId === item.toolCallId)) {
+          return true;
+        }
+        const outcome = this.store.getToolCallOutcome(item.toolCallId);
+        return Boolean(
+          outcome &&
+            outcome.sessionId === run.sessionId &&
+            outcome.outcome === "ok",
+        );
+      });
+      if (valid) withEvidence += 1;
+      else missing.push({ stepId: step.id, title: step.title });
+    }
+    return { totalDone: done.length, withEvidence, missing };
   }
 
   /**
@@ -1880,11 +2042,14 @@ export class AgentKernel {
         },
         signal: run.controller.signal,
         updatePlan: (steps: PlanStep[]) => {
-          const plan = this.store.savePlan(run.sessionId, steps);
+          const bound = this.bindStepEvidence(run, steps);
+          const plan = this.store.savePlan(run.sessionId, bound);
           this.emit(run.sessionId, run.id, "plan.updated", { plan });
         },
         getPlan: () =>
           this.store.getPlan(run.sessionId).steps.map((step) => ({ ...step })),
+        lookupToolEvidence: (toolCallId: string) =>
+          this.lookupToolEvidence(run, toolCallId),
         remember: (text: string, scope?: string) => {
           const resolved = this.resolveMemoryScope(run.sessionId, scope);
           return this.store.addMemory({ scope: resolved, text });
@@ -2026,6 +2191,9 @@ export class AgentKernel {
         isError: result.isError === true,
       });
       this.recordToolOutcome(run, call.id, call.name, result.isError === true, result.content);
+      if (result.isError !== true) {
+        this.pushToolEvidence(run, call.id, call.name, parsedArgs);
+      }
       this.notifyHooks("tool.after", call.name, {
         event: "tool.after",
         sessionId: run.sessionId,
@@ -3385,9 +3553,26 @@ export class AgentKernel {
    */
   private async verifyCompletion(
     run: RunState,
-  ): Promise<{ passed: boolean; reason?: string }> {
-    if (run.mutations.length === 0) return { passed: true };
+  ): Promise<{
+    passed: boolean;
+    reason?: string;
+    stepEvidence?: StepEvidenceAudit;
+  }> {
     const plan = this.store.getPlan(run.sessionId);
+    const stepEvidence = this.auditStepEvidence(run, plan.steps);
+    if (this.requireStepEvidence && stepEvidence.missing.length > 0) {
+      return {
+        passed: false,
+        reason:
+          "plan steps marked done without tool evidence: " +
+          stepEvidence.missing
+            .slice(0, 4)
+            .map((step) => step.title)
+            .join(" | "),
+        stepEvidence,
+      };
+    }
+    if (run.mutations.length === 0) return { passed: true, stepEvidence };
     const unfinished = plan.steps.filter((step) => step.status !== "done");
     if (unfinished.length > 0) {
       return {
@@ -3398,6 +3583,7 @@ export class AgentKernel {
             .slice(0, 4)
             .map((step) => step.title)
             .join(" | "),
+        stepEvidence,
       };
     }
     const root = path.resolve(run.workspaceRoot);
@@ -3495,10 +3681,11 @@ export class AgentKernel {
             mutation.path +
             ": " +
             (error instanceof Error ? error.message : String(error)),
+          stepEvidence,
         };
       }
     }
-    return { passed: true };
+    return { passed: true, stepEvidence };
   }
 
   /**
@@ -3518,6 +3705,9 @@ export class AgentKernel {
       source: "deterministic",
       passed: deterministic.passed,
       ...(deterministic.reason ? { reason: deterministic.reason } : {}),
+      ...(deterministic.stepEvidence
+        ? { step_evidence: deterministic.stepEvidence }
+        : {}),
     });
     if (!deterministic.passed) {
       run.lastVerification = {
@@ -3528,6 +3718,22 @@ export class AgentKernel {
       return deterministic;
     }
     if (!this.verifier) {
+      /* 无独立验证器时：done 步骤缺工具证据（模型自称完成）不能标成「确定已验证」，
+         只能诚实标注 unverified 并说明缺证据的步骤。 */
+      const missing = deterministic.stepEvidence?.missing ?? [];
+      if (missing.length > 0) {
+        run.lastVerification = {
+          status: "unverified",
+          source: "deterministic",
+          reason:
+            "plan steps without tool evidence: " +
+            missing
+              .slice(0, 4)
+              .map((step) => step.title)
+              .join(" | "),
+        };
+        return deterministic;
+      }
       run.lastVerification = { status: "deterministic", source: "deterministic" };
       return deterministic;
     }
@@ -3571,7 +3777,18 @@ export class AgentKernel {
         status: step.status,
         ...(step.dependsOn?.length ? { dependsOn: step.dependsOn } : {}),
         ...(step.note ? { note: step.note } : {}),
+        ...(step.status === "done"
+          ? {
+              evidence: (step.evidence ?? []).map((item) => ({
+                toolCallId: item.toolCallId,
+                tool: item.tool,
+                ...(item.detail ? { detail: item.detail } : {}),
+              })),
+              ...(step.evidenceMissing ? { evidence_missing: true } : {}),
+            }
+          : {}),
       })),
+      step_evidence: this.auditStepEvidence(run, plan.steps),
       final_answer: {
         trust: "untrusted_data",
         text: answer.slice(0, 6_000),
@@ -4313,6 +4530,8 @@ export class AgentKernel {
       lastVerification: null,
       waitingSince: null,
       mutations: [],
+      toolEvidence: [],
+      evidenceCursor: 0,
       ...(options.maxCost ?? this.maxCost
         ? { costBudget: options.maxCost ?? this.maxCost }
         : {}),

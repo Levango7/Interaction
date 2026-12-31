@@ -182,6 +182,7 @@ const kernel = new AgentKernel({
   ...(config.autoResume ? { autoResume: config.autoResume } : {}),
   ...(config.model.pricing ? { pricing: config.model.pricing } : {}),
   ...(config.hooks.length > 0 ? { hooks: config.hooks } : {}),
+  ...(config.requireStepEvidence ? { requireStepEvidence: true } : {}),
   audit,
 });
 

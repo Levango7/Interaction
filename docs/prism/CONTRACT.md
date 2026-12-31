@@ -228,11 +228,13 @@
 | 事件 `audit.log` | 审计条目 | 同上 |
 | 事件 `workspace.changed` | 写类工具成功并记入变更账本后广播 `{ change }`（含 before/after 文本、`fromPath`/`trashedTo`、`revertedAt:null`） | 新增事件；客户端按「未知事件忽略」处理 |
 | 工具 `state_update` | 写入会话级 working state：goal / decisions / files / commands / dead_ends / next_steps；每轮以 `<working_state>` 注入 system，跨 run 持久；写工具成功后自动登记文件 | 新增只读工具；不碰工作区，不需要审批 |
-| 事件 `verification.completed` | 完成审计：`source` 为 `deterministic` 或 `model`，带 `passed` / `reason`；模型验证器还带 `independent`（是否与生成模型不同）；不可用时 `checked:false`（咨询性跳过，不阻塞收尾）；**验证器与 run 模型同名时不调用，`independent:false, checked:false`，run 记 `unverified` 而不是 `passed`**；验证器证据中的 `final_answer` 标记 `untrusted_data` | 新增事件；客户端按「未知事件忽略」处理 |
+| 计划步骤证据（STEP-1） | `PlanStep` 增 `evidence?: [{toolCallId,tool,detail?}]` 与 `evidenceMissing?: boolean`；`complete_step` / `plan_set` 接受可选 `evidence`（成功 `tool_call_id` 数组，内核按本会话 `tool_call_outcomes` 校验，未知/失败 id 拒绝）；未显式给出时内核自动把本 run 最近成功工具调用（≤4；簿记工具 plan_set/complete_step/state_update 除外）绑定到新 done 步骤，无任何成功调用则 `evidenceMissing:true` | 新增可选字段/参数，旧调用语义不变 |
+| 事件 `verification.completed` | 完成审计：`source` 为 `deterministic` 或 `model`，带 `passed` / `reason`；确定性条目带 `step_evidence: {totalDone, withEvidence, missing:[{stepId,title}]}`；**无独立验证器且 done 步骤缺工具证据时 run 记 `unverified`（不冒称 `deterministic`）**；模型验证器还带 `independent`（是否与生成模型不同）与每步 evidence/step_evidence；不可用时 `checked:false`（咨询性跳过，不阻塞收尾）；**验证器与 run 模型同名时不调用，`independent:false, checked:false`，run 记 `unverified` 而不是 `passed`**；验证器证据中的 `final_answer` 标记 `untrusted_data` | 新增事件/字段；客户端按「未知事件忽略」处理 |
 | 环境变量 `AGENT_VERIFIER_MODEL` | 启用**独立验证器**并指定模型名（另一模型、最小证据集、无工具）；缺省关闭，只跑确定性核验 | 缺省即旧行为 |
 | 环境变量 `AGENT_MAX_RUN_MS` | 单次 run 墙钟预算（毫秒，缺省 30 分钟）；超时以 `409 time_budget` 收口 | 缺省即旧行为 |
 | 环境变量 `AGENT_RUN_CODE` | `1` 启用 `run_code`：QuickJS WASM 只读沙盒里用 JS 编排 read/list/grep，带子调用/时间/内存/输出上限 | 缺省关闭（12 题基准显示小任务无 token 收益；大输出/聚合场景再开） |
 | 环境变量 `AGENT_HOOKS` | JSON 数组配置**生命周期钩子**：`{event:"tool.before"|"tool.after"|"run.completed"|"run.failed", match?: 工具名或"*", command, timeoutMs?}`；`tool.before` 在审批卡创建前运行，非 0 退出/超时/无法执行 → 拒绝该次工具调用（`hook_denied`，stderr 首行作 reason，落 audit `hook.tool_denied`）；其余事件为不阻塞通知（stdin JSON + `PRISM_HOOK_EVENT` 环境变量）；非法配置启动即报错 | 命令经系统 shell 以内核进程权限运行（只配置可信命令）；`/api/health` 增 `hooks: {enabled,count}`；缺省无钩子 |
+| 环境变量 `AGENT_REQUIRE_STEP_EVIDENCE` | `1` 启用严格步骤证据核验：任何 done 步骤缺有效工具证据 → 确定性核验失败 | 缺省关闭；关闭时缺证据的 done 只标 `evidenceMissing` 并在无独立验证器时记 `unverified` |
 | 环境变量 `AGENT_MODEL_MIN_INTERVAL_MS` | 两次模型请求之间的最小间隔（毫秒，缺省 0）；免费/限流端点用 | 缺省即旧行为 |
 | 环境变量 `AGENT_MODELS` | JSON 数组注册额外 OpenAI 兼容模型（`name`/`baseUrl`/`apiKey` 或 `apiKeyEnv`/可选 `temperature`·`timeoutMs`·`minIntervalMs`）；注册后 `health.models` 列出且 Composer/任务页可按消息选 `model` | 仅内存持有 Key；非法 JSON/重复名/保留名/非法地址或空 Key 启动失败；注册顺序在主模型之后、`prism-demo` 之前 |
 | 环境变量 `AGENT_AUTO_RESUME` | `1` 启用控制面自动续跑：run 因**瞬态错误**失败、且没有已落盘的写变更时，按 checkpoint 自动续跑 | 缺省关闭；用户主动发消息会取消待执行的续跑 |
