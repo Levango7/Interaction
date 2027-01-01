@@ -4,11 +4,6 @@ node_modules/
 # 构建产物
 dist/
 build/
-agent-workbench.prod.html
-service-worker.prod.js
-
-# Electron Builder 缓存（7zip/nsis/icons/downloads，可重新下载）
-.eb-cache/
 
 # 临时文件
 tmp.*
@@ -20,7 +15,6 @@ _syntax_check.js
 _fix_deploy.py
 _scratch/
 baseline*
-!visual-regression-template/baselines/
 test-*.txt
 test-safe.js
 test-onb.txt
@@ -67,9 +61,6 @@ docs/archive/
 # 本地会话/工具目录
 .zcode/
 
-# Electron prebuild 复制过去的 vendor 产物（源头在仓库根 vendor/）
-electron/vendor/
-
 # 源块抽取的自动备份（本地用）
 _srcbackup/
 
@@ -81,17 +72,6 @@ _probe/
 
 # v3.7.122：verify-run.mjs 验证日志落盘目录（docs/verification-reliability.md 约定，不进版本库）
 verify-out/
-
-# v3.7.124：服务端用户配置（含 JWT 密钥与 clientSecret，绝不可进版本库）。
-# 基线 config.example.json 随仓库分发；本机复制成 config.json 后由 loadConfig 深合并读取。
-# 在修复前该文件**没有任何规则忽略**——用户照 README 建它极易把密钥误提交。
-server/config.json
-_probe/.gh-profile/
-
-# v3.7.156：服务端运行期数据目录（单文件存储 auth.json + 滚动备份 .bak.*）。
-# 含用户凭据 / 会话 token，绝不可进版本库。verify 脚本与本机开发都会写入它——
-# 此前它**没有任何规则忽略**，一次 git add -A 就会把 1.7MB 的 token 明文提交上去。
-server/data/
 
 # 本地内核自动生成的配对令牌
 .agent-token

@@ -3,6 +3,12 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-01 · **RETIRE：旧工坊下线（测试脱钩 + 旧产线清理）**
+
+- PR-A（测试脱钩）：`agent/server/tests/agent-tool-contract.test.ts` 删除 4 条读取旧工坊 `src/prism-scene-bridge.js` 的用例及旧桥 helper/常量/imports；保留 9 条 `externalToolDefinitions` / `describeTool` / `external_tool_failed` / `/api/tools` 四档投影的内核契约用例（`agent/server/src/external-tools.ts` 仍在役）。`prism.yml` 的 kernel 门禁全绿后再执行大删除。
+- PR-B（大删除）：删除旧工坊应用与资源共 **497 个跟踪文件**——`src/`（含 `prism-scene-bridge.js`）、`agent-workbench.html`、`index.html` / `manifest.json` / `service-worker.js` / 3 图标 / 2 个 `.bat`、`assets/`、`vendor/`、`visual-regression-template/`、旧 `server/`、旧 `electron/`、`tests/`（316 个旧测试）、根配置 5 件（`.eslintrc.cjs` / `playwright.config.js` / `vitest.config.js` / `package.json` / `package-lock.json`）、旧脚本 55 个（含 5 份基线 JSON）、`.githooks/pre-commit`。工作树跟踪文件 913 → **416**。
+- 保留：6 支脚本（`agent-browser-e2e.mjs`、`agent-desktop-e2e.mjs`、`lint-agent-breakpoints.mjs`、`claim-check.mjs`、`claim-check-ci.mjs`、`ledger-quarterly-review.mjs`）；旧文档 46 篇原地冻结；`CHANGELOG.md` / `AGENTS.md` / GitHub Releases 与 tags / `desktop/scripts/nsis/installer.nsh:30-31` 旧凭据清理两行。
+- 配置清理：`.gitattributes` 移除 `.githooks/**` 与 `vendor/**` 的 `-text` 规则；`.gitignore` 移除 `agent-workbench.prod.html` / `service-worker.prod.js` / `.eb-cache/` / `!visual-regression-template/baselines/` / `electron/vendor/` / `server/config.json` / `server/data/` 旧条目。
 ### 2027-01-01 · **RUN-USAGE-1：run 级花费统一口径（`usage.side`）**
 
 - 新增事件 `usage.side`：子代理、独立验证器、上下文滚动摘要在模型回报 `usage` 且配置了单价时发送 `{ usage: { model, source, inputTokens?, outputTokens?, cost } }`；`usage.updated` 仍只代表主循环最近一次模型回报，不被 side-call 覆盖。
