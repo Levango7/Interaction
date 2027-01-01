@@ -3,6 +3,13 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-02 · **CLOUD-GIT-1：执行器 git 服务（PR-028 云端工作区 P0 第一刀）**
+
+- 新增 `desktop/lib/git-service.js`：受控 git 操作（`clone` / `fetch` / `pull` / `status` / `branches` / `diff`）；固定 argv + `shell:false`；禁 `core.hooksPath`（空目录）、`credential.helper`、`http.followRedirects`、`protocol.ext`；provider token 仅经 `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_0` / `GIT_CONFIG_VALUE_0` 注入 `http.extraHeader`（不进 argv，错误/输出脱敏）；URL 仅 `https` + `github.com` / `gitlab.com` / `gitee.com` 白名单（仅测试可显式 `allowFileUrls` 用本地 bare repo）；目录必须位于 executor root 内（realpath 防符号链接逃逸），clone 目标须不存在或为空目录；同目录串行锁；clone 超时 10 分钟 / 其余 2 分钟；仓库体积上限 1GB（超限清理半成品）；`pull --ff-only` 非快进或脏树返回 409 不 merge。
+- `desktop/lib/shell-executor.js`：同一 loopback HTTP 服务新增 `POST /git/clone|fetch|pull` 与 `GET /git/status|branches|diff?dir=`，与 `/run` 共用随机 Bearer token / Origin 拒绝 / root 约束；`stop()` 清理 git 临时 hooks 目录。
+- 测试：新增 `desktop/scripts/test-git-service.mjs`（5 组：URL/分支/env 规则；鉴权/Origin/方法/body/未知路径/目录逃逸；本地 bare repo 端到端 clone→status/diff/branches→快进 pull→分叉 409 + hooks 禁用；目录/符号链接逃逸/非仓库/URL 拒绝/token 不泄露；同目标并发 clone 串行锁 1×200+1×409），已接入 `prism.yml`；既有 `test-shell-executor.mjs` 4 组仍全过。
+- 文档：`docs/prism/CLOUD-WORKSPACE-AND-EXECUTOR.md` 标注 P0 第 1 步已实现；内核 `git-workspace.ts` / workspace source / clone UI 留给 CLOUD-GIT-2/3。
+
 ### 2027-01-02 · **GATES-P1：Prism 三条门禁（分层环 / 契约对账 / 覆盖率下限）+ 认领门挂回 CI**
 
 - 新增 `scripts/lint-prism-arch.mjs`（`agent/` 分层与循环依赖）：server 平面目录按「`types.ts` 零依赖底 / 仅 `index.ts` 可引 `kernel.ts` / 无人可引 `index.ts` / 文件级无环」判；web 按「`lib/**` 不依赖视图 / 入口链 `main→App→PrismApp` 唯一 / `Icon`·`BrandMark` 零项目内依赖 / 文件级无环」判。实测 server 42 文件、web 63 文件，0 环 0 违规。不对 `components`↔`ui` 设目录单向（两处互引真实存在：LibraryView→ui/FilePreview、SettingsView→ui/AuditLogPanel），由无环规则守。

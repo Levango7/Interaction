@@ -1,9 +1,11 @@
 # 云端工作区与执行器：设计与口径
 
-> 2026-12-07 · 状态：**设计定稿（口径已定，待实现）**
+> 2026-12-07 · 状态：**设计定稿（口径已定）；P0 第 1 步「执行器 git 服务」已于 2027-01-02 实现（CLOUD-GIT-1），内核编排与 UI 待实现**
 >
 > 触发：用户「那就现在设计，口径现在定一下，本产品对标的是 minimax code、codex、qoder、zcode」。
 > 关联：`docs/prism/ROADMAP.md`、`docs/prism/CONTRACT.md`、`POSITIONING-toC.md`、`docs/demand-ledger.md` DL-O53。
+>
+> **实现进度（2027-01-02）**：P0 第 1 步已落地——实际执行器是 `desktop/lib/shell-executor.js`（随 `desktop/lib/**` 打包），git 能力在同源 loopback 服务的 `/git/*` 路由（`desktop/lib/git-service.js`）：`POST /git/clone|fetch|pull`、`GET /git/status|branches|diff`；与 `/run` 共用 Bearer token / root 约束 / Origin 拒绝。`clone`/`fetch`/`pull` 请求体可带 `authHeader`（内核构造、仅存内存），执行器只经 `GIT_CONFIG_COUNT/KEY_0/VALUE_0` 注入 `http.extraHeader`，不进 argv。测试 `desktop/scripts/test-git-service.mjs` 用本地 bare repo 覆盖 clone→status/diff/branches→快进 pull→分叉 409、hooks 禁用、目录/符号链接逃逸、并发锁与 token 不回显。内核 `git-workspace.ts` / workspace source / UI 仍是后续 CLOUD-GIT-2/3。
 
 ---
 
