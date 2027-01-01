@@ -89,6 +89,10 @@
 - 总耗时 `totalSeconds`：**27.0 s**；花费显示「本次花费（估算，以账单为准）**$0.000284**」；`notes/brief.md` 仅目标行变化；console error 0。
 - 观察：便携版每次启动会在 `%TEMP%` 生成两份解压物（`nsz*/nsq*.tmp` 载荷目录 + `%TEMP%\3OIYy65I0fTqd9ifxm3V4VKrBtw` 应用目录，名称固定）。本轮用 `taskkill` 强制结束后两份都未自动清理（已手工删除）；
   **正常退出时是否清理未验证**（窗口 `window.close()` 后应用仍在托盘驻留，未取到优雅退出路径）。
+  → 残留清理已入库：`desktop/scripts/clean-portable-temp.mjs`（默认 dry-run，`--delete` 才删；只扫 `%TEMP%` 第一层，
+  只删「有 `Prism Agent.exe` 无卸载器」的便携解压目录 + 与之 mtime 配对的 NSIS 载荷目录，`Prism Agent.exe` 在跑时不删）。
+  首次实跑即扫出 **3 个 2026-12-28 UI-6 便携 e2e 遗留目录**并清掉（解压目录与安装版同体积量级，3 个约 1 GB）；载荷目录误伤防护实测：12-19/12-26 的
+  `nszAB74.tmp`（空）/ `nszB322.tmp`（另一应用 LingxiInstaller）均被正确忽略。
 
 ### 4.5 真实卸载（NSIS `/S`）
 
@@ -113,7 +117,7 @@
    不填单价的用户只看得到 token。要过 D3 口径，用户得自己知道（或查到）每百万 token 的价目。
 3. **测的是「装过一半的机器」**：同一 Windows 账号、临时隔离 profile、无杀软拦截、已知该填什么；不是全新 Windows 账号或干净 VM。
 4. **任务很小、模型很快**：点允许到文件改完 0.3 s，不代表复杂任务的时长；本轮只验「闭环能走通」。
-5. **便携版的 `%TEMP%` 清理未验证**：强杀后留下解压目录（已清）；正常退出路径未取到（应用关闭窗口后仍驻留托盘）。另有卸载器残留 `%TEMP%\~nsu.tmp`（NSIS 自带行为，已清）。
+5. **便携版的 `%TEMP%` 清理未验证**：强杀后留下解压目录（已清）；正常退出路径未取到（应用关闭窗口后仍驻留托盘）。另有卸载器残留 `%TEMP%\~nsu.tmp`（NSIS 自带行为，已清）。清理已由 `desktop/scripts/clean-portable-temp.mjs` 兜底（dry-run 默认；无法解决「正常退出是否由 stub 清理」这个未知）。
 6. **真实卸载只做了「无凭据」旁证**：卸载器「删真实 userData 里的 `model-key*.enc` / `git-tokens.enc`」这条逻辑，因为本机真实目录里没有这两个文件，**未在含真实 Key 的 profile 上实测**。
 
 ## 6. 与既有记录的关系

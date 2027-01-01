@@ -141,6 +141,9 @@ jobs:
       - name: Desktop auto-launch helper tests (path self-heal + Windows launch items)
         run: node --test desktop/scripts/test-auto-launch.mjs
 
+      - name: Desktop portable temp cleanup tests (classify %TEMP% leftovers)
+        run: node --test desktop/scripts/test-portable-temp-cleanup.mjs
+
       - name: Desktop release pipeline tests (tag check + checksum manifest)
         run: node --test desktop/scripts/test-release-tag.mjs desktop/scripts/test-release-manifest.mjs
 
