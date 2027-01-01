@@ -129,6 +129,9 @@ jobs:
       - name: Desktop local shell executor tests
         run: node --test desktop/scripts/test-shell-executor.mjs
 
+      - name: Desktop git service tests (clone/pull/status + security)
+        run: node --test desktop/scripts/test-git-service.mjs
+
       - name: Desktop packaging config tests (artifact names + NSIS include)
         run: node --test desktop/scripts/test-packaging-config.mjs
 

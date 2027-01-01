@@ -1,5 +1,6 @@
 /**
- * 桌面版本地 shell 执行器 —— 只监听 loopback，供内核的 shell_run 工具调用。
+ * 桌面版本地执行器 —— 只监听 loopback，供内核的 shell_run 与云端工作区 git
+ * 服务（`/git/*`，见 git-service.js）调用。
  *
  * 安全边界：
  * - 只绑定 127.0.0.1，随机高熵 Bearer token；拒绝带 Origin 的浏览器请求（内核用 Node fetch，不带 Origin）。
@@ -7,12 +8,14 @@
  *   它是"宿主提供的那双手"。
  * - 命令以当前桌面用户权限运行，因此审批卡必须展示完整命令；超时/取消会杀掉整个进程树。
  * - 输出限长（每流 512KB）并标记 truncated；超时默认 30s，小于 shell-tool 的 35s HTTP 超时。
+ * - `/git/*` 与 `/run` 共用同一 token/root/Origin 拒绝；git 操作固定 argv（见 git-service.js）。
  */
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn, spawnSync } = require("child_process");
+const { GitService, GitServiceError } = require("./git-service.js");
 
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_COMMAND_CHARS = 4_000;
@@ -145,6 +148,9 @@ class LocalShellExecutor {
     this.port = 0;
     this.url = null;
     this._active = new Set();
+    const gitOptions =
+      options.git && typeof options.git === "object" ? options.git : {};
+    this.git = new GitService({ ...gitOptions, root: this.root });
   }
 
   start() {
@@ -175,6 +181,7 @@ class LocalShellExecutor {
     this.server = null;
     this.url = null;
     this.port = 0;
+    this.git.dispose();
     for (const kill of this._active) {
       try {
         kill();
@@ -195,6 +202,19 @@ class LocalShellExecutor {
 
   async _handle(req, res) {
     const url = new URL(req.url || "/", "http://127.0.0.1");
+    if (url.pathname.startsWith("/git/")) {
+      /* 浏览器跨站页面会带 Origin；内核的 Node fetch 不带，一律拒绝。 */
+      if (req.headers.origin) {
+        writeJson(res, 403, { error: "origin_not_allowed" });
+        return;
+      }
+      if (!tokenMatches(req.headers.authorization, this.token)) {
+        writeJson(res, 401, { error: "unauthorized" });
+        return;
+      }
+      await this._handleGit(req, res, url);
+      return;
+    }
     if (url.pathname !== "/run") {
       writeJson(res, 404, { error: "not_found" });
       return;
@@ -335,6 +355,78 @@ class LocalShellExecutor {
     });
 
     if (!res.writableEnded) writeJson(res, 200, result);
+  }
+
+  async _handleGit(req, res, url) {
+    const { pathname } = url;
+    try {
+      if (
+        pathname === "/git/status" ||
+        pathname === "/git/branches" ||
+        pathname === "/git/diff"
+      ) {
+        if (req.method !== "GET") {
+          writeJson(res, 405, { error: "method_not_allowed" });
+          return;
+        }
+        const dir = url.searchParams.get("dir");
+        if (!dir) {
+          throw new GitServiceError("git_bad_request", "dir is required", 400);
+        }
+        let result;
+        if (pathname === "/git/status") result = await this.git.status({ dir });
+        else if (pathname === "/git/branches") result = await this.git.branches({ dir });
+        else result = await this.git.diff({ dir });
+        writeJson(res, 200, result);
+        return;
+      }
+      if (
+        pathname === "/git/clone" ||
+        pathname === "/git/fetch" ||
+        pathname === "/git/pull"
+      ) {
+        if (req.method !== "POST") {
+          writeJson(res, 405, { error: "method_not_allowed" });
+          return;
+        }
+        const contentType = String(req.headers["content-type"] || "").toLowerCase();
+        if (!contentType.startsWith("application/json")) {
+          writeJson(res, 415, { error: "unsupported_media_type" });
+          return;
+        }
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (error) {
+          writeJson(res, error.status || 400, { error: error.code || "bad_request" });
+          return;
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          writeJson(res, 400, { error: "git_bad_request", detail: "JSON body must be an object" });
+          return;
+        }
+        let result;
+        if (pathname === "/git/clone") result = await this.git.clone(body);
+        else if (pathname === "/git/fetch") result = await this.git.fetch(body);
+        else result = await this.git.pull(body);
+        writeJson(res, 200, result);
+        return;
+      }
+      writeJson(res, 404, { error: "not_found" });
+    } catch (error) {
+      if (error instanceof GitServiceError) {
+        const payload = { error: error.code, detail: error.message };
+        if (error.details && typeof error.details === "object") {
+          payload.details = error.details;
+        }
+        writeJson(res, error.status || 400, payload);
+        return;
+      }
+      writeJson(res, 500, {
+        error: "git_internal_error",
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 }
 
