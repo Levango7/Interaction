@@ -3,6 +3,13 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-02 · **SITE：Prism 落地页上线（替换旧工坊站点）+ 根 README 重写**
+
+- 新增 `site/index.html`：单文件零依赖的 Prism Agent 落地页（首屏=产品审批卡；能力 4 条；权限四档表；边界；现状与获取；无外部字体/脚本/图片）。
+- 新增 `.github/workflows/prism-site.yml`：push 到 main 且 `site/**` 变化时把 `site/` 发布到 `gh-pages`（peaceiris/actions-gh-pages）；`prism.yml` / `prism-desktop-release.yml` 不动。
+- 根 `README.md` 重写为 Prism 版（原文是旧工坊 v3.7.156 说明书 + 已失效的旧站点链接）。
+- 仓库 About → Website 先由失效旧站改为仓库地址（清死链）；新站上线后切回 `https://levango7.github.io/Interaction/`。
+
 ### 2027-01-01 · **RETIRE：旧工坊下线（测试脱钩 + 旧产线清理）**
 
 - PR-A（测试脱钩）：`agent/server/tests/agent-tool-contract.test.ts` 删除 4 条读取旧工坊 `src/prism-scene-bridge.js` 的用例及旧桥 helper/常量/imports；保留 9 条 `externalToolDefinitions` / `describeTool` / `external_tool_failed` / `/api/tools` 四档投影的内核契约用例（`agent/server/src/external-tools.ts` 仍在役）。`prism.yml` 的 kernel 门禁全绿后再执行大删除。
