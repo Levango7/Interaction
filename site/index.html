@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prism Agent — 把事交给它，文件和密钥留在本机</title>
+<meta name="description" content="Prism 是装在你电脑上的本地优先 Agent：真正读、改、跑；每一步写操作先过你的审批，花费看得见。数据与密钥留在本机。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M21.9 10.9L5.7 36.6Q4 39.3 7.2 39.3H40.8Q44 39.3 42.3 36.6L26.1 10.9Q24 7.5 21.9 10.9Z' fill='%23e8a441'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #14100d;
+    --bg-2: #1b1511;
+    --surface: #221a14;
+    --line: rgba(240, 178, 74, .18);
+    --line-strong: rgba(240, 178, 74, .42);
+    --text: #f4ede2;
+    --muted: #b9a994;
+    --faint: #8d7c68;
+    --accent: #f0b24a;
+    --accent-2: #ffd27f;
+    --accent-ink: #2a1a08;
+    --ok: #8fd0ad;
+    --radius: 14px;
+    --max: 1120px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent-2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .skip { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--accent-ink); padding: 10px 16px; z-index: 100; font-weight: 600; }
+  .skip:focus { left: 12px; top: 12px; }
+  .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- nav ---------- */
+  .nav {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(20, 16, 13, .86);
+    backdrop-filter: saturate(140%) blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-in { display: flex; align-items: center; gap: 20px; height: 64px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 1.08rem; letter-spacing: .02em; text-decoration: none; }
+  .brand:hover { text-decoration: none; }
+  .brand small { font-weight: 500; color: var(--muted); font-size: .78rem; letter-spacing: .08em; margin-left: 2px; }
+  .nav-links { display: flex; gap: 26px; margin-left: 12px; }
+  .nav-links a { color: var(--muted); font-size: .92rem; }
+  .nav-links a:hover { color: var(--text); text-decoration: none; }
+  .nav-cta { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--accent-2); font-size: .88rem; font-weight: 600; }
+  .nav-cta:hover { background: rgba(240, 178, 74, .1); text-decoration: none; }
+
+  /* ---------- hero ---------- */
+  .hero {
+    position: relative;
+    border-bottom: 1px solid var(--line);
+    background:
+      radial-gradient(900px 480px at 14% -12%, rgba(240, 178, 74, .16), transparent 62%),
+      radial-gradient(700px 460px at 96% 8%, rgba(143, 208, 173, .07), transparent 60%),
+      var(--bg);
+    overflow: hidden;
+  }
+  .hero-in { display: grid; grid-template-columns: 1.04fr .96fr; gap: 56px; align-items: center; padding: 84px 0 88px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 10px; font-size: .8rem; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); font-weight: 700; margin: 0 0 20px; }
+  .eyebrow::before { content: ""; width: 26px; height: 1px; background: var(--accent); }
+  h1 { margin: 0 0 22px; font-size: clamp(1.9rem, 4.2vw, 3.5rem); line-height: 1.18; letter-spacing: -.01em; font-weight: 800; text-wrap: balance; }
+  h1 .h1-sub { display: inline-block; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lead { margin: 0 0 30px; font-size: clamp(1rem, 1.25vw, 1.14rem); color: var(--muted); max-width: 33em; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 26px; }
+  .btn { display: inline-flex; align-items: center; gap: 9px; padding: 13px 22px; border-radius: 10px; font-weight: 700; font-size: .98rem; border: 1px solid transparent; transition: transform .12s ease, background .12s ease, border-color .12s ease; }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); }
+  .btn-primary:hover { background: var(--accent-2); }
+  .btn-ghost { border-color: var(--line-strong); color: var(--text); }
+  .btn-ghost:hover { border-color: var(--accent); }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 0; margin: 0; list-style: none; color: var(--faint); font-size: .84rem; }
+  .meta-row li { display: inline-flex; align-items: center; gap: 7px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); display: inline-block; }
+  .dot.warn { background: var(--accent); }
+
+  /* hero visual: 审批卡（产品原生构图） */
+  .hero-visual { position: relative; }
+  .app-frame {
+    background: linear-gradient(180deg, #241c16, #1c1511);
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .45);
+  }
+  .app-bar { display: flex; align-items: center; gap: 8px; padding: 2px 4px 14px; border-bottom: 1px solid var(--line); margin-bottom: 16px; color: var(--faint); font-size: .76rem; letter-spacing: .04em; }
+  .app-bar .lights { display: inline-flex; gap: 6px; margin-right: 6px; }
+  .app-bar .lights i { width: 9px; height: 9px; border-radius: 50%; background: #3b2e24; display: block; }
+  .app-bar .mode { margin-left: auto; font-family: var(--mono); font-weight: 600; color: var(--muted); }
+  .approval { border: 1px solid rgba(240, 178, 74, .34); border-radius: 12px; background: rgba(240, 178, 74, .05); padding: 16px 16px 14px; }
+  .approval-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .approval-head strong { font-size: .95rem; }
+  .tag { font-size: .72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(240, 178, 74, .16); color: var(--accent-2); letter-spacing: .04em; }
+  .file-line { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: .82rem; color: var(--muted); margin-bottom: 10px; }
+  .diff { font-family: var(--mono); font-size: .84rem; line-height: 1.7; border-radius: 8px; background: #120e0b; border: 1px solid var(--line); padding: 10px 12px; overflow-x: auto; white-space: pre; }
+  .diff .del { color: #e39088; }
+  .diff .add { color: var(--ok); }
+  .approval-actions { display: flex; gap: 10px; margin-top: 14px; }
+  .mock-btn { flex: 1; text-align: center; padding: 9px 12px; border-radius: 9px; font-size: .84rem; font-weight: 700; border: 1px solid var(--line-strong); color: var(--muted); }
+  .mock-btn.yes { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .approval-foot { margin: 12px 2px 0; display: flex; justify-content: space-between; gap: 10px; font-size: .76rem; color: var(--faint); }
+  .approval-foot code { font-family: var(--mono); color: var(--muted); }
+  .workspace-chip { display: inline-flex; align-items: center; gap: 8px; margin: 14px 4px 0; font-family: var(--mono); font-size: .76rem; color: var(--faint); }
+  .workspace-chip b { color: var(--muted); font-weight: 600; }
+
+  /* ---------- shared section ---------- */
+  section { padding: 92px 0; }
+  section + section { border-top: 1px solid var(--line); }
+  .sec-head { max-width: 46em; margin-bottom: 48px; }
+  .kicker { font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); font-weight: 700; margin: 0 0 12px; }
+  h2 { margin: 0 0 14px; font-size: clamp(1.55rem, 2.8vw, 2.3rem); line-height: 1.25; letter-spacing: -.005em; font-weight: 800; text-wrap: balance; }
+  .sec-head p { margin: 0; color: var(--muted); }
+
+  /* feature rows */
+  .features { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; }
+  .feature { display: grid; grid-template-columns: 62px 1fr; gap: 14px; padding: 30px 0; border-top: 1px solid var(--line); }
+  .feature:nth-child(1), .feature:nth-child(2) { border-top: 0; padding-top: 4px; }
+  .fnum { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; color: rgba(240, 178, 74, .55); line-height: 1; padding-top: 4px; }
+  .feature h3 { margin: 0 0 6px; font-size: 1.12rem; line-height: 1.4; }
+  .feature p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+  /* permission table */
+  .table-wrap { border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; background: var(--bg-2); }
+  table { width: 100%; border-collapse: collapse; min-width: 660px; }
+  th, td { text-align: left; padding: 16px 18px; vertical-align: top; font-size: .93rem; }
+  thead th { font-size: .76rem; text-transform: uppercase; letter-spacing: .1em; color: var(--faint); font-weight: 700; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+  tbody tr + tr td { border-top: 1px solid var(--line); }
+  td:first-child { white-space: nowrap; font-weight: 700; }
+  td:first-child code { font-family: var(--mono); font-weight: 600; color: var(--accent-2); font-size: .82rem; margin-left: 6px; }
+  td { color: var(--muted); }
+  td strong { color: var(--text); font-weight: 600; }
+  .table-note { margin: 14px 2px 0; font-size: .82rem; color: var(--faint); }
+
+  /* boundaries band */
+  .band { background: var(--bg-2); }
+  .boundary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+  .bd-item { border-left: 2px solid var(--line-strong); padding-left: 18px; }
+  .bd-item h3 { margin: 0 0 6px; font-size: 1rem; }
+  .bd-item p { margin: 0; color: var(--muted); font-size: .9rem; }
+  .bd-x { display: block; font-family: var(--mono); color: var(--accent); font-weight: 700; font-size: .78rem; letter-spacing: .1em; margin-bottom: 8px; }
+
+  /* status */
+  .status { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: start; }
+  .status-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .status-list li { display: flex; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: .93rem; color: var(--muted); }
+  .status-list li b { color: var(--text); font-weight: 600; }
+  .pill { flex: none; margin-top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .pill.wip { background: var(--accent); }
+  .download-box { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 26px; }
+  .download-box h3 { margin: 0 0 10px; font-size: 1.1rem; }
+  .download-box p { margin: 0 0 18px; color: var(--muted); font-size: .93rem; }
+  .download-box .btn { width: 100%; justify-content: center; }
+  .download-box .btn + .btn { margin-top: 10px; }
+  .download-note { margin: 14px 0 0 !important; font-size: .8rem !important; color: var(--faint) !important; }
+
+  footer { border-top: 1px solid var(--line); padding: 34px 0 44px; color: var(--faint); font-size: .84rem; }
+  .foot-in { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; }
+  .foot-links { margin-left: auto; display: flex; gap: 20px; }
+  .foot-links a { color: var(--muted); }
+  .foot-links a:hover { color: var(--text); }
+
+  @media (max-width: 980px) {
+    .hero-in { grid-template-columns: 1fr; gap: 44px; padding: 64px 0 68px; }
+    .hero-visual { max-width: 560px; }
+    .features { grid-template-columns: 1fr; }
+    .feature:nth-child(2) { border-top: 1px solid var(--line); padding-top: 30px; }
+    .boundary { grid-template-columns: 1fr 1fr; gap: 24px; }
+    .status { grid-template-columns: 1fr; gap: 34px; }
+  }
+  @media (max-width: 760px) {
+    .nav-links { display: none; }
+    .nav-in { height: 58px; }
+    .nav-cta { padding: 7px 12px; font-size: .82rem; }
+  }
+  @media (max-width: 620px) {
+    .wrap { padding: 0 18px; }
+    section { padding: 64px 0; }
+    h1 { font-size: clamp(1.85rem, 8.6vw, 2.6rem); }
+    .feature { grid-template-columns: 46px 1fr; gap: 10px; padding: 24px 0; }
+    .fnum { font-size: 1.25rem; }
+    .boundary { grid-template-columns: 1fr; }
+    .cta-row .btn { flex: 1 1 auto; justify-content: center; }
+    .approval-foot { flex-direction: column; gap: 2px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn { transition: none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top" aria-label="Prism Agent 首页">
+      <svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <g stroke="#e9ad4b" stroke-width="2.4" stroke-linecap="round" opacity=".9">
+          <path d="M1.8 13.5L13.7 24"/><path d="M1.8 24L13.7 24"/><path d="M1.8 34.5L13.7 24"/>
+          <path d="M34.3 24L46.2 13.5"/><path d="M34.3 24L46.2 24"/><path d="M34.3 24L46.2 34.5"/>
+        </g>
+        <path d="M21.9 10.9L5.7 36.6Q4 39.3 7.2 39.3H40.8Q44 39.3 42.3 36.6L26.1 10.9Q24 7.5 21.9 10.9Z" fill="#e8a441"/>
+        <g stroke="#5a3517" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="18.8" cy="27.4" rx="3.9" ry="5" fill="#fff8ea" stroke-width="1.7"/>
+          <ellipse cx="29.2" cy="27.4" rx="3.9" ry="5" fill="#fff8ea" stroke-width="1.7"/>
+          <path d="M17.6 25L19.3 27.4L17.6 29.8" fill="none" stroke-width="1.9"/>
+          <path d="M28 28H30.4" fill="none" stroke-width="1.9"/>
+          <path d="M21.3 34.5Q24 36.8 26.7 34.5" fill="none" stroke-width="1.9"/>
+        </g>
+      </svg>
+      Prism <small>AGENT</small>
+    </a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#abilities">能做什么</a>
+      <a href="#permissions">权限四档</a>
+      <a href="#boundaries">边界</a>
+      <a href="#status">现在到哪</a>
+    </nav>
+    <a class="nav-cta" href="https://github.com/Levango7/Interaction" rel="noopener">GitHub ↗</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="wrap hero-in">
+      <div>
+        <p class="eyebrow">本地优先的个人 Agent</p>
+        <h1 id="hero-title">把事交给它，<br><span class="h1-sub">文件和密钥<em>留在本机。</em></span></h1>
+        <p class="lead">Prism 是装在你电脑上的 Agent：读文件、改文件、跑命令都能真正做完；每一步写操作先过你的审批，花多少钱看得见。</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/Levango7/Interaction" rel="noopener">在 GitHub 看源码</a>
+          <a class="btn btn-ghost" href="#abilities">它能做什么 ↓</a>
+        </div>
+        <ul class="meta-row">
+          <li><span class="dot warn" aria-hidden="true"></span>Windows 桌面版 v0.1.0 · 内测中</li>
+          <li><span class="dot" aria-hidden="true"></span>数据本机 · 自带模型 Key</li>
+          <li><span class="dot" aria-hidden="true"></span>MIT 开源</li>
+        </ul>
+      </div>
+
+      <div class="hero-visual" aria-label="产品界面示意：执行写操作前弹出审批卡">
+        <div class="app-frame">
+          <div class="app-bar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>Prism Agent · 会话</span>
+            <span class="mode">ask 模式</span>
+          </div>
+          <div class="approval">
+            <div class="approval-head">
+              <strong>需要你批准</strong>
+              <span class="tag">写操作</span>
+            </div>
+            <div class="file-line">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+              修改文件 <b>notes/todo.md</b>
+            </div>
+            <div class="diff"><span class="del">- 周五前整理会议纪要</span>
+<span class="add">+ 周五前整理会议纪要，并发给团队</span></div>
+            <div class="approval-actions" aria-hidden="true">
+              <span class="mock-btn">拒绝</span>
+              <span class="mock-btn yes">允许一次</span>
+            </div>
+            <div class="approval-foot">
+              <span>审批绑定本次调用参数 · 一次一用</span>
+              <span>本次花费（估算）<code>&lt; ¥0.01</code></span>
+            </div>
+          </div>
+          <div class="workspace-chip"><span aria-hidden="true">▸</span> 工作区 <b>D:\notes</b> · 改动可预览、可撤销</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="abilities" aria-labelledby="abilities-title">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">它和聊天框不一样</p>
+        <h2 id="abilities-title">不只是给你答案，而是把事做完。</h2>
+        <p>Agent 循环、工具、审批与事件日志都在本机内核里；桌面界面、网页界面和 CLI 说的是同一套契约。</p>
+      </div>
+      <div class="features">
+        <div class="feature">
+          <span class="fnum" aria-hidden="true">01</span>
+          <div>
+            <h3>真的动手</h3>
+            <p>读、写、改、移动、搜索、运行命令。改动直接落到工作区文件；每一步都有变更账本，可以看 diff，也能一键撤销。</p>
+          </div>
+        </div>
+        <div class="feature">
+          <span class="fnum" aria-hidden="true">02</span>
+          <div>
+            <h3>写操作先过你批准</h3>
+            <p>审批绑定到这一次调用的具体参数与哈希，单次有效、用完作废；参数被改过，旧批准立刻失效。危险操作没有免批后门。</p>
+          </div>
+        </div>
+        <div class="feature">
+          <span class="fnum" aria-hidden="true">03</span>
+          <div>
+            <h3>默认更紧，不是更松</h3>
+            <p>可按会话选四档：只读 / 计划 / 逐次审批 / 仅编辑免批。无论哪一档，<code>shell_run</code> 这类命令执行都仍然要你批。</p>
+          </div>
+        </div>
+        <div class="feature">
+          <span class="fnum" aria-hidden="true">04</span>
+          <div>
+            <h3>花了多少，看得见</h3>
+            <p>配置了模型单价就按 token 估算每次花费，摘要、验证、子代理的开销也一起入账；没配单价就不编数字。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="permissions" aria-labelledby="perm-title">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">四档权限，按会话切换</p>
+        <h2 id="perm-title">先想清楚该给它多大权限。</h2>
+        <p>权限策略在内核里统一判定，不靠前端弹框“假装拦一下”。</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption class="skip">Prism Agent 权限四档对照</caption>
+          <thead>
+            <tr><th scope="col">模式</th><th scope="col">模型能用什么</th><th scope="col">写操作</th><th scope="col">什么时候用</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>只读 <code>read-only</code></td>
+              <td>全部工具，但只读调用生效</td>
+              <td>全部拒绝</td>
+              <td>先让它看看，别动文件</td>
+            </tr>
+            <tr>
+              <td>计划 <code>plan</code></td>
+              <td>只给只读工具（含拆步骤）</td>
+              <td>只出计划，不执行</td>
+              <td>先想清楚步骤，再决定做不做</td>
+            </tr>
+            <tr>
+              <td>逐次审批 <code>ask</code><br><span class="tag">默认</span></td>
+              <td>全部工具</td>
+              <td>每个需要审批的操作都弹卡</td>
+              <td>日常就用它</td>
+            </tr>
+            <tr>
+              <td>仅编辑免批 <code>acceptEdits</code></td>
+              <td>全部工具</td>
+              <td>工作区编辑直接执行；命令仍要批</td>
+              <td>批量改笔记、文档时</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">模型没有 Key 时，内核以演示模型（prism-demo）运行，界面会明确标注——不会让你以为在真跑。</p>
+    </div>
+  </section>
+
+  <section class="band" id="boundaries" aria-labelledby="boundary-title">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">边界</p>
+        <h2 id="boundary-title">它不做什么，和它做什么一样重要。</h2>
+      </div>
+      <div class="boundary">
+        <div class="bd-item">
+          <span class="bd-x" aria-hidden="true">× 不上传</span>
+          <h3>你的文件与密钥不出本机</h3>
+          <p>会话、记忆、设置存在本机 SQLite；模型 Key 由系统的安全存储加密，只在你调用模型时发往你指定的服务。</p>
+        </div>
+        <div class="bd-item">
+          <span class="bd-x" aria-hidden="true">× 不代付</span>
+          <h3>自带模型 Key</h3>
+          <p>没有账户体系、没有订阅、没有“免费额度”。你用自己的 API Key，按自己的用量付费，费用透明可查。</p>
+        </div>
+        <div class="bd-item">
+          <span class="bd-x" aria-hidden="true">× 不做云</span>
+          <h3>单机单用户，不追多租户</h3>
+          <p>不做团队协作、权限矩阵和云 IDE。这是产品边界，不是待办。</p>
+        </div>
+        <div class="bd-item">
+          <span class="bd-x" aria-hidden="true">× 不演戏</span>
+          <h3>没做到就直说</h3>
+          <p>没连上模型就明确显示是演示；未完成的操作不会报“已完成”；审批被拒就停，不偷偷换条路继续。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="status" aria-labelledby="status-title">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">现在到哪一步</p>
+        <h2 id="status-title">一个跑得起来的内核，和正在收尾的桌面版。</h2>
+      </div>
+      <div class="status">
+        <ul class="status-list">
+          <li><span class="pill" aria-hidden="true"></span><span><b>已可用</b>：内核（HTTP + SSE + 本机 SQLite）、网页界面、Windows 桌面壳、CLI。</span></li>
+          <li><span class="pill" aria-hidden="true"></span><span><b>已可用</b>：写操作审批闸门、四档权限、变更账本与撤销、计划与证据核验。</span></li>
+          <li><span class="pill" aria-hidden="true"></span><span><b>已可用</b>：MCP 工具、上下文滚动摘要、独立验证器、成本估算。</span></li>
+          <li><span class="pill wip" aria-hidden="true"></span><span><b>收尾中</b>：安装包签名与公开发布、安装向导、更多真实模型验收。</span></li>
+        </ul>
+        <div class="download-box">
+          <h3>获取 Prism</h3>
+          <p>Windows 桌面版 0.1.0 目前在内测：构建尚未签名，暂不公开下载。源码与进展都在 GitHub。</p>
+          <a class="btn btn-primary" href="https://github.com/Levango7/Interaction" rel="noopener">在 GitHub 看源码</a>
+          <a class="btn btn-ghost" href="https://github.com/Levango7/Interaction/releases" rel="noopener">关注发布记录</a>
+          <p class="download-note">正式发布后，安装包与校验和会放在 Releases。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <span>Prism Agent · 本地优先的个人 Agent</span>
+    <span>MIT License · Levango7</span>
+    <span class="foot-links">
+      <a href="https://github.com/Levango7/Interaction" rel="noopener">GitHub</a>
+      <a href="https://github.com/Levango7/Interaction/blob/main/docs/prism/POSITIONING-toC.md" rel="noopener">产品定位</a>
+      <a href="https://github.com/Levango7/Interaction/blob/main/docs/prism/CONTRACT.md" rel="noopener">接口契约</a>
+    </span>
+  </div>
+</footer>
+
+</body>
+</html>
