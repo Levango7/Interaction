@@ -130,9 +130,11 @@
 | PATCH | `/api/tasks/:id` | 改 title / status / scheduleAt / sessionId（传 `null` 解除关联，不存在的 sessionId 返回 400） |
 | DELETE | `/api/tasks/:id` | 删任务 |
 | GET | `/api/workspaces/:id/files?path=.` | **只读**文件列表 |
+| GET | `/api/workspaces/:id/file?path=` | **只读**单个工作区文件预览；路径非法或越出工作区 400 `bad_path` |
 | GET | `/api/sessions` | 会话列表 |
 | POST | `/api/sessions` | `{ workspaceId? }` |
 | GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId / activeRunPermissionMode / resumable（无活动 run 且存在未完成 checkpoint 时给出 `{ status, goal, lastError, mode, updatedAt }`，否则 null） |
+| GET | `/api/sessions/:id/context?limit=` | 上下文装配快照（token 估算 / 预算 / 窗口内条数 / 最近一次模型 usage；有滚动摘要时带 `summary`） |
 | GET | `/api/sessions/:id/changes?limit=` | 会话的工作区变更账本（写工具成功时记录，最新在前；含 `beforeText`/`afterText`、move 的 `fromPath`、delete 的 `trashedTo`、`revertedAt`）；limit 缺省 100 / 上限 500 |
 | POST | `/api/sessions/:id/changes/:changeId/revert` | 撤销一条已记录的工作区变更：恢复原文本 / 移回原位 / 从回收站移回；冲突（文件已被再改、原位已存在）409 `conflict`，已撤销 409 `already_reverted`，不可撤销（`.trash` 内永久删除或非文本快照）409 `not_revertable`，运行中会话 409 `busy`；落审计 `workspace.change_reverted` |
 | PATCH | `/api/sessions/:id` | `{ title?, permissionMode?, archived? }` 重命名 / 切换会话审批策略（`permissionMode` 为 `ask`·`read-only`·`plan`·`acceptEdits`）/ 归档或取消归档（`archived` 仅隐藏会话不删消息；运行中归档返回 409 `busy`） |
@@ -149,6 +151,7 @@
 | DELETE | `/api/mcp/servers/:name` | 删除持久化服务器并注销其工具；env 服务器 409 `mcp_server_readonly`；不存在 404 `mcp_server_not_found` |
 | POST | `/api/mcp/servers/:name/reconnect` | 重连并重新发现工具（env 或持久化服务器；已停用的持久化服务器 409 `mcp_server_disabled`） |
 | GET | `/api/export` | 用户数据备份快照：`schemaVersion` / `exportedAt` / projects / workspaces / sessions / messages / tasks / memories / notes / schedules / skills / workingStates / usage / truncated；**不含**密钥、令牌、宿主凭据、审批记录与事件流；messages 2 万、memories/notes 5 千有界截断并标记；导出写审计 `export.created` |
+| GET | `/api/audit?limit=` | 内核级审计事件（挂在保留会话 `__audit__` 下，倒序取最新；limit 缺省 100 / 上限 500） |
 | GET | `/api/memories?limit=` | 跨作用域长期记忆列表（管理面板用；按更新时间倒序，limit 缺省 100 / 上限 500） |
 | DELETE | `/api/memories/:id` | 删除一条记忆并写审计（不存在 404 `not_found`） |
 | GET | `/api/notes?limit=` | 知识库笔记列表（按更新时间倒序，limit 缺省 100 / 上限 500） |
@@ -177,6 +180,7 @@
 | code | HTTP | 触发 |
 |---|---|---|
 | `bad_request` | 400 | 通用参数/引用校验失败 |
+| `bad_path` | 400 | 工作区文件预览/列表的路径非法或越出工作区 |
 | `invalid_json` / `invalid_body` | 400 | 请求体不是合法 JSON / 不是对象 |
 | `invalid_permission_mode` | 400 | `permissionMode` 不在四档集合内 |
 | `invalid_mode` | 400 | `mode` 不在 `code`/`work`/`design` 内 |

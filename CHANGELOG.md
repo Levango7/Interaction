@@ -3,6 +3,15 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-02 · **GATES-P1：Prism 三条门禁（分层环 / 契约对账 / 覆盖率下限）+ 认领门挂回 CI**
+
+- 新增 `scripts/lint-prism-arch.mjs`（`agent/` 分层与循环依赖）：server 平面目录按「`types.ts` 零依赖底 / 仅 `index.ts` 可引 `kernel.ts` / 无人可引 `index.ts` / 文件级无环」判；web 按「`lib/**` 不依赖视图 / 入口链 `main→App→PrismApp` 唯一 / `Icon`·`BrandMark` 零项目内依赖 / 文件级无环」判。实测 server 42 文件、web 63 文件，0 环 0 违规。不对 `components`↔`ui` 设目录单向（两处互引真实存在：LibraryView→ui/FilePreview、SettingsView→ui/AuditLogPanel），由无环规则守。
+- 新增 `scripts/lint-prism-contract.mjs`（`docs/prism/CONTRACT.md` 冻结清单 ↔ 实现）：§2.2 端点表 ↔ `agent/server/src/index.ts` 的 `route()` 实际路由双向比对；`EventType` 联合 ↔ §2.3 冻结事件 + §2.4 新增事件双向比对；参数路径（`:id` / 正则 `([^/]+)`）归一后比。首次比对实测 **3 条已实现未登记**（`GET /api/audit`、`GET /api/sessions/:id/context`、`GET /api/workspaces/:id/file`）→ 已在 §2.2 补登记，§2.2.1 补 `bad_path`。补后 53 条路由 ↔ 53 行一致、18 种事件全部登记。
+- 新增 `scripts/check-prism-coverage.mjs`（server 覆盖率下限）：用 Node 内置 test runner 的 `--experimental-test-coverage` 跑同一批 74 个测试文件（不新增依赖），解析 `# src` 段。下限：全量 lines≥90 / branches≥75 / functions≥80（实测 95.26 / 85.46 / 91.80）；核心 10 模块行覆盖≥85（kernel 94.71 · store 97.47 · permission-policy 98.86 · path-safety 97.33 · workspace-tools 95.84 · workspace-changes 89.24 · tool-registry 99.18 · tool-surface 100 · mcp-client 93.50 · pricing 100）；核心模块缺席报告 = 失败。web 覆盖率（vitest 需新增 `@vitest/coverage-v8` 依赖）本轮不纳。
+- 新增 `scripts/test-prism-gates.mjs`（13 条）：三条门禁的纯函数各喂人造违规样本（规则码必须命中）+ 合法样本（不得过敏）+ 真实仓库为绿，证明尺子有射程。
+- `.github/workflows/prism.yml`：新增 `Lint Prism architecture` / `Lint Prism contract` / `Prism gate self-tests` 三步；`Test kernel` 由 `npm run test -w server` 换成 `node scripts/check-prism-coverage.mjs`（同一条测试命令加覆盖率，不重跑两遍）；新增 `claim` job 把 `scripts/claim-check-ci.mjs` 挂回 CI（旧 `ci.yml` 删除后无挂载）——只在 `pull_request`（基线 base.sha）与 `push` 到 main（基线 event.before）判定，分支 push 不判（强推后 before 不可达会误红），checkout `fetch-depth: 0`。
+- `scripts/claim-check.mjs`：`gitRun` 显式 `maxBuffer` 64 MB（默认 1 MB 时板面 1.07 MB 的 `git show origin/main:docs/agent-board.md` 恒 ENOBUFS → 「共享分支」那一面静默失效，挂 CI 前实测踩到）；修后 `--list` 能同时看到已提交面与未提交面。
+
 ### 2027-01-02 · **SITE：Prism 落地页上线（替换旧工坊站点）+ 根 README 重写**
 
 - 新增 `site/index.html`：单文件零依赖的 Prism Agent 落地页（首屏=产品审批卡；能力 4 条；权限四档表；边界；现状与获取；无外部字体/脚本/图片）。

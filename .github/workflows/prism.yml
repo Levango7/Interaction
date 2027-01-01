@@ -66,9 +66,28 @@ jobs:
         run: npm run lint:agent-breakpoints
         working-directory: agent
 
-      - name: Test kernel
-        run: npm run test -w server
-        working-directory: agent
+      # 2027-01-02 补的三条 Prism 门禁（均不依赖 npm 包，纯 node 标准库）：
+      #   · 分层 + 循环依赖：server 平面目录按「types 底 → 领域 → kernel → index」与
+      #     「仅 index 可引 kernel / 无人可引 index」判；web 按「lib 不依赖视图 +
+      #     main→App→PrismApp 唯一入口链 + 原子组件零依赖 + 文件级无环」判
+      #   · 契约对账：CONTRACT.md §2.2 冻结表 ↔ index.ts 实际路由（双向）、
+      #     EventType ↔ §2.3/2.4 事件（双向）；实现或契约任一边漂移即红
+      #   · 门禁自测：三条门禁的纯函数各喂人造违规样本，证明尺子有射程
+      - name: Lint Prism architecture (layers + cycles)
+        run: node scripts/lint-prism-arch.mjs
+
+      - name: Lint Prism contract (CONTRACT.md ↔ routes/events)
+        run: node scripts/lint-prism-contract.mjs
+
+      - name: Prism gate self-tests (arch / contract / coverage parsers)
+        run: node --test scripts/test-prism-gates.mjs
+
+      # 原标题是 `npm run test -w server`：同一条命令在此加 `--experimental-test-coverage`
+      # 跑一遍（不重跑两遍），并解析报告强制下限：
+      #   全量 lines≥90 / branches≥75 / functions≥80；核心 10 模块行覆盖≥85（缺席=失败）。
+      # 测试失败时脚本原样退出 1，覆盖率不参与判定。
+      - name: Test kernel (coverage floors)
+        run: node scripts/check-prism-coverage.mjs
 
       - name: Test web
         run: npm run test -w web
@@ -135,3 +154,27 @@ jobs:
 
       - name: Desktop update check tests (semver + prism-agent-v* filter)
         run: node --test desktop/scripts/test-update-check.mjs
+
+  # 认领门（R13）：docs/agent-board.md 的 ACTIVE 占用不能被别人改动的路径撞上。
+  # 旧 ci.yml 删掉后这条门禁一度没有 CI 挂载（只剩本地自觉跑 claim-check.mjs）；
+  # 2027-01-02 挂回本 workflow，判定逻辑全在 scripts/claim-check-ci.mjs（步骤保持一行）。
+  claim:
+    # 只在两种事件上判定：
+    #   · pull_request —— 基线取 PR base.sha（变基/强推后仍可达）
+    #   · push 到 main  —— 基线取 event.before（main 上一 tip，必在 main 历史里）
+    # 分支 push 不判：强推后 event.before 指向的提交不再被任何 ref 引用、depth 0 也检出不到，
+    # 脚本会按设计 exit 2（「基线不可达 ⇒ 判定失败，不静默通过」）造成误红。
+    # 旧 ci.yml 用 push.branches=[main] 从触发端收窄；本 workflow 要对分支 push 跑内核腿，
+    # 故把同样的收窄放在 job 的 if 上。
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # claim-check-ci 要 git diff base..head：默认 fetch-depth:1 的浅历史里基线不可达。
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Claim check (docs/agent-board.md ACTIVE claims)
+        run: node scripts/claim-check-ci.mjs
