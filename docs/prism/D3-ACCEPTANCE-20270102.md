@@ -14,13 +14,15 @@
 ## 1. 结论
 
 **通过（机制层）**：真实安装器 → 应用内首次配置（含单价）→ 真实模型改已有文件 → 界面显示本次花费，
-从启动安装器到花费可见 **26.0 秒**，距 10 分钟红线尚远。两条须知见 §5，不因通过而消失。
+从启动安装器到花费可见 **26.0 秒**，距 10 分钟红线尚远。
+补测：便携版同口径 **27.0 秒**通过（§4.4）；真实静默卸载通过（§4.5）。两条须知见 §5，不因通过而消失。
 
 ## 2. 被测对象与真实模型
 
 | 项 | 值 |
 |---|---|
 | 安装包 | `PrismAgent-0.1.0-x64-setup.exe`（未签名） |
+| 便携版 | `PrismAgent-0.1.0-x64-portable.exe`，110,007,516 B，SHA-256 `de7b12e99a5575ee7d879a5d33f68e2ec94882c7844e8d05b6652805fc0e7c31`（未签名） |
 | 安装方式 | `setup.exe /S /D=<隔离目录>`（静默；跳过 NSIS 向导页） |
 | 模型 | `vercel/alibaba/qwen3.7-flash`，经本机 OpenAI 兼容网关 `http://127.0.0.1:9063/v1`（网关 `/v1/models` 报 `/v1/chat/completions` 与 `tool_call: true`） |
 | 单价（应用内填写） | 输入 `0.03` / 输出 `0.13` / 币种 `$`（每百万 token；换算自网关 `/v1/models` 的 `0.00000003` / `0.00000013` USD/token） |
@@ -71,6 +73,38 @@
 - 单价输入位于**首次配置同一张表单**「单价（可选）」：输入价 / 输出价 / 金额币种符号，提示「每百万 token，两档都填才显示估算金额」。
 - 两档不全或未填 ⇒ 界面只显示 token 不显示金额（DL-O27「宁可没有也不给假数」），这是设计边界而非缺陷。
 
+### 4.4 便携版（portable）同口径复测
+
+- `PrismAgent-0.1.0-x64-portable.exe` 不安装直接启动；不写快捷方式、不写注册表（运行前后 `lnk` 快照均为空）。
+- 同一探针（`D3_APP_EXE=…portable.exe`，跳过安装段），同一网关 / 模型 / 单价。
+
+| 节点 | 秒（距探针启动） | 说明 |
+|---|---:|---|
+| launchStart | 0.1 | 启动便携 exe（自身解压到 `%TEMP%`） |
+| homeReady | 18.4 | 首页可交互（便携解压占约 18 s） |
+| modelFormFilled → modelConfigured | 19.5 → 20.4 | 首次配置表单填同样 6 项并保存 |
+| runStarted | 21.1 | 同一句「改 notes/brief.md 一行」 |
+| approvalShown → fileEdited → costVisible | 25.7 → 26.1 → 26.1 | 审批卡点名 `notes/brief.md`；改后立即显示花费 |
+
+- 总耗时 `totalSeconds`：**27.0 s**；花费显示「本次花费（估算，以账单为准）**$0.000284**」；`notes/brief.md` 仅目标行变化；console error 0。
+- 观察：便携版每次启动会在 `%TEMP%` 生成两份解压物（`nsz*/nsq*.tmp` 载荷目录 + `%TEMP%\3OIYy65I0fTqd9ifxm3V4VKrBtw` 应用目录，名称固定）。本轮用 `taskkill` 强制结束后两份都未自动清理（已手工删除）；
+  **正常退出时是否清理未验证**（窗口 `window.close()` 后应用仍在托盘驻留，未取到优雅退出路径）。
+
+### 4.5 真实卸载（NSIS `/S`）
+
+前置：本机真实 `%APPDATA%\prism-agent-desktop`（22 项）与 `%APPDATA%\agent-workbench`（21 项）下均**没有** `model-key*.enc` / `git-tokens.enc`（只有缓存与偏好），卸载前后两次目录清单逐行一致。
+
+| 步骤 | 结果 | 耗时 |
+|---|---|---:|
+| `setup.exe /S /D=F:\…\_probe\d3\install-u`（全新隔离目录） | exit 0；19 个条目；桌面 + 开始菜单生成 `Prism Agent.lnk`；HKCU 写入安装键与卸载项 | 13.2 s |
+| `Uninstall Prism Agent.exe /S`（从安装目录启动） | 进程 exit 0 | +1.4 s |
+| 安装目录消失 | 轮询确认 `dirExists=false`、无残留条目 | +8.7 s（累计 23.2 s） |
+| 收尾核对（目录消失 3 s 后） | 两个 `.lnk` 已删；`HKCU\Software\68f24b2a-…` 安装键与 `…\Uninstall\68f24b2a-…` 卸载项均已删；无新 `nsz*.tmp` 残留 | — |
+
+- **未删用户数据**：真实两个 `%APPDATA%` 目录清单在卸载前后完全一致；两个凭据密文文件本就不存在，`customUnInstall` 的 `Delete` 无标的可删。
+- **卸载器自身残留**：`%TEMP%\~nsu.tmp\Un_A.exe`（NSIS 卸载器临时副本，约 0.2 MB 级）卸载后仍在，已手工删除。
+- 探针踩坑（备忘）：NSIS `/D=` 只认反斜杠路径；传正斜杠会得到 `F:\wtprism-…` 这类坏路径，**卸载器也按坏路径删不掉目录**（但图标与注册项会被删）。用反斜杠路径重装 → 卸载后目录正常删除。
+
 ## 5. 须知 / 缺口（未因 PASS 消失）
 
 1. **未签名 ⇒ SmartScreen 未实测**。本轮静默安装（`/S`）绕过了「Windows 已保护你的电脑」提示；
@@ -79,9 +113,8 @@
    不填单价的用户只看得到 token。要过 D3 口径，用户得自己知道（或查到）每百万 token 的价目。
 3. **测的是「装过一半的机器」**：同一 Windows 账号、临时隔离 profile、无杀软拦截、已知该填什么；不是全新 Windows 账号或干净 VM。
 4. **任务很小、模型很快**：点允许到文件改完 0.3 s，不代表复杂任务的时长；本轮只验「闭环能走通」。
-5. **只测 NSIS 安装版**；便携版本轮未复测（UI-6 已验过便携版独立启动，但当时无计时、无花费）。
-6. **未跑真实卸载**：卸载器会清用户真实 `%APPDATA%\prism-agent-desktop` 的凭据文件，本轮不敢在共享账号上触发；
-   只做了静默安装、并手工撤掉快捷方式与 HKCU 卸载项。
+5. **便携版的 `%TEMP%` 清理未验证**：强杀后留下解压目录（已清）；正常退出路径未取到（应用关闭窗口后仍驻留托盘）。另有卸载器残留 `%TEMP%\~nsu.tmp`（NSIS 自带行为，已清）。
+6. **真实卸载只做了「无凭据」旁证**：卸载器「删真实 userData 里的 `model-key*.enc` / `git-tokens.enc`」这条逻辑，因为本机真实目录里没有这两个文件，**未在含真实 Key 的 profile 上实测**。
 
 ## 6. 与既有记录的关系
 
@@ -100,6 +133,12 @@ D3_MODEL_NAME="vercel/alibaba/qwen3.7-flash" \
 D3_MODEL_KEY="local-gateway" \
 D3_PRICE_IN="0.03" D3_PRICE_OUT="0.13" D3_CURRENCY='$' \
 node _probe/d3/verify-d3.mjs
+
+# 便携版：同一脚本，跳过安装段
+D3_APP_EXE=".../PrismAgent-0.1.0-x64-portable.exe" D3_OUT=".../_probe/d3/out-portable" node _probe/d3/verify-d3.mjs
+
+# 真实安装 → 真实卸载
+D3_SETUP_EXE=".../PrismAgent-0.1.0-x64-setup.exe" node _probe/d3/verify-uninstall.mjs
 ```
 
 输出末尾的 `SUMMARY {...}` 含全程 `marksSeconds`、`briefBefore/briefAfter`、`costText`、`consoleErrors`；
