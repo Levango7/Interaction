@@ -3,6 +3,8 @@ import type {
   Approval,
   BackupSnapshot,
   ContentPart,
+  CloudCloneInput,
+  CloudWorkspaceStatus,
   GitProviderId,
   GitProviderStatus,
   GitRepo,
@@ -31,11 +33,13 @@ import type {
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
+  readonly details?: unknown;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details?: unknown) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -67,7 +71,11 @@ function authHeaders(): Record<string, string> {
  */
 export const REQUEST_TIMEOUT_MS = 20_000;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   /* 默认超时：没有外部 signal 时自建 AbortController 到点 abort；
      外部传了 signal（如 getUsageSummary 的切页取消）则把它并进来，两边都能停。 */
   const controller = new AbortController();
@@ -75,7 +83,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
   const outerSignal = init?.signal;
   const onOuterAbort = () => controller.abort();
   if (outerSignal) {
@@ -104,6 +112,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         response.status,
         typeof error.code === "string" ? error.code : "request_failed",
         typeof error.message === "string" ? error.message : "request failed",
+        error.details,
       );
     }
     return body.data as T;
@@ -356,6 +365,35 @@ export function listGitRepos(
   provider: GitProviderId,
 ): Promise<{ provider: GitProviderId; repos: GitRepo[] }> {
   return request("/api/git/repos?provider=" + encodeURIComponent(provider));
+}
+
+export function cloneCloudWorkspace(
+  projectId: string,
+  input: CloudCloneInput,
+): Promise<{ workspace: Workspace }> {
+  return request(
+    "/api/projects/" + encodeURIComponent(projectId) + "/workspaces/cloud",
+    { method: "POST", body: JSON.stringify(input) },
+    11 * 60 * 1000,
+  );
+}
+
+export function getCloudWorkspaceStatus(
+  workspaceId: string,
+): Promise<{ workspace: Workspace; status: CloudWorkspaceStatus }> {
+  return request(
+    "/api/workspaces/" + encodeURIComponent(workspaceId) + "/cloud/status",
+  );
+}
+
+export function pullCloudWorkspace(
+  workspaceId: string,
+): Promise<{ workspace: Workspace; status: CloudWorkspaceStatus | null }> {
+  return request(
+    "/api/workspaces/" + encodeURIComponent(workspaceId) + "/cloud/pull",
+    { method: "POST" },
+    130 * 1000,
+  );
 }
 
 export function getWorkspaceFiles(

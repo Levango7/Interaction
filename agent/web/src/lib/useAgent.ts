@@ -3,20 +3,25 @@ import { isPermissionMode } from "./types.js";
 import { loadMode } from "./mode.js";
 import {
   ApiError,
+  cloneCloudWorkspace as apiCloneCloudWorkspace,
   createProject,
   createSession,
   createTask,
   createWorkspace,
   deleteSession,
   deleteTask,
+  getCloudWorkspaceStatus,
   getHealth,
   getContextUsage,
+  getGitStatus,
   getProjects,
   getSession,
   getTasks,
   getTools,
   getWorkspaceChanges,
+  listGitRepos,
   listSessions,
+  pullCloudWorkspace as apiPullCloudWorkspace,
   resolveApproval,
   resumeSession,
   revertWorkspaceChange,
@@ -37,6 +42,12 @@ import type {
   AgentEvent,
   Approval,
   ChatMessage,
+  CloudCloneInput,
+  CloudPullOutcome,
+  CloudWorkspaceStatus,
+  GitProviderId,
+  GitProviderStatus,
+  GitRepo,
   Health,
   PermissionMode,
   Plan,
@@ -47,6 +58,7 @@ import type {
   Task,
   ToolCatalogEntry,
   UsageSnapshot,
+  Workspace,
   WorkspaceChange,
 } from "./types.js";
 
@@ -308,6 +320,95 @@ export function useAgent() {
       }
     },
     [currentProjectId, refreshTasks],
+  );
+
+  const listCloudGitProviders = useCallback(async (): Promise<GitProviderStatus[]> => {
+    try {
+      return (await getGitStatus()).providers;
+    } catch (cause) {
+      reportError(setError, cause);
+      return [];
+    }
+  }, []);
+
+  const listCloudGitRepos = useCallback(
+    async (provider: GitProviderId): Promise<GitRepo[]> => {
+      try {
+        return (await listGitRepos(provider)).repos;
+      } catch (cause) {
+        reportError(setError, cause);
+        return [];
+      }
+    },
+    [],
+  );
+
+  const cloneCloudWorkspace = useCallback(
+    async (input: CloudCloneInput): Promise<Workspace | null> => {
+      if (!currentProjectId) return null;
+      try {
+        const created = await apiCloneCloudWorkspace(currentProjectId, input);
+        const projectData = await getProjects();
+        setProjects(projectData.projects);
+        setCurrentWorkspaceId(created.workspace.id);
+        await refreshTasks(currentProjectId);
+        return created.workspace;
+      } catch (cause) {
+        reportError(setError, cause);
+        throw cause;
+      }
+    },
+    [currentProjectId, refreshTasks],
+  );
+
+  const loadCloudWorkspaceStatus = useCallback(
+    async (workspaceId: string): Promise<CloudWorkspaceStatus | null> => {
+      try {
+        return (await getCloudWorkspaceStatus(workspaceId)).status;
+      } catch (cause) {
+        reportError(setError, cause);
+        throw cause;
+      }
+    },
+    [],
+  );
+
+  const pullCloudWorkspace = useCallback(
+    async (workspaceId: string): Promise<CloudPullOutcome> => {
+      try {
+        const result = await apiPullCloudWorkspace(workspaceId);
+        const projectData = await getProjects();
+        setProjects(projectData.projects);
+        return { ok: true, workspace: result.workspace, status: result.status };
+      } catch (cause) {
+        const code = cause instanceof ApiError ? cause.code : "pull_failed";
+        const message = cause instanceof Error ? cause.message : String(cause);
+        if (
+          code !== "git_pull_not_fast_forward" &&
+          code !== "git_pull_dirty_worktree"
+        ) {
+          reportError(setError, cause);
+        }
+        let status: CloudWorkspaceStatus | null = null;
+        if (
+          cause instanceof ApiError &&
+          cause.details &&
+          typeof cause.details === "object"
+        ) {
+          const maybe = (cause.details as { status?: CloudWorkspaceStatus }).status;
+          if (maybe && typeof maybe === "object") status = maybe;
+        }
+        if (!status) {
+          try {
+            status = (await getCloudWorkspaceStatus(workspaceId)).status;
+          } catch {
+            status = null;
+          }
+        }
+        return { ok: false, code, message, status };
+      }
+    },
+    [],
   );
 
   const addTask = useCallback(
@@ -1120,6 +1221,11 @@ export function useAgent() {
     selectWorkspace,
     createNewProject,
     createNewWorkspace,
+    listCloudGitProviders,
+    listCloudGitRepos,
+    cloneCloudWorkspace,
+    loadCloudWorkspaceStatus,
+    pullCloudWorkspace,
     addTask,
     setTaskStatus,
     linkTaskSession,

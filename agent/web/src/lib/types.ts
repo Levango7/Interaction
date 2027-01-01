@@ -156,15 +156,63 @@ export interface Project {
   updatedAt: number;
 }
 
+export type CloudGitProvider = "github" | "gitlab" | "gitee";
+
+export interface CloudWorkspaceSource {
+  kind: "cloud";
+  provider: GitProviderId;
+  owner: string;
+  repo: string;
+  branch: string;
+  url: string;
+  clonedAt: number;
+  lastPulledAt: number | null;
+}
+
+export type WorkspaceSource = { kind: "local" } | CloudWorkspaceSource;
+
 export interface Workspace {
   id: string;
   projectId: string;
   name: string;
   root: string;
   isDefault: boolean;
+  /** 云端镜像工作区来源；本地工作区省略（等价 local）。 */
+  source?: WorkspaceSource;
   createdAt: number;
   updatedAt: number;
 }
+
+export interface CloudWorkspaceStatusEntry {
+  status: string;
+  path: string;
+}
+
+export interface CloudWorkspaceStatus {
+  branch: string;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  clean: boolean;
+  entries: CloudWorkspaceStatusEntry[];
+  raw: string;
+}
+
+export interface CloudCloneInput {
+  provider: GitProviderId;
+  owner: string;
+  repo: string;
+  branch: string;
+}
+
+export type CloudPullOutcome =
+  | { ok: true; workspace: Workspace; status: CloudWorkspaceStatus | null }
+  | {
+      ok: false;
+      code: string;
+      message: string;
+      status: CloudWorkspaceStatus | null;
+    };
 
 export interface ProjectWithWorkspaces extends Project {
   workspaces: Workspace[];
