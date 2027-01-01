@@ -257,10 +257,15 @@ function main(argv) {
 /* —— 真 git / 文件系统接线：判定全在上面那几个纯函数里，单测不必真开 git 或工作树 —— */
 const SHARED_REF = "origin/main";
 
+/* maxBuffer 必须显式放大：execFileSync 默认上限 1 MB，而 docs/agent-board.md 已到 1.07 MB
+   （2027-01-02 实测）⇒ `git show origin/main:docs/agent-board.md` 抛 ENOBUFS、被当成「读不到」，
+   共享分支那一面就此静默失效（只打一行 ⚠ 告警，仍判绿）。挂回 CI 前实测踩到。 */
+const MAX_BUFFER = 64 * 1024 * 1024;
+
 function gitRun(args, cwd) {
   try {
     return execFileSync("git", cwd ? ["-C", cwd].concat(args) : args,
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      { encoding: "utf8", maxBuffer: MAX_BUFFER, stdio: ["ignore", "pipe", "ignore"] });
   } catch (_e) { return null; }
 }
 
