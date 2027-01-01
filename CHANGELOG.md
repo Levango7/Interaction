@@ -13,6 +13,11 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 - 测试：新增 `agent/server/tests/cloud-workspace.test.ts`（6 组：校验/URL、clone→status→重复/参数/未连接/无执行器、无执行器/非云端/404、快进 pull→分叉 409 不 merge、旧库迁移、HTTP 路由错误映射），真实 `LocalShellExecutor` + 本地 bare repo 无外网；`git-providers.test.ts` 补 authHeader 断言。
 - 文档：`docs/prism/CLOUD-WORKSPACE-AND-EXECUTOR.md` 标注 CLOUD-GIT-2 内核侧完成；`CONTRACT.md` 增 3 条端点。
 
+### 2027-01-02 · **PORTABLE-CLEANUP：便携版 `%TEMP%` 残留清理脚本**
+
+- 新增 `desktop/scripts/clean-portable-temp.mjs`：清理便携版**强杀**后留在 `%TEMP%` 的两份解压物（`nsz*/nsq*.tmp` NSIS 载荷目录 + 固定名应用解压目录；正常退出由 NSIS stub 清理，强杀不清理）。默认 **dry-run**，`--delete` 才删；只扫 `%TEMP%` 第一层，只删「有 `Prism Agent.exe`、无卸载器」的便携解压目录 + 与之 mtime 配对（±120s）的 NSIS 载荷目录（该载荷特征对其它应用同样成立，配不上对的只报告不动），`Prism Agent.exe` 在跑时一律不删，删除前逐目录复核特征（防 TOCTOU）。首跑实扫 **3 个 2026-12-28 UI-6 便携 e2e 遗留目录（约 1 GB）**并清掉；`nszAB74.tmp`（空）/ `nszB322.tmp`（另一应用 LingxiInstaller）被正确忽略。
+- 配 `desktop/scripts/test-portable-temp-cleanup.mjs`（7 例：分类纯函数合成快照 + 真 fs 快照层），接进 `prism.yml` desktop 测试段；变异自证（去掉「无卸载器」判定 → 精确红 1 例，还原 7/7）。背景与实测口径见 `docs/prism/D3-ACCEPTANCE-20270102.md` §4.4。
+
 ### 2027-01-02 · **CLOUD-GIT-1：执行器 git 服务（PR-028 云端工作区 P0 第一刀）**
 
 - 新增 `desktop/lib/git-service.js`：受控 git 操作（`clone` / `fetch` / `pull` / `status` / `branches` / `diff`）；固定 argv + `shell:false`；禁 `core.hooksPath`（空目录）、`credential.helper`、`http.followRedirects`、`protocol.ext`；provider token 仅经 `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_0` / `GIT_CONFIG_VALUE_0` 注入 `http.extraHeader`（不进 argv，错误/输出脱敏）；URL 仅 `https` + `github.com` / `gitlab.com` / `gitee.com` 白名单（仅测试可显式 `allowFileUrls` 用本地 bare repo）；目录必须位于 executor root 内（realpath 防符号链接逃逸），clone 目标须不存在或为空目录；同目录串行锁；clone 超时 10 分钟 / 其余 2 分钟；仓库体积上限 1GB（超限清理半成品）；`pull --ff-only` 非快进或脏树返回 409 不 merge。
