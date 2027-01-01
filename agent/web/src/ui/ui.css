@@ -4950,6 +4950,160 @@ html[data-motion="reduced"] *::after {
   font-weight: 600;
 }
 
+/* 云端工作区（PR-028）：克隆卡片 + 当前云端工作区状态面板 */
+.pr-view-host .form-card select {
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--p-line) !important;
+  border-radius: 9px;
+  background: var(--p-surface-2) !important;
+  color: var(--p-text) !important;
+  font-size: 12px;
+}
+
+.pr-view-host .workspace-cloud-meta {
+  color: var(--p-text-3);
+  font-size: 10px;
+}
+
+.pr-view-host .cloud-clone-card .cloud-clone-hint {
+  margin: 0;
+  color: var(--p-text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.pr-view-host .cloud-workspace-panel {
+  margin: 0 auto 16px;
+  max-width: 1080px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--p-line) !important;
+  border-radius: 15px !important;
+  background: var(--p-surface) !important;
+  box-shadow: var(--p-shadow-sm) !important;
+}
+
+.pr-view-host .cloud-workspace-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pr-view-host .cloud-workspace-panel h2 {
+  margin: 2px 0 4px;
+  color: var(--p-text);
+  font-size: 15px;
+}
+
+.pr-view-host .cloud-workspace-panel p {
+  margin: 0;
+  color: var(--p-text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.pr-view-host .cloud-state-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--p-line);
+  border-radius: 99px;
+  color: var(--p-text-3);
+  font-size: 10px;
+}
+
+.pr-view-host .cloud-workspace-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--p-text-3);
+  font-size: 10.5px;
+  word-break: break-all;
+}
+
+.pr-view-host .cloud-workspace-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--p-line);
+  border-radius: 10px;
+  background: var(--p-surface-2);
+}
+
+.pr-view-host .cloud-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--p-text-2);
+  font-size: 11.5px;
+}
+
+.pr-view-host .cloud-diverged {
+  color: var(--p-warn);
+}
+
+.pr-view-host .cloud-workspace-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.pr-view-host .cloud-workspace-entries li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--p-text-2);
+  font-size: 11px;
+}
+
+.pr-view-host .cloud-workspace-entries code {
+  min-width: 24px;
+  color: var(--p-text-3);
+}
+
+.pr-view-host .cloud-workspace-error {
+  padding: 8px 10px;
+  border: 1px solid var(--p-danger);
+  border-radius: 9px;
+  background: var(--p-danger-soft);
+  color: var(--p-danger);
+  font-size: 11.5px;
+}
+
+.pr-view-host .cloud-workspace-notice {
+  padding: 8px 10px;
+  border: 1px solid var(--p-line);
+  border-radius: 9px;
+  background: var(--p-accent-soft);
+  color: var(--p-text);
+  font-size: 11.5px;
+}
+
+.pr-view-host .cloud-workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pr-view-host .cloud-workspace-actions .button.primary {
+  align-self: auto;
+}
+
+.pr-view-host .cloud-workspace-hint {
+  color: var(--p-text-3) !important;
+  font-size: 10.5px !important;
+}
+
 /* 扩展与工具 / 记忆与笔记 */
 .pr-view-host .extension-tabs {
   display: inline-flex;

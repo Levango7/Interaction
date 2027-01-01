@@ -348,6 +348,13 @@ export default function PrismApp() {
           onSelectWorkspace={(id) => void agent.selectWorkspace(id)}
           onCreateProject={agent.createNewProject}
           onCreateWorkspace={agent.createNewWorkspace}
+          cloud={{
+            listGitProviders: agent.listCloudGitProviders,
+            listGitRepos: agent.listCloudGitRepos,
+            cloneCloudWorkspace: agent.cloneCloudWorkspace,
+            loadCloudStatus: agent.loadCloudWorkspaceStatus,
+            pullCloudWorkspace: agent.pullCloudWorkspace,
+          }}
         />
       );
     } else if (view === "history") {

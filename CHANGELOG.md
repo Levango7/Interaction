@@ -3,6 +3,16 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-02 · **CLOUD-GIT-3：Web 云端工作区 UI——clone 向导 + 拉取/冲突面板（PR-028 P0 收口）**
+
+- Web 类型：`Workspace.source?: WorkspaceSource`（cloud 元数据）、`CloudWorkspaceSource`、`CloudWorkspaceStatus`、`CloudCloneInput`、`CloudPullOutcome`。
+- `api.ts`：`ApiError` 增可选 `details`（保留服务端冲突状态）；`request` 支持按调用覆盖超时；新增 `cloneCloudWorkspace`（11 分钟超时）、`getCloudWorkspaceStatus`、`pullCloudWorkspace`（130s 超时）。
+- `useAgent.ts`：新增 `listCloudGitProviders` / `listCloudGitRepos` / `cloneCloudWorkspace`（成功后刷新 projects 并切到新工作区）/ `loadCloudWorkspaceStatus` / `pullCloudWorkspace`（成功刷新 projects；409 分叉/脏树读取 `details.status` 或回查状态并返回结构化失败，不报假成功）。
+- `ProjectsView.tsx`：新增「从云端仓库克隆工作区」卡片（provider 选择 / 未连接提示 / 仓库列表自动带默认分支 / 克隆进度与错误/成功提示）；workspace 行显示「云端 · provider · branch」；选中云端工作区显示状态面板（来源/仓库地址/最近拉取/当前分支与 upstream/领先·落后/改动列表/拉取 fast-forward/刷新状态/分叉或脏树冲突提示），拉取只做快进不自动 merge。
+- `PrismApp.tsx` 传入 cloud actions；`Composer.tsx` 云端提示补「克隆到项目与文件夹」指引；`ui/ui.css` 补样式（无新增断点值）。
+- 测试：新增 `agent/web/tests/cloud-workspace-ui.test.tsx` 4 条（已连接→选仓库/默认分支→克隆调用与结果；未连接提示/克隆失败 alert；云端徽标+状态+拉取成功；分叉 409 显示冲突提示/领先落后/文件列表且不冒充成功）。
+- 文档：`docs/prism/CLOUD-WORKSPACE-AND-EXECUTOR.md` 标注 P0 三步已实现（删除/推送/分支切换待后续）。
+
 ### 2027-01-02 · **CLOUD-GIT-2：内核云端工作区编排 + workspace source + 路由（PR-028 P0）**
 
 - `types.ts`：新增 `CloudGitProvider`、`CloudWorkspaceSource`、`WorkspaceSource`；`Workspace` 增 `source?: WorkspaceSource`（本地工作区省略）。

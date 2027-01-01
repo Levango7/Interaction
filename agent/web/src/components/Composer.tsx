@@ -583,7 +583,7 @@ export function Composer({
                     disabled={repos.length === 0}
                     placeholder={repos.length === 0 ? "加载仓库…" : "选择仓库"}
                   />
-                  <span className="composer-git-note">仅列出仓库</span>
+                  <span className="composer-git-note">克隆请到「项目与文件夹」</span>
                   <button
                     type="button"
                     className="composer-git-icon"
@@ -651,7 +651,7 @@ export function Composer({
         {scope === "cloud" && (
           <div className="composer-cloud-note" role="status">
             <Icon name="globe" size={12} />
-            云端执行尚未接入：这里只连接并列出代码托管仓库，不会在云端运行。切回「本地」后才能发送；消息仍在本机工作区执行。
+            云端执行尚未接入：这里只连接并列出代码托管仓库，不会在云端运行；要克隆云端仓库为工作区请到「项目与文件夹」。切回「本地」后才能发送；消息仍在本机工作区执行。
           </div>
         )}
         <textarea

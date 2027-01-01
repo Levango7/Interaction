@@ -1,12 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
+  CloudCloneInput,
+  CloudPullOutcome,
+  CloudWorkspaceStatus,
+  GitProviderId,
+  GitProviderStatus,
+  GitRepo,
   ProjectWithWorkspaces,
   Session,
   Task,
   Workspace,
 } from "../lib/types.js";
 import { compactPath } from "../lib/format.js";
+import { errorMessage } from "../lib/errorMessage.js";
 import { Icon } from "./Icon.js";
+
+export interface CloudWorkspaceActions {
+  listGitProviders: () => Promise<GitProviderStatus[]>;
+  listGitRepos: (provider: GitProviderId) => Promise<GitRepo[]>;
+  cloneCloudWorkspace: (input: CloudCloneInput) => Promise<Workspace | null>;
+  loadCloudStatus: (workspaceId: string) => Promise<CloudWorkspaceStatus | null>;
+  pullCloudWorkspace: (workspaceId: string) => Promise<CloudPullOutcome>;
+}
 
 interface ProjectsViewProps {
   projects: ProjectWithWorkspaces[];
@@ -22,6 +37,59 @@ interface ProjectsViewProps {
     root: string,
     isDefault?: boolean,
   ) => Promise<Workspace | null>;
+  cloud?: CloudWorkspaceActions;
+}
+
+const PROVIDER_LABELS: Record<GitProviderId, string> = {
+  github: "GitHub",
+  gitlab: "GitLab",
+  gitee: "Gitee",
+};
+
+function cloudErrorText(error: unknown): string {
+  if (error && typeof error === "object" && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string") {
+      if (code === "git_provider_not_connected") {
+        return "请先在对话输入区「云端仓库」连接代码托管账号";
+      }
+      if (code === "git_executor_unavailable") {
+        return "本机执行器未配置，无法克隆或拉取";
+      }
+      if (code === "cloud_workspace_exists") return "该仓库的工作区已存在";
+      if (code === "git_pull_not_fast_forward") {
+        return "本地与远端已分叉，无法快进拉取；请先手动处理分叉";
+      }
+      if (code === "git_pull_dirty_worktree") {
+        return "工作区有未提交修改，拉取会覆盖本地改动";
+      }
+      if (code === "invalid_repo" || code === "invalid_branch") {
+        return "仓库或分支名不合法";
+      }
+      if (code === "git_executor_unreachable") return "无法连接本机执行器";
+      if (code === "request_timeout") return "请求超时";
+    }
+  }
+  return errorMessage(error);
+}
+
+function pullErrorText(code: string, fallback: string): string {
+  if (code === "git_pull_not_fast_forward") {
+    return "本地与远端已分叉，拉取被拒绝（未执行 merge）；请先手动处理分叉";
+  }
+  if (code === "git_pull_dirty_worktree") {
+    return "工作区有未提交修改，拉取被拒绝（未覆盖本地改动）";
+  }
+  return cloudErrorText({ code, message: fallback });
+}
+
+function formatCloudTime(timestamp: number | null): string {
+  if (!timestamp) return "从未";
+  try {
+    return new Date(timestamp).toLocaleString();
+  } catch {
+    return "从未";
+  }
 }
 
 export function ProjectsView({
@@ -34,6 +102,7 @@ export function ProjectsView({
   onSelectWorkspace,
   onCreateProject,
   onCreateWorkspace,
+  cloud,
 }: ProjectsViewProps) {
   const [projectName, setProjectName] = useState("");
   const [projectRoot, setProjectRoot] = useState("");
@@ -41,6 +110,96 @@ export function ProjectsView({
   const [workspaceRoot, setWorkspaceRoot] = useState("");
   const [workspaceDefault, setWorkspaceDefault] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const [cloudProvider, setCloudProvider] = useState<GitProviderId>("github");
+  const [cloudProviders, setCloudProviders] = useState<GitProviderStatus[]>([]);
+  const [cloudRepos, setCloudRepos] = useState<GitRepo[]>([]);
+  const [cloudRepoId, setCloudRepoId] = useState("");
+  const [cloudBranch, setCloudBranch] = useState("");
+  const [cloudLoadingRepos, setCloudLoadingRepos] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [cloudNotice, setCloudNotice] = useState<string | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudWorkspaceStatus | null>(null);
+  const [cloudStatusError, setCloudStatusError] = useState<string | null>(null);
+  const [cloudPullBusy, setCloudPullBusy] = useState(false);
+  const [cloudPullMessage, setCloudPullMessage] = useState<string | null>(null);
+
+  const listProviders = cloud?.listGitProviders;
+  const listRepos = cloud?.listGitRepos;
+  const cloneAction = cloud?.cloneCloudWorkspace;
+  const loadStatus = cloud?.loadCloudStatus;
+  const pullAction = cloud?.pullCloudWorkspace;
+
+  useEffect(() => {
+    if (!listProviders) return;
+    let cancelled = false;
+    void listProviders()
+      .then((items) => {
+        if (!cancelled) setCloudProviders(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [listProviders]);
+
+  const activeCloudProvider = cloudProviders.find(
+    (item) => item.provider === cloudProvider,
+  );
+  const cloudProviderConnected = activeCloudProvider?.connected === true;
+
+  useEffect(() => {
+    if (!listRepos || !cloudProviderConnected) {
+      setCloudRepos([]);
+      return;
+    }
+    let cancelled = false;
+    setCloudLoadingRepos(true);
+    setCloudError(null);
+    setCloudRepoId("");
+    setCloudBranch("");
+    void listRepos(cloudProvider)
+      .then((items) => {
+        if (!cancelled) setCloudRepos(items);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setCloudError(cloudErrorText(error));
+      })
+      .finally(() => {
+        if (!cancelled) setCloudLoadingRepos(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listRepos, cloudProvider, cloudProviderConnected]);
+
+  const currentCloud =
+    currentWorkspace?.source?.kind === "cloud" ? currentWorkspace : null;
+  const currentCloudId = currentCloud?.id ?? null;
+
+  useEffect(() => {
+    if (!currentCloudId || !loadStatus) {
+      setCloudStatus(null);
+      setCloudStatusError(null);
+      setCloudPullMessage(null);
+      return;
+    }
+    let cancelled = false;
+    setCloudStatus(null);
+    setCloudStatusError(null);
+    setCloudPullMessage(null);
+    void loadStatus(currentCloudId)
+      .then((status) => {
+        if (!cancelled) setCloudStatus(status);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setCloudStatusError(cloudErrorText(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentCloudId, loadStatus]);
 
   const createProject = async () => {
     if (!projectName.trim() || busy) return;
@@ -71,6 +230,93 @@ export function ProjectsView({
     }
     setBusy(false);
   };
+
+  const selectCloudRepo = (repoId: string) => {
+    setCloudRepoId(repoId);
+    const repo = cloudRepos.find((item) => item.id === repoId);
+    setCloudBranch(repo?.defaultBranch ?? "");
+    setCloudError(null);
+    setCloudNotice(null);
+  };
+
+  const cloneCloud = async () => {
+    if (!cloneAction || cloudBusy) return;
+    const repo = cloudRepos.find((item) => item.id === cloudRepoId);
+    if (!repo) {
+      setCloudError("请选择要克隆的仓库");
+      return;
+    }
+    const branch = cloudBranch.trim();
+    if (!branch) {
+      setCloudError("请填写要克隆的分支");
+      return;
+    }
+    const parts = repo.fullName.split("/").filter(Boolean);
+    const repoName = parts.length > 0 ? parts[parts.length - 1] ?? "" : "";
+    const owner = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
+    if (!owner || !repoName) {
+      setCloudError("仓库缺少命名空间（owner/repo）");
+      return;
+    }
+    setCloudBusy(true);
+    setCloudError(null);
+    setCloudNotice(null);
+    try {
+      const workspace = await cloneAction({
+        provider: cloudProvider,
+        owner,
+        repo: repoName,
+        branch,
+      });
+      if (!workspace) {
+        setCloudError("克隆失败，请查看顶部错误提示");
+        return;
+      }
+      setCloudNotice("已克隆为云端工作区：" + workspace.name);
+    } catch (error) {
+      setCloudError(cloudErrorText(error));
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+
+  const refreshCloudStatus = async () => {
+    if (!loadStatus || !currentCloudId) return;
+    setCloudStatusError(null);
+    try {
+      setCloudStatus(await loadStatus(currentCloudId));
+    } catch (error) {
+      setCloudStatusError(cloudErrorText(error));
+    }
+  };
+
+  const pullCloud = async () => {
+    if (!pullAction || !currentCloudId || cloudPullBusy) return;
+    setCloudPullBusy(true);
+    setCloudStatusError(null);
+    setCloudPullMessage(null);
+    try {
+      const outcome: CloudPullOutcome = await pullAction(currentCloudId);
+      if (outcome.ok) {
+        setCloudStatus(outcome.status);
+        const source = outcome.workspace.source;
+        const stamp =
+          source && source.kind === "cloud" && source.lastPulledAt
+            ? new Date(source.lastPulledAt).toLocaleTimeString()
+            : "";
+        setCloudPullMessage(stamp ? "已拉取到最新（" + stamp + "）" : "已拉取到最新");
+      } else {
+        setCloudStatus(outcome.status ?? cloudStatus);
+        setCloudStatusError(pullErrorText(outcome.code, outcome.message));
+      }
+    } catch (error) {
+      setCloudStatusError(cloudErrorText(error));
+    } finally {
+      setCloudPullBusy(false);
+    }
+  };
+
+  const providerLabel = PROVIDER_LABELS[cloudProvider];
 
   return (
     <section className="content-view">
@@ -123,6 +369,11 @@ export function ProjectsView({
                       {workspace.isDefault && <em>默认</em>}
                     </strong>
                     <span title={workspace.root}>{compactPath(workspace.root, 42)}</span>
+                    {workspace.source?.kind === "cloud" && (
+                      <span className="workspace-cloud-meta">
+                        云端 · {PROVIDER_LABELS[workspace.source.provider]} · {workspace.source.branch}
+                      </span>
+                    )}
                   </span>
                   <span className="workspace-session-count">
                     {sessions.filter((s) => s.workspaceId === workspace.id).length}
@@ -139,6 +390,81 @@ export function ProjectsView({
           </article>
         ))}
       </div>
+
+      {cloud && currentCloud && currentCloud.source?.kind === "cloud" && (
+        <section className="cloud-workspace-panel" aria-label="云端工作区状态">
+          <header>
+            <div>
+              <span className="eyebrow">云端工作区</span>
+              <h2>{currentCloud.name}</h2>
+              <p>
+                {PROVIDER_LABELS[currentCloud.source.provider]} · {currentCloud.source.owner}/
+                {currentCloud.source.repo} · 分支 {currentCloud.source.branch}
+              </p>
+            </div>
+            <span className="cloud-state-badge">本机 clone 镜像</span>
+          </header>
+          <div className="cloud-workspace-meta">
+            <span>仓库地址：{currentCloud.source.url}</span>
+            <span>最近拉取：{formatCloudTime(currentCloud.source.lastPulledAt)}</span>
+          </div>
+          {cloudStatus && (
+            <div className="cloud-workspace-status">
+              <div className="cloud-status-row">
+                <span>
+                  当前分支：{cloudStatus.branch || "（未知）"}
+                  {cloudStatus.upstream ? " → " + cloudStatus.upstream : ""}
+                </span>
+                <span>{cloudStatus.clean ? "工作树干净" : "有本地改动"}</span>
+                {(cloudStatus.ahead > 0 || cloudStatus.behind > 0) && (
+                  <span className="cloud-diverged">
+                    领先 {cloudStatus.ahead} · 落后 {cloudStatus.behind}
+                  </span>
+                )}
+              </div>
+              {cloudStatus.entries.length > 0 && (
+                <ul className="cloud-workspace-entries">
+                  {cloudStatus.entries.slice(0, 20).map((entry, index) => (
+                    <li key={entry.path + ":" + index}>
+                      <code>{entry.status.trim() || "?"}</code>
+                      <span>{entry.path}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {cloudStatusError && (
+            <div className="cloud-workspace-error" role="alert">
+              {cloudStatusError}
+            </div>
+          )}
+          {cloudPullMessage && (
+            <div className="cloud-workspace-notice" role="status">
+              {cloudPullMessage}
+            </div>
+          )}
+          <div className="cloud-workspace-actions">
+            <button
+              className="button primary"
+              onClick={() => void pullCloud()}
+              disabled={cloudPullBusy || !pullAction}
+            >
+              {cloudPullBusy ? "拉取中…" : "拉取（fast-forward）"}
+            </button>
+            <button
+              className="button subtle"
+              onClick={() => void refreshCloudStatus()}
+              disabled={cloudPullBusy || !loadStatus}
+            >
+              刷新状态
+            </button>
+          </div>
+          <p className="cloud-workspace-hint">
+            拉取只做快进（--ff-only）；分叉或本地有改动时不会自动 merge，也不会自动推送。
+          </p>
+        </section>
+      )}
 
       <div className="view-grid">
         <section className="form-card">
@@ -204,6 +530,96 @@ export function ProjectsView({
             创建工作区
           </button>
         </section>
+
+        {cloud && (
+          <section className="form-card cloud-clone-card">
+            <header>
+              <Icon name="globe" size={15} />
+              <h3>从云端仓库克隆工作区</h3>
+            </header>
+            <label>
+              代码托管
+              <select
+                value={cloudProvider}
+                onChange={(event) => {
+                  setCloudProvider(event.target.value as GitProviderId);
+                  setCloudError(null);
+                  setCloudNotice(null);
+                }}
+              >
+                <option value="github">GitHub</option>
+                <option value="gitlab">GitLab</option>
+                <option value="gitee">Gitee</option>
+              </select>
+            </label>
+            {!cloudProviderConnected ? (
+              <p className="cloud-clone-hint">
+                未连接 {providerLabel}。请先在对话输入区切到「云端仓库」连接代码托管账号，再回来选择仓库。
+              </p>
+            ) : (
+              <>
+                <p className="cloud-clone-hint">
+                  已连接：{activeCloudProvider?.login ?? activeCloudProvider?.name ?? providerLabel}
+                </p>
+                <label>
+                  仓库
+                  <select
+                    aria-label="云端仓库"
+                    value={cloudRepoId}
+                    onChange={(event) => selectCloudRepo(event.target.value)}
+                    disabled={cloudLoadingRepos || cloudRepos.length === 0}
+                  >
+                    <option value="">
+                      {cloudLoadingRepos
+                        ? "加载仓库…"
+                        : cloudRepos.length === 0
+                          ? "没有可用仓库"
+                          : "选择仓库"}
+                    </option>
+                    {cloudRepos.map((repo) => (
+                      <option key={repo.id} value={repo.id}>
+                        {repo.fullName}
+                        {repo.private ? "（私有）" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  分支
+                  <input
+                    aria-label="分支"
+                    value={cloudBranch}
+                    onChange={(event) => setCloudBranch(event.target.value)}
+                    placeholder="例如 main"
+                    disabled={cloudBusy}
+                  />
+                </label>
+                <button
+                  className="button primary"
+                  onClick={() => void cloneCloud()}
+                  disabled={
+                    cloudBusy ||
+                    !currentProject ||
+                    !cloudRepoId ||
+                    !cloudBranch.trim()
+                  }
+                >
+                  {cloudBusy ? "正在克隆…（可能较久）" : "克隆为云端工作区"}
+                </button>
+              </>
+            )}
+            {cloudError && (
+              <div className="cloud-workspace-error" role="alert">
+                {cloudError}
+              </div>
+            )}
+            {cloudNotice && (
+              <div className="cloud-workspace-notice" role="status">
+                {cloudNotice}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </section>
   );
