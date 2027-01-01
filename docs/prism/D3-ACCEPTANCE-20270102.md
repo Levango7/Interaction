@@ -87,12 +87,21 @@
 | approvalShown → fileEdited → costVisible | 25.7 → 26.1 → 26.1 | 审批卡点名 `notes/brief.md`；改后立即显示花费 |
 
 - 总耗时 `totalSeconds`：**27.0 s**；花费显示「本次花费（估算，以账单为准）**$0.000284**」；`notes/brief.md` 仅目标行变化；console error 0。
-- 观察：便携版每次启动会在 `%TEMP%` 生成两份解压物（`nsz*/nsq*.tmp` 载荷目录 + `%TEMP%\3OIYy65I0fTqd9ifxm3V4VKrBtw` 应用目录，名称固定）。本轮用 `taskkill` 强制结束后两份都未自动清理（已手工删除）；
-  **正常退出时是否清理未验证**（窗口 `window.close()` 后应用仍在托盘驻留，未取到优雅退出路径）。
+- 观察：便携版每次启动会在 `%TEMP%` 生成两份解压物（`nsXXXXX.tmp` 载荷目录——前缀 `ns`+1 个随机字母，实测 nsa…nsz 全域出现、
+  非只有 nsz/nsq——+ 固定名应用目录 `%TEMP%\3OIYy65I0fTqd9ifxm3V4VKrBtw`）。本轮用 `taskkill` 强制结束后两份都未自动清理（已手工删除）；
+  **正常退出（托盘「退出」）同样不清理**：2026-12-28 UI-6 三次人工托盘退出各留一份完整解压物（约 1 GB，即清理脚本首跑清掉的那批），
+  三次退出后均无 stub 残留进程——**stub 自身会退出，但不执行解压物清理**。托盘「退出」→ `app.quit()` 是唯一优雅退出路径
+  （窗口 `close` / `window.close()` 均为 hide 驻留托盘）；主进程退出时 Electron Tray 析构、通知区图标随进程消失，无托盘残留。
   → 残留清理已入库：`desktop/scripts/clean-portable-temp.mjs`（默认 dry-run，`--delete` 才删；只扫 `%TEMP%` 第一层，
-  只删「有 `Prism Agent.exe` 无卸载器」的便携解压目录 + 与之 mtime 配对的 NSIS 载荷目录，`Prism Agent.exe` 在跑时不删）。
+  只删「有 `Prism Agent.exe` 无卸载器」的便携解压目录 + 与之 mtime 配对（±120s）的 NSIS 载荷目录，`Prism Agent.exe` 在跑时不删）。
   首次实跑即扫出 **3 个 2026-12-28 UI-6 便携 e2e 遗留目录**并清掉（解压目录与安装版同体积量级，3 个约 1 GB）；载荷目录误伤防护实测：12-19/12-26 的
-  `nszAB74.tmp`（空）/ `nszB322.tmp`（另一应用 LingxiInstaller）均被正确忽略。
+  `nszAB74.tmp`（空）/ `nszB322.tmp`（另一应用 LingxiInstaller）均被正确忽略。载荷前缀匹配按实测放宽为 `ns`+1 个随机字母全域（`/^ns[a-z].+\.tmp$/i`）。
+- 自动化取「托盘退出」路径的尝试（2027-01-02 复测备忘）：inspector `Runtime.evaluate` 三路全败（CJS `require` 非全局、`process.mainModule`
+  为 undefined、动态 import 回调缺失），`process.exit(0)` eval 后主进程未可靠终止；UIA 可定位图标（Win11 溢出飞窗
+  `TopLevelWindowForOverflowXamlIsland` 内 `SystemTray.NormalButton`，**UIA Name 为空**——`setToolTip` 未投影成 Name），
+  但 `SendInput` / `mouse_event` 注入左右键均无效（Win11 飞窗对合成输入有防御；轨迹移动 + hover 400ms 也不弹菜单）；
+  `NotifyIconSettings` 注册表 `IsPromoted=1` 提升图标到可见区在本机 Win11 版本不即时生效。
+  ⇒ 托盘退出无法无人值守自动化，最终以 12-28 三次人工退出实测 + 本次启动/强杀两条路径观测交叉定论。
 
 ### 4.5 真实卸载（NSIS `/S`）
 
@@ -117,7 +126,9 @@
    不填单价的用户只看得到 token。要过 D3 口径，用户得自己知道（或查到）每百万 token 的价目。
 3. **测的是「装过一半的机器」**：同一 Windows 账号、临时隔离 profile、无杀软拦截、已知该填什么；不是全新 Windows 账号或干净 VM。
 4. **任务很小、模型很快**：点允许到文件改完 0.3 s，不代表复杂任务的时长；本轮只验「闭环能走通」。
-5. **便携版的 `%TEMP%` 清理未验证**：强杀后留下解压目录（已清）；正常退出路径未取到（应用关闭窗口后仍驻留托盘）。另有卸载器残留 `%TEMP%\~nsu.tmp`（NSIS 自带行为，已清）。清理已由 `desktop/scripts/clean-portable-temp.mjs` 兜底（dry-run 默认；无法解决「正常退出是否由 stub 清理」这个未知）。
+5. **便携版 `%TEMP%` 残留（强杀与正常退出 alike）**：强杀后留下两份解压目录；**托盘正常退出同样不清理**（2026-12-28 三次人工退出各留一份完整解压物，
+   约 1 GB，且 stub 进程退出但不清理，见 §4.4）。另有卸载器残留 `%TEMP%\~nsu.tmp`（NSIS 自带行为，已清）。两份解压物由
+   `desktop/scripts/clean-portable-temp.mjs` 常规兜底（dry-run 默认、进程在跑时不删、载荷前缀按实测放宽为 `ns`+1 个随机字母全域）。
 6. **真实卸载只做了「无凭据」旁证**：卸载器「删真实 userData 里的 `model-key*.enc` / `git-tokens.enc`」这条逻辑，因为本机真实目录里没有这两个文件，**未在含真实 Key 的 profile 上实测**。
 
 ## 6. 与既有记录的关系

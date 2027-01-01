@@ -4,7 +4,8 @@
  *
  * 背景（2027-01-02 D3 补测实测，docs/prism/D3-ACCEPTANCE-20270102.md §4.4）：
  * 便携版每次启动会在 %TEMP% 留下两份解压物——
- *   1. NSIS 载荷目录：`nszXXXX.tmp` / `nsqXXXX.tmp`（内含 `app-64.7z`、`nsis7z.dll`、`7z-out/`）；
+ *   1. NSIS 载荷目录：`nsXXXXX.tmp`（前缀 = "ns" + 1 个随机字母，实测 nsa…nsz 全域出现，
+ *      非只有 nsz/nsq；内含 `app-64.7z`、`nsis7z.dll`、`7z-out/`）；
  *   2. 应用解压目录：`%TEMP%\<固定名>\`（内含 `Prism Agent.exe`，**没有** `Uninstall Prism Agent.exe`）。
  * 正常退出由 NSIS stub 负责删除；进程被强杀（taskkill / 崩溃 / 断电）后两份都留在盘上。
  *
@@ -29,7 +30,7 @@ import os from "node:os";
 
 export const PRISM_EXE = "Prism Agent.exe";
 export const UNINSTALL_EXE = "Uninstall Prism Agent.exe";
-export const PAYLOAD_PATTERN = /^(?:nsz|nsq).+\.tmp$/i;
+export const PAYLOAD_PATTERN = /^ns[a-z].+\.tmp$/i;
 export const PAYLOAD_MARKERS = ["app-64.7z", "nsis7z.dll"];
 export const EXTRACT_MARKER = "LICENSES.chromium.html";
 
@@ -76,7 +77,8 @@ export function snapshotTempDir(tmp = os.tmpdir()) {
  * - kind "portable-extract"：含 `Prism Agent.exe`、不含 `Uninstall Prism Agent.exe`
  *   （安装目录才带卸载器），且含 `LICENSES.chromium.html`；
  *   年龄 >= minAgeMs → deletable，太新 → keep（可能是正在运行的那一份）。
- * - kind "nsis-payload"：名字匹配 /^(nsz|nsq).+\.tmp$/i（如 nszB308.tmp），且含 app-64.7z + nsis7z.dll；
+ * - kind "nsis-payload"：名字匹配 /^ns[a-z].+\.tmp$/i（前缀 "ns"+1 个随机字母，如 nszB308.tmp / nssAB12.tmp），
+ *   且含 app-64.7z + nsis7z.dll；
  *   与任一 portable-extract 的 mtime 差 <= payloadPairMs → deletable，否则 keep（可能属于别的应用）。
  * - prismRunning=true → 全部进 keep（绝不下手）。
  */

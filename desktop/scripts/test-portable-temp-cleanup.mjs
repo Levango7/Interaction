@@ -39,16 +39,33 @@ function namesOf(list) {
   return list.map((item) => item.name).sort();
 }
 
-test("便携解压目录 + 配对载荷 → 都进 deletable", () => {
+test("便携解压目录 + 配对载荷（nsz / nss 前缀实测均出现）→ 都进 deletable", () => {
   const snapshot = new Map([
     ["3OIYy65I0fTqd9ifxm3V4VKrBtw", entry(prismExtractFiles(), NOW - 2 * HOUR)],
     ["nszB308.tmp", entry(payloadFiles(), NOW - 2 * HOUR + 400)],
+    ["nssAB12.tmp", entry(payloadFiles(), NOW - 2 * HOUR + 400)],
   ]);
   const { deletable, keep } = classifyTempDirs(snapshot, { now: NOW });
-  assert.deepEqual(namesOf(deletable), ["3OIYy65I0fTqd9ifxm3V4VKrBtw", "nszB308.tmp"]);
+  assert.deepEqual(namesOf(deletable), [
+    "3OIYy65I0fTqd9ifxm3V4VKrBtw",
+    "nssAB12.tmp",
+    "nszB308.tmp",
+  ]);
   assert.deepEqual(keep, []);
   assert.ok(deletable.some((item) => item.kind === "portable-extract"));
   assert.ok(deletable.some((item) => item.kind === "nsis-payload"));
+});
+
+test("载荷前缀边界（ns 后非字母 / 非 ns 开头）→ 不匹配、完全忽略", () => {
+  const snapshot = new Map([
+    ["3OIYy65I0fTqd9ifxm3V4VKrBtw", entry(prismExtractFiles(), NOW - 2 * HOUR)],
+    ["ns9AB12.tmp", entry(payloadFiles(), NOW - 2 * HOUR + 400)], // ns 后是数字
+    ["nsAB12.tmp.bak", entry(payloadFiles(), NOW - 2 * HOUR + 400)], // 非 .tmp 结尾
+    ["xyzAB12.tmp", entry(payloadFiles(), NOW - 2 * HOUR + 400)], // 非 ns 开头
+  ]);
+  const { deletable, keep } = classifyTempDirs(snapshot, { now: NOW });
+  assert.deepEqual(namesOf(deletable), ["3OIYy65I0fTqd9ifxm3V4VKrBtw"]);
+  assert.deepEqual(keep, []);
 });
 
 test("安装目录特征（带卸载器）不匹配 —— 不会被当成便携残留", () => {
