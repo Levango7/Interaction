@@ -3,6 +3,16 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-02 · **CLOUD-GIT-2：内核云端工作区编排 + workspace source + 路由（PR-028 P0）**
+
+- `types.ts`：新增 `CloudGitProvider`、`CloudWorkspaceSource`、`WorkspaceSource`；`Workspace` 增 `source?: WorkspaceSource`（本地工作区省略）。
+- `store.ts`：`workspaces` 表新增 `source_json TEXT`（新库建列 + 旧库 `ALTER TABLE` 迁移）；`parseWorkspaceSource` 严格解析（非法 JSON/字段回退 undefined）；`createWorkspace` 接受并落库 `source`；新增 `getWorkspaceByRoot`、`updateWorkspaceSource`。
+- `git-providers.ts`：新增 `gitAuthHeader(provider, token)`（GitHub `Basic x-access-token:<token>`、其余 `Basic oauth2:<token>`）与 `GitRepository.authHeaderFor(provider)`；token 仅在内存，未连接返回 undefined。
+- 新增 `git-workspace.ts`：`GitWorkspaceService` 编排 `cloneWorkspace` / `workspaceStatus` / `pullWorkspace`，经执行器 `/git/*`；校验 provider/owner/repo/branch（owner 支持 GitLab 子组）；clone 目录固定 `cloud/<provider>/<owner>/<repo>`，重复工作区 409 `cloud_workspace_exists`、未连接 provider 409 `git_provider_not_connected`、执行器未配置 503 `git_executor_unavailable`、不存在项目 404；`pull --ff-only` 非快进/脏树 409 并附 `details.status`；成功更新 `source.lastPulledAt`；审计 `workspace.cloud_cloned` / `workspace.cloud_pulled` / `workspace.cloud_pull_conflict`（不含 token）。
+- `index.ts` 新增三条路由并登记 `docs/prism/CONTRACT.md` §2.2：`POST /api/projects/:id/workspaces/cloud`、`GET /api/workspaces/:id/cloud/status`、`POST /api/workspaces/:id/cloud/pull`；`sendError` 支持可选 `details`，统一处理 `GitWorkspaceError`。
+- 测试：新增 `agent/server/tests/cloud-workspace.test.ts`（6 组：校验/URL、clone→status→重复/参数/未连接/无执行器、无执行器/非云端/404、快进 pull→分叉 409 不 merge、旧库迁移、HTTP 路由错误映射），真实 `LocalShellExecutor` + 本地 bare repo 无外网；`git-providers.test.ts` 补 authHeader 断言。
+- 文档：`docs/prism/CLOUD-WORKSPACE-AND-EXECUTOR.md` 标注 CLOUD-GIT-2 内核侧完成；`CONTRACT.md` 增 3 条端点。
+
 ### 2027-01-02 · **CLOUD-GIT-1：执行器 git 服务（PR-028 云端工作区 P0 第一刀）**
 
 - 新增 `desktop/lib/git-service.js`：受控 git 操作（`clone` / `fetch` / `pull` / `status` / `branches` / `diff`）；固定 argv + `shell:false`；禁 `core.hooksPath`（空目录）、`credential.helper`、`http.followRedirects`、`protocol.ext`；provider token 仅经 `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_0` / `GIT_CONFIG_VALUE_0` 注入 `http.extraHeader`（不进 argv，错误/输出脱敏）；URL 仅 `https` + `github.com` / `gitlab.com` / `gitee.com` 白名单（仅测试可显式 `allowFileUrls` 用本地 bare repo）；目录必须位于 executor root 内（realpath 防符号链接逃逸），clone 目标须不存在或为空目录；同目录串行锁；clone 超时 10 分钟 / 其余 2 分钟；仓库体积上限 1GB（超限清理半成品）；`pull --ff-only` 非快进或脏树返回 409 不 merge。

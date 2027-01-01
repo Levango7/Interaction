@@ -125,12 +125,15 @@
 | GET | `/api/projects` | 项目 + 嵌套工作区 + 默认项 |
 | POST | `/api/projects` | `{ name, workspaceRoot? }` 建项目与默认工作区 |
 | POST | `/api/projects/:id/workspaces` | `{ name, root, isDefault? }` |
+| POST | `/api/projects/:id/workspaces/cloud` | `{ provider, owner, repo, branch }` 通过执行器 `/git/clone` 镜像云端仓库并登记云端工作区（`workspace.source=cloud`，clone 目录 `cloud/<provider>/<owner>/<repo>`）；201 `{workspace}`；未连接 provider 409 `git_provider_not_connected`、执行器未配置 503 `git_executor_unavailable`、重复工作区 409 `cloud_workspace_exists`、非法参数 400 `invalid_git_provider`/`invalid_repo`/`invalid_branch`；落审计 `workspace.cloud_cloned` |
 | GET | `/api/tasks?projectId=&workspaceId=` | 任务列表 |
 | POST | `/api/tasks` | `{ projectId, workspaceId, title, scheduleAt?, sessionId? }`（`sessionId` 必须指向已存在会话，否则 400） |
 | PATCH | `/api/tasks/:id` | 改 title / status / scheduleAt / sessionId（传 `null` 解除关联，不存在的 sessionId 返回 400） |
 | DELETE | `/api/tasks/:id` | 删任务 |
 | GET | `/api/workspaces/:id/files?path=.` | **只读**文件列表 |
 | GET | `/api/workspaces/:id/file?path=` | **只读**单个工作区文件预览；路径非法或越出工作区 400 `bad_path` |
+| GET | `/api/workspaces/:id/cloud/status` | 云端工作区 git 状态（`branch`/`upstream`/`ahead`/`behind`/`clean`/`entries`/`raw`）；非云端工作区 400 `workspace_not_cloud`、不存在 404 `workspace_not_found` |
+| POST | `/api/workspaces/:id/cloud/pull` | 云端工作区 `git pull --ff-only`（经执行器）；成功更新 `source.lastPulledAt` 并返回 `{workspace, status}`，落审计 `workspace.cloud_pulled`；非快进 409 `git_pull_not_fast_forward`、脏工作树 409 `git_pull_dirty_worktree`（`error.details.status` 带分叉状态），落审计 `workspace.cloud_pull_conflict` |
 | GET | `/api/sessions` | 会话列表 |
 | POST | `/api/sessions` | `{ workspaceId? }` |
 | GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId / activeRunPermissionMode / resumable（无活动 run 且存在未完成 checkpoint 时给出 `{ status, goal, lastError, mode, updatedAt }`，否则 null） |

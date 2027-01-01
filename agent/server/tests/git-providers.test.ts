@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { GitRepository, isGitProvider } from "../src/git-providers.js";
+import { GitRepository, gitAuthHeader, isGitProvider } from "../src/git-providers.js";
 
 describe("git providers", () => {
   it("只认识 github / gitlab / gitee", () => {
@@ -33,5 +33,21 @@ describe("git providers", () => {
   it("未连接时列仓库直接失败", async () => {
     const repos = new GitRepository();
     await assert.rejects(repos.listRepos("gitlab"), /not connected/);
+    assert.equal(repos.authHeaderFor("github"), undefined);
+  });
+
+  it("gitAuthHeader 按 provider 拼 Basic：GitHub x-access-token、其余 oauth2", () => {
+    assert.equal(
+      Buffer.from(gitAuthHeader("github", "tok").slice(6), "base64").toString("utf8"),
+      "x-access-token:tok",
+    );
+    assert.equal(
+      Buffer.from(gitAuthHeader("gitlab", "tok").slice(6), "base64").toString("utf8"),
+      "oauth2:tok",
+    );
+    assert.equal(
+      Buffer.from(gitAuthHeader("gitee", "tok").slice(6), "base64").toString("utf8"),
+      "oauth2:tok",
+    );
   });
 });

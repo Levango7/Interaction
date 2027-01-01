@@ -35,6 +35,7 @@ import type {
   McpServerRecord,
   Workspace,
   WorkspaceChange,
+  WorkspaceSource,
   WorkingFile,
   WorkingState,
   WorkingStatePatch,
@@ -102,13 +103,61 @@ function mapProject(row: SqlRow): Project {
   };
 }
 
+function parseWorkspaceSource(raw: unknown): WorkspaceSource | undefined {
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== "object") return undefined;
+  const value = parsed as Record<string, unknown>;
+  if (value.kind === "local") return { kind: "local" };
+  if (value.kind !== "cloud") return undefined;
+  const provider = value.provider;
+  if (provider !== "github" && provider !== "gitlab" && provider !== "gitee") {
+    return undefined;
+  }
+  if (
+    typeof value.owner !== "string" ||
+    typeof value.repo !== "string" ||
+    typeof value.branch !== "string" ||
+    typeof value.url !== "string"
+  ) {
+    return undefined;
+  }
+  const clonedAt =
+    typeof value.clonedAt === "number" && Number.isFinite(value.clonedAt)
+      ? value.clonedAt
+      : 0;
+  const lastPulledAt =
+    value.lastPulledAt === null
+      ? null
+      : typeof value.lastPulledAt === "number" && Number.isFinite(value.lastPulledAt)
+        ? value.lastPulledAt
+        : null;
+  return {
+    kind: "cloud",
+    provider,
+    owner: value.owner,
+    repo: value.repo,
+    branch: value.branch,
+    url: value.url,
+    clonedAt,
+    lastPulledAt,
+  };
+}
+
 function mapWorkspace(row: SqlRow): Workspace {
+  const source = parseWorkspaceSource(row.source_json);
   return {
     id: asString(row.id),
     projectId: asString(row.project_id),
     name: asString(row.name, "默认工作区"),
     root: asString(row.root),
     isDefault: asNumber(row.is_default) === 1,
+    ...(source ? { source } : {}),
     createdAt: asNumber(row.created_at),
     updatedAt: asNumber(row.updated_at),
   };
@@ -654,6 +703,7 @@ const SCHEMA_STATEMENTS = [
     name TEXT NOT NULL,
     root TEXT NOT NULL,
     is_default INTEGER NOT NULL DEFAULT 0,
+    source_json TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
@@ -789,6 +839,8 @@ export class AgentStore {
       "ALTER TABLE sessions ADD COLUMN last_run_reasoning_effort TEXT",
       /* 老库平滑升级：任务关联启动会话（可空）。 */
       "ALTER TABLE tasks ADD COLUMN session_id TEXT",
+      /* 老库平滑升级：云端工作区来源元数据（可空，旧行视为本地工作区）。 */
+      "ALTER TABLE workspaces ADD COLUMN source_json TEXT",
       "ALTER TABLE messages ADD COLUMN parts TEXT",
       "ALTER TABLE run_checkpoints ADD COLUMN working_state TEXT",
       "ALTER TABLE run_checkpoints ADD COLUMN mode TEXT",
@@ -2010,11 +2062,31 @@ export class AgentStore {
     return row ? mapWorkspace(row) : undefined;
   }
 
+  getWorkspaceByRoot(root: string): Workspace | undefined {
+    const row = this.db
+      .prepare(`SELECT * FROM workspaces WHERE root = ? LIMIT 1`)
+      .get(path.resolve(root)) as SqlRow | undefined;
+    return row ? mapWorkspace(row) : undefined;
+  }
+
+  updateWorkspaceSource(
+    id: string,
+    source: WorkspaceSource,
+  ): Workspace | undefined {
+    this.db
+      .prepare(
+        `UPDATE workspaces SET source_json = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(JSON.stringify(source), Date.now(), id);
+    return this.getWorkspace(id);
+  }
+
   createWorkspace(input: {
     projectId: string;
     name: string;
     root: string;
     isDefault?: boolean;
+    source?: WorkspaceSource;
   }): Workspace {
     const project = this.getProject(input.projectId);
     if (!project) throw new Error("project not found");
@@ -2034,14 +2106,15 @@ export class AgentStore {
       name: input.name.trim() || "未命名工作区",
       root: path.resolve(input.root),
       isDefault: shouldDefault,
+      ...(input.source ? { source: input.source } : {}),
       createdAt: now,
       updatedAt: now,
     };
     this.db
       .prepare(
         `INSERT INTO workspaces
-         (id, project_id, name, root, is_default, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (id, project_id, name, root, is_default, source_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         workspace.id,
@@ -2049,6 +2122,7 @@ export class AgentStore {
         workspace.name,
         workspace.root,
         workspace.isDefault ? 1 : 0,
+        workspace.source ? JSON.stringify(workspace.source) : null,
         workspace.createdAt,
         workspace.updatedAt,
       );

@@ -70,12 +70,31 @@ export interface Project {
   updatedAt: number;
 }
 
+export type CloudGitProvider = "github" | "gitlab" | "gitee";
+
+/** 云端工作区来源（PR-028）：只记录本机 clone 镜像的元数据，不存 token。 */
+export interface CloudWorkspaceSource {
+  kind: "cloud";
+  provider: CloudGitProvider;
+  owner: string;
+  repo: string;
+  branch: string;
+  /** 由 provider + owner + repo 生成，不接受模型输入。 */
+  url: string;
+  clonedAt: number;
+  lastPulledAt: number | null;
+}
+
+export type WorkspaceSource = { kind: "local" } | CloudWorkspaceSource;
+
 export interface Workspace {
   id: string;
   projectId: string;
   name: string;
   root: string;
   isDefault: boolean;
+  /** 云端镜像工作区来源；本地工作区省略（等价 local）。 */
+  source?: WorkspaceSource;
   createdAt: number;
   updatedAt: number;
 }
