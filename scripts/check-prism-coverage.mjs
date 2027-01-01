@@ -50,7 +50,9 @@ export const CORE_FLOORS = {
 };
 
 /**
- * 解析 node --test --experimental-test-coverage 的输出（TAP 注释形态）。
+ * 解析 node --test --experimental-test-coverage 的输出。
+ * 报告表随 test reporter 变前缀：TAP 是 `# src | …`（node 22 管道默认），spec 是 `ℹ src | …`
+ * （node 24 默认，2027-01-02 CI 实测踩到）—— 两种前缀都认，其余形状不认。
  * 返回 { files: { 文件名: {lines, branches, functions} }, all: {lines, branches, functions} } | null
  */
 export function parseCoverage(output) {
@@ -58,22 +60,23 @@ export function parseCoverage(output) {
   let all = null;
   let inSrc = false;
   for (const raw of String(output || "").split(/\r?\n/)) {
-    if (!raw.startsWith("#")) continue;
-    const cells = raw.replace(/^#\s?/, "").split("|").map((c) => c.trim());
-    const head = cells[0];
-    if (head === "src") { inSrc = true; continue; }
-    if (head === "tests" || head === "vendor" || head === "all files") inSrc = false;
-    if (head === "all files") {
+    const head = raw.match(/^\s*(?:#|\u2139)\s*(.*)$/);
+    if (!head) continue;
+    const cells = head[1].split("|").map((c) => c.trim());
+    const name = cells[0];
+    if (name === "src") { inSrc = true; continue; }
+    if (name === "tests" || name === "vendor" || name === "all files") inSrc = false;
+    if (name === "all files") {
       const nums = cells.slice(1, 4).map(Number);
       if (nums.length === 3 && nums.every((n) => Number.isFinite(n))) {
         all = { lines: nums[0], branches: nums[1], functions: nums[2] };
       }
       continue;
     }
-    if (inSrc && head && cells.length >= 4) {
+    if (inSrc && name && cells.length >= 4) {
       const nums = cells.slice(1, 4).map(Number);
       if (nums.every((n) => Number.isFinite(n))) {
-        files[head] = { lines: nums[0], branches: nums[1], functions: nums[2] };
+        files[name] = { lines: nums[0], branches: nums[1], functions: nums[2] };
       }
     }
   }

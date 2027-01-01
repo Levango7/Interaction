@@ -285,6 +285,21 @@ test("coverage: parseCoverage 只取 src 段逐文件与 all files 汇总", () =
   assert.equal(parseCoverage("no coverage here"), null);
 });
 
+test("coverage: parseCoverage 同时认 TAP `#` 与 spec `ℹ` 两种前缀（node 22 / node 24 实测）", () => {
+  const spec = [
+    "ℹ src                                                  |        |          |         |",
+    "ℹ  kernel.ts                                           |  94.71 |    83.33 |   78.63 | 1-2",
+    "ℹ tests                                                |        |          |         |",
+    "ℹ  kernel.test.ts                                      | 100.00 |   100.00 |  100.00 |",
+    "ℹ all files                                            |  95.27 |    85.46 |   91.87 |",
+  ].join("\n");
+  const cov = parseCoverage(spec);
+  assert.ok(cov);
+  assert.equal(cov.files["kernel.ts"].lines, 94.71);
+  assert.equal(cov.files["kernel.test.ts"], undefined);
+  assert.deepEqual(cov.all, { lines: 95.27, branches: 85.46, functions: 91.87 });
+});
+
 test("coverage: evaluate 抓到全局低 / 核心缺席 / 核心低，合法样本放行", () => {
   const cov = parseCoverage(SAMPLE_OUTPUT);
   const core = { "kernel.ts": 85, "store.ts": 85 };
