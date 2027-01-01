@@ -157,6 +157,12 @@ export function isGitProvider(value: unknown): value is GitProviderId {
   return value === "github" || value === "gitlab" || value === "gitee";
 }
 
+/** git smart HTTP 的 Basic Authorization 头（GitHub 用 x-access-token，其余 oauth2）。 */
+export function gitAuthHeader(provider: GitProviderId, token: string): string {
+  const username = provider === "github" ? "x-access-token" : "oauth2";
+  return "Basic " + Buffer.from(username + ":" + token, "utf8").toString("base64");
+}
+
 interface Connection {
   token: string;
   login: string;
@@ -208,6 +214,16 @@ export class GitRepository {
 
   disconnect(provider: GitProviderId): void {
     this.connections.delete(provider);
+  }
+
+  /**
+   * 给执行器 `/git/*` 的 `authHeader`（clone/fetch/pull 用）。
+   * token 只在这里拼成 Basic，不进模型、不进 URL、不进日志；未连接返回 undefined。
+   */
+  authHeaderFor(provider: GitProviderId): string | undefined {
+    const connection = this.connections.get(provider);
+    if (!connection) return undefined;
+    return gitAuthHeader(provider, connection.token);
   }
 
   async listRepos(provider: GitProviderId): Promise<GitRepo[]> {

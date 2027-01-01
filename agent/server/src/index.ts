@@ -19,6 +19,7 @@ import { createShellTool } from "./shell-tool.js";
 import { runCodeTool } from "./run-code-tool.js";
 import { createWebTools } from "./web-tools.js";
 import { GitRepository, isGitProvider } from "./git-providers.js";
+import { GitWorkspaceError, GitWorkspaceService } from "./git-workspace.js";
 import { HttpExternalToolTransport } from "./external-tools.js";
 import { relativePath, resolveReadable } from "./path-safety.js";
 import { readWorkspaceFilePreview } from "./workspace-preview.js";
@@ -316,8 +317,16 @@ function sendError(
   status: number,
   code: string,
   message: string,
+  details?: unknown,
 ): void {
-  sendJson(response, status, { ok: false, error: { code, message } });
+  sendJson(response, status, {
+    ok: false,
+    error: {
+      code,
+      message,
+      ...(details !== undefined ? { details } : {}),
+    },
+  });
 }
 
 async function readBody(
@@ -448,6 +457,14 @@ function audit(type: string, payload: Record<string, unknown>): void {
   bus.emit(event);
   console.warn("[prism-agent][audit] " + type + " " + JSON.stringify(payload));
 }
+
+const gitWorkspaces = new GitWorkspaceService({
+  store,
+  workspaceRoot: config.workspaceRoot,
+  ...(config.shellExecutor ? { executor: config.shellExecutor } : {}),
+  gitRepos,
+  audit,
+});
 
 async function serveStatic(
   requestPath: string,
@@ -968,6 +985,54 @@ async function route(
       audit("project.workspace_root_external", { name, root });
     }
     sendOk(response, { ...created, external: policy.external }, 201);
+    return;
+  }
+
+  const projectCloudWorkspaceMatch = pathname.match(
+    /^\/api\/projects\/([^/]+)\/workspaces\/cloud$/,
+  );
+  if (projectCloudWorkspaceMatch && method === "POST") {
+    const projectId = projectCloudWorkspaceMatch[1];
+    if (!projectId) {
+      sendError(response, 400, "bad_request", "missing project id");
+      return;
+    }
+    const body = objectBody(await readBody(request, config.bodyLimitBytes));
+    const workspace = await gitWorkspaces.cloneWorkspace(projectId, {
+      provider: body.provider,
+      owner: body.owner,
+      repo: body.repo,
+      branch: body.branch,
+    });
+    sendOk(response, { workspace }, 201);
+    return;
+  }
+
+  const workspaceCloudStatusMatch = pathname.match(
+    /^\/api\/workspaces\/([^/]+)\/cloud\/status$/,
+  );
+  if (workspaceCloudStatusMatch && method === "GET") {
+    const workspaceId = workspaceCloudStatusMatch[1];
+    if (!workspaceId) {
+      sendError(response, 400, "bad_request", "missing workspace id");
+      return;
+    }
+    const result = await gitWorkspaces.workspaceStatus(workspaceId);
+    sendOk(response, result);
+    return;
+  }
+
+  const workspaceCloudPullMatch = pathname.match(
+    /^\/api\/workspaces\/([^/]+)\/cloud\/pull$/,
+  );
+  if (workspaceCloudPullMatch && method === "POST") {
+    const workspaceId = workspaceCloudPullMatch[1];
+    if (!workspaceId) {
+      sendError(response, 400, "bad_request", "missing workspace id");
+      return;
+    }
+    const result = await gitWorkspaces.pullWorkspace(workspaceId);
+    sendOk(response, result);
     return;
   }
 
@@ -1982,6 +2047,10 @@ const server = http.createServer((request, response) => {
   route(request, response).catch((error: unknown) => {
     if (error instanceof KernelError) {
       sendError(response, error.status, error.code, error.message);
+      return;
+    }
+    if (error instanceof GitWorkspaceError) {
+      sendError(response, error.status, error.code, error.message, error.details);
       return;
     }
     console.error("[prism-agent] unhandled request error", error);
