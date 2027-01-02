@@ -3,6 +3,13 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-02 · **PORTABLE-CLEANUP 补强：载荷前缀放宽 + 托盘正常退出结论（#181/#182）**
+
+- `desktop/scripts/clean-portable-temp.mjs`：`PAYLOAD_PATTERN` 由 `/^(?:nsz|nsq).+\.tmp$/i` 放宽为 `/^ns[a-z].+\.tmp$/i`（实测 NSIS 载荷前缀为 `ns` + 1 个随机字母，nsa…nsz 全域出现，旧模式漏配对会把真载荷误判「别人目录」）；头部注释同步修正「正常退出由 NSIS stub 负责删除」的错误描述。
+- 测试 `desktop/scripts/test-portable-temp-cleanup.mjs` 补 `nss` 前缀配对条目 + 前缀边界负例（ns 后非字母/非 .tmp 结尾/非 ns 开头 → 忽略），7 例 → 8 例；窄变异自证旧模式精确红。
+- `docs/prism/D3-ACCEPTANCE-20270102.md` §4.4/§5：便携版托盘「退出」正常退出后无托盘/进程残留，但 `%TEMP%` 两份解压物**同样不清理**（2026-12-28 三次人工托盘退出各留一份 ≈1 GB；stub 进程自身退出但不执行清理）；附托盘退出自动化尝试全败备忘。
+- `desktop/README.md` scripts 树行同步「强杀/正常退出 alike」口径。
+
 ### 2027-01-02 · **CLOUD-GIT-3：Web 云端工作区 UI——clone 向导 + 拉取/冲突面板（PR-028 P0 收口）**
 
 - Web 类型：`Workspace.source?: WorkspaceSource`（cloud 元数据）、`CloudWorkspaceSource`、`CloudWorkspaceStatus`、`CloudCloneInput`、`CloudPullOutcome`。
@@ -25,7 +32,7 @@ _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [�
 
 ### 2027-01-02 · **PORTABLE-CLEANUP：便携版 `%TEMP%` 残留清理脚本**
 
-- 新增 `desktop/scripts/clean-portable-temp.mjs`：清理便携版**强杀**后留在 `%TEMP%` 的两份解压物（`nsz*/nsq*.tmp` NSIS 载荷目录 + 固定名应用解压目录；正常退出由 NSIS stub 清理，强杀不清理）。默认 **dry-run**，`--delete` 才删；只扫 `%TEMP%` 第一层，只删「有 `Prism Agent.exe`、无卸载器」的便携解压目录 + 与之 mtime 配对（±120s）的 NSIS 载荷目录（该载荷特征对其它应用同样成立，配不上对的只报告不动），`Prism Agent.exe` 在跑时一律不删，删除前逐目录复核特征（防 TOCTOU）。首跑实扫 **3 个 2026-12-28 UI-6 便携 e2e 遗留目录（约 1 GB）**并清掉；`nszAB74.tmp`（空）/ `nszB322.tmp`（另一应用 LingxiInstaller）被正确忽略。
+- 新增 `desktop/scripts/clean-portable-temp.mjs`：清理便携版**强杀或正常退出（托盘「退出」）**后留在 `%TEMP%` 的两份解压物（`nsXXXXX.tmp` NSIS 载荷目录——`ns` + 1 个随机字母，实测 nsa…nsz 全域出现——+ 固定名应用解压目录；两种退出路径都不清理，2026-12-28 三次人工托盘退出各留一份，stub 进程退出但不执行清理）。默认 **dry-run**，`--delete` 才删；只扫 `%TEMP%` 第一层，只删「有 `Prism Agent.exe`、无卸载器」的便携解压目录 + 与之 mtime 配对（±120s）的 NSIS 载荷目录（该载荷特征对其它应用同样成立，配不上对的只报告不动），`Prism Agent.exe` 在跑时一律不删，删除前逐目录复核特征（防 TOCTOU）。首跑实扫 **3 个 2026-12-28 UI-6 便携 e2e 遗留目录（约 1 GB）**并清掉；`nszAB74.tmp`（空）/ `nszB322.tmp`（另一应用 LingxiInstaller）被正确忽略。
 - 配 `desktop/scripts/test-portable-temp-cleanup.mjs`（7 例：分类纯函数合成快照 + 真 fs 快照层），接进 `prism.yml` desktop 测试段；变异自证（去掉「无卸载器」判定 → 精确红 1 例，还原 7/7）。背景与实测口径见 `docs/prism/D3-ACCEPTANCE-20270102.md` §4.4。
 
 ### 2027-01-02 · **CLOUD-GIT-1：执行器 git 服务（PR-028 云端工作区 P0 第一刀）**
