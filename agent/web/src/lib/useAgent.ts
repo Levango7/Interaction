@@ -10,6 +10,7 @@ import {
   createWorkspace,
   deleteSession,
   deleteTask,
+  getCloudWorkspaceDiff,
   getCloudWorkspaceStatus,
   getHealth,
   getContextUsage,
@@ -22,6 +23,7 @@ import {
   listGitRepos,
   listSessions,
   pullCloudWorkspace as apiPullCloudWorkspace,
+  pushCloudWorkspace as apiPushCloudWorkspace,
   resolveApproval,
   resumeSession,
   revertWorkspaceChange,
@@ -44,6 +46,7 @@ import type {
   ChatMessage,
   CloudCloneInput,
   CloudPullOutcome,
+  CloudPushOutcome,
   CloudWorkspaceStatus,
   GitProviderId,
   GitProviderStatus,
@@ -406,6 +409,63 @@ export function useAgent() {
           }
         }
         return { ok: false, code, message, status };
+      }
+    },
+    [],
+  );
+
+  const loadCloudWorkspaceDiff = useCallback(
+    async (workspaceId: string): Promise<string | null> => {
+      try {
+        return (await getCloudWorkspaceDiff(workspaceId)).diff.stat;
+      } catch (cause) {
+        reportError(setError, cause);
+        throw cause;
+      }
+    },
+    [],
+  );
+
+  const pushCloudWorkspace = useCallback(
+    async (workspaceId: string, message: string): Promise<CloudPushOutcome> => {
+      try {
+        const result = await apiPushCloudWorkspace(workspaceId, message);
+        const projectData = await getProjects();
+        setProjects(projectData.projects);
+        return {
+          ok: true,
+          workspace: result.workspace,
+          status: result.status,
+          committed: result.committed,
+        };
+      } catch (cause) {
+        const code = cause instanceof ApiError ? cause.code : "push_failed";
+        const detail = cause instanceof Error ? cause.message : String(cause);
+        if (
+          code !== "git_push_rejected" &&
+          code !== "git_nothing_to_commit" &&
+          code !== "confirmation_required" &&
+          code !== "invalid_commit_message"
+        ) {
+          reportError(setError, cause);
+        }
+        let status: CloudWorkspaceStatus | null = null;
+        if (
+          cause instanceof ApiError &&
+          cause.details &&
+          typeof cause.details === "object"
+        ) {
+          const maybe = (cause.details as { status?: CloudWorkspaceStatus }).status;
+          if (maybe && typeof maybe === "object") status = maybe;
+        }
+        if (!status) {
+          try {
+            status = (await getCloudWorkspaceStatus(workspaceId)).status;
+          } catch {
+            status = null;
+          }
+        }
+        return { ok: false, code, message: detail, status };
       }
     },
     [],
@@ -1226,6 +1286,8 @@ export function useAgent() {
     cloneCloudWorkspace,
     loadCloudWorkspaceStatus,
     pullCloudWorkspace,
+    loadCloudWorkspaceDiff,
+    pushCloudWorkspace,
     addTask,
     setTaskStatus,
     linkTaskSession,

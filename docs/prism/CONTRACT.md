@@ -134,6 +134,8 @@
 | GET | `/api/workspaces/:id/file?path=` | **只读**单个工作区文件预览；路径非法或越出工作区 400 `bad_path` |
 | GET | `/api/workspaces/:id/cloud/status` | 云端工作区 git 状态（`branch`/`upstream`/`ahead`/`behind`/`clean`/`entries`/`raw`）；非云端工作区 400 `workspace_not_cloud`、不存在 404 `workspace_not_found` |
 | POST | `/api/workspaces/:id/cloud/pull` | 云端工作区 `git pull --ff-only`（经执行器）；成功更新 `source.lastPulledAt` 并返回 `{workspace, status}`，落审计 `workspace.cloud_pulled`；非快进 409 `git_pull_not_fast_forward`、脏工作树 409 `git_pull_dirty_worktree`（`error.details.status` 带分叉状态），落审计 `workspace.cloud_pull_conflict` |
+| GET | `/api/workspaces/:id/cloud/diff` | 云端工作区未提交改动摘要（经执行器 `git diff --stat`）→ `{workspace, diff:{stat}}`；非云端工作区 400 `workspace_not_cloud`、不存在 404 `workspace_not_found` |
+| POST | `/api/workspaces/:id/cloud/push` | 显式提交并推送：body `{message, confirm:true}`（`confirm` 非 true 400 `confirmation_required`；`message` 必填 ≤2000 否则 400 `invalid_commit_message`）；经执行器 `git add -A` + `git commit -m <message>`（无改动则跳过 commit，`committed:false`）+ `git push`；返回 `{workspace, status, committed}`；远端拒绝 409 `git_push_rejected`（`error.details.status` 带 ahead/behind）、其他 502 `git_push_failed`；落审计 `workspace.cloud_pushed` / `workspace.cloud_push_rejected`；非云端 400、不存在 404 |
 | GET | `/api/sessions` | 会话列表 |
 | POST | `/api/sessions` | `{ workspaceId? }` |
 | GET | `/api/sessions/:id` | 消息 / 计划 / 审批 / lastSeq / activeRunId / activeRunPermissionMode / resumable（无活动 run 且存在未完成 checkpoint 时给出 `{ status, goal, lastError, mode, updatedAt }`，否则 null） |

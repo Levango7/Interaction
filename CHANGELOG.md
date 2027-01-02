@@ -3,6 +3,14 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-02 · **CLOUD-GIT-4：云端工作区提交并推送（显式二次确认）+ diff 面板**
+
+- 执行器 `desktop/lib/git-service.js`：新增 `commit`（`git status --porcelain` 判空 → 409 `git_nothing_to_commit`；`git add -A`；`git commit -m <message>`；message 必填 ≤2000 无 NUL；固定 argv/shell:false、hooks/credential 仍禁用；超时 504）、`push`（`git push`；超时默认 5 分钟；non-fast-forward/fetch first/[rejected] → 409 `git_push_rejected`，其余 502 `git_push_failed`；`authHeader` 仍只进 env 并脱敏）；`shell-executor.js` 新增 `POST /git/commit|push`（共用 token/Origin/root/JSON 校验）。
+- 内核 `git-workspace.ts`：`workspaceDiff`（经 `/git/diff` → `{stat}`）；`pushWorkspace`（硬性 `confirm===true` 否则 400 `confirmation_required`；message 必填 ≤2000 否则 400 `invalid_commit_message`；先 commit，遇 `git_nothing_to_commit` 跳过 commit 并 `committed:false`；再 push；push 被拒时 best-effort fetch 后回 `details.status` 并审计 `workspace.cloud_push_rejected`；成功审计 `workspace.cloud_pushed` 返回 `{workspace,status,committed}`）；新路由 `GET /api/workspaces/:id/cloud/diff`、`POST /api/workspaces/:id/cloud/push` 并登记 CONTRACT。
+- Web：`types` 增 `CloudPushOutcome`；`api` 增 `getCloudWorkspaceDiff` / `pushCloudWorkspace`（6 分钟超时，body `{message, confirm:true}`）；`useAgent` 增 `loadCloudWorkspaceDiff` / `pushCloudWorkspace`（结构化成功/失败、刷新 projects）；`ProjectsView` 云端面板增未提交差异 `git diff --stat` 区块与「提交说明 + 提交并推送… + 内联二次确认」流程（确认文案明示 `git add -A` / `git commit` / `git push` 外向不可撤销）；推送被拒显示冲突提示与领先/落后状态；`ui.css` 补样式（无新断点值）。
+- 测试：`test-git-service.mjs` 加 commit/push 端到端组（共 6 组：commit 空改动 409、push 到 bare、远端领先 409、token 不回显）；`cloud-workspace.test.ts` 加 diff/push 组（confirm/message 校验、commit+push、noop 跳过 commit、远端领先 409 details.status、审计）与 HTTP 路由校验；`cloud-workspace-ui.test.tsx` 增至 6 条（diff 展示、二次确认前后调用、推送拒绝提示）。
+- 文档：`CLOUD-WORKSPACE-AND-EXECUTOR.md` 标注 P1 提交并推送 + diff 面板已实现（删除/分支切换/执行器开关待后续）。
+
 ### 2027-01-02 · **PORTABLE-CLEANUP 补强：载荷前缀放宽 + 托盘正常退出结论（#181/#182）**
 
 - `desktop/scripts/clean-portable-temp.mjs`：`PAYLOAD_PATTERN` 由 `/^(?:nsz|nsq).+\.tmp$/i` 放宽为 `/^ns[a-z].+\.tmp$/i`（实测 NSIS 载荷前缀为 `ns` + 1 个随机字母，nsa…nsz 全域出现，旧模式漏配对会把真载荷误判「别人目录」）；头部注释同步修正「正常退出由 NSIS stub 负责删除」的错误描述。

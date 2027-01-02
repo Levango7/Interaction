@@ -382,6 +382,91 @@ describe("GitWorkspaceService：clone / status / pull", () => {
       );
     });
   });
+
+  it("diff / push：显式确认必填；commit+push 到 bare；无改动跳过 commit；远端领先 409 且带 status", async () => {
+    await withHarness(async (h) => {
+      const remote = await makeRemote(path.join(h.base), "acme", "demo");
+      const service = h.makeService();
+      const workspace = await service.cloneWorkspace(h.store.defaultProjectId, {
+        provider: "github",
+        owner: "acme",
+        repo: "demo",
+        branch: "main",
+      });
+      git(workspace.root, ["config", "user.name", "Prism Test"]);
+      git(workspace.root, ["config", "user.email", "prism-test@example.com"]);
+      await fs.writeFile(path.join(workspace.root, "a.txt"), "pushed v1\n");
+      const diff = await service.workspaceDiff(workspace.id);
+      assert.match(diff.diff.stat, /a\.txt/);
+
+      await assert.rejects(
+        service.pushWorkspace(workspace.id, {
+          message: "update a",
+          confirm: false,
+        }),
+        (error: unknown) =>
+          error instanceof GitWorkspaceError &&
+          error.code === "confirmation_required" &&
+          error.status === 400,
+      );
+      await assert.rejects(
+        service.pushWorkspace(workspace.id, { message: "  ", confirm: true }),
+        (error: unknown) =>
+          error instanceof GitWorkspaceError &&
+          error.code === "invalid_commit_message" &&
+          error.status === 400,
+      );
+
+      const pushed = await service.pushWorkspace(workspace.id, {
+        message: "update a",
+        confirm: true,
+      });
+      assert.equal(pushed.committed, true);
+      assert.equal(pushed.status?.clean, true);
+      assert.match(
+        git(remote.bare, ["log", "-1", "--pretty=%s", "refs/heads/main"]),
+        /update a/,
+      );
+      assert.ok(
+        h.audits.some(
+          (entry) =>
+            entry.type === "workspace.cloud_pushed" &&
+            entry.payload.committed === true,
+        ),
+      );
+
+      const noop = await service.pushWorkspace(workspace.id, {
+        message: "nothing new",
+        confirm: true,
+      });
+      assert.equal(noop.committed, false);
+
+      git(remote.seed, ["pull", "--ff-only"]);
+      await fs.writeFile(path.join(remote.seed, "a.txt"), "remote ahead\n");
+      git(remote.seed, ["add", "a.txt"]);
+      git(remote.seed, ["commit", "-m", "remote ahead"]);
+      git(remote.seed, ["push"]);
+      await assert.rejects(
+        service.pushWorkspace(workspace.id, {
+          message: "local attempt",
+          confirm: true,
+        }),
+        (error: unknown) => {
+          if (!(error instanceof GitWorkspaceError)) return false;
+          assert.equal(error.code, "git_push_rejected");
+          assert.equal(error.status, 409);
+          const details = error.details as
+            | { status?: { behind?: number } }
+            | undefined;
+          assert.ok((details?.status?.behind ?? 0) >= 1);
+          return true;
+        },
+      );
+      assert.ok(
+        h.audits.some((entry) => entry.type === "workspace.cloud_push_rejected"),
+      );
+    });
+  });
 });
 
 describe("store workspace source 迁移", () => {
@@ -607,5 +692,28 @@ describe("HTTP：cloud workspace 路由错误映射", () => {
     );
     assert.equal(missing.status, 404);
     assert.equal(missing.json.error?.code, "workspace_not_found");
+
+    const localDiff = await api(
+      "GET",
+      "/api/workspaces/" + defaultWorkspaceId + "/cloud/diff",
+    );
+    assert.equal(localDiff.status, 400);
+    assert.equal(localDiff.json.error?.code, "workspace_not_cloud");
+
+    const missingConfirm = await api(
+      "POST",
+      "/api/workspaces/" + defaultWorkspaceId + "/cloud/push",
+      { message: "x" },
+    );
+    assert.equal(missingConfirm.status, 400);
+    assert.equal(missingConfirm.json.error?.code, "confirmation_required");
+
+    const localPush = await api(
+      "POST",
+      "/api/workspaces/" + defaultWorkspaceId + "/cloud/push",
+      { message: "x", confirm: true },
+    );
+    assert.equal(localPush.status, 400);
+    assert.equal(localPush.json.error?.code, "workspace_not_cloud");
   });
 });

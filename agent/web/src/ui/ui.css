@@ -5104,6 +5104,59 @@ html[data-motion="reduced"] *::after {
   font-size: 10.5px !important;
 }
 
+.pr-view-host .cloud-workspace-diff-block,
+.pr-view-host .cloud-push-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pr-view-host .cloud-workspace-diff {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--p-line);
+  border-radius: 10px;
+  background: var(--p-surface-2);
+  color: var(--p-text-2);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.pr-view-host .cloud-push-block label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--p-text-2);
+  font-size: 11.5px;
+}
+
+.pr-view-host .cloud-push-block input {
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--p-line) !important;
+  border-radius: 9px;
+  background: var(--p-surface-2) !important;
+  color: var(--p-text) !important;
+  font-size: 12px;
+}
+
+.pr-view-host .cloud-push-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--p-warn-line);
+  border-radius: 10px;
+  background: var(--p-warn-soft);
+}
+
+.pr-view-host .cloud-push-confirm p {
+  color: var(--p-text);
+  font-size: 11.5px;
+}
+
 /* 扩展与工具 / 记忆与笔记 */
 .pr-view-host .extension-tabs {
   display: inline-flex;

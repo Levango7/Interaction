@@ -277,6 +277,60 @@ test("本地 bare repo 端到端：clone → status/branches/diff → 快进 pul
   });
 });
 
+test("commit/push 端到端：commit 需有改动且固定 argv；push 到 bare；远端领先 push 409", async () => {
+  await withExecutor({}, async ({ executor, root, base }) => {
+    const { seed, remote, url, branch } = await makeRemote(path.join(base, "remote-home"));
+    const clone = await gitRequest(executor, "POST", "/git/clone", {
+      url,
+      dir: "cloud/push/repo",
+      branch,
+    });
+    assert.equal(clone.status, 200, JSON.stringify(clone.body));
+    const cloneDir = path.join(root, "cloud", "push", "repo");
+    git(cloneDir, ["config", "user.name", "Prism Test"]);
+    git(cloneDir, ["config", "user.email", "prism-test@example.com"]);
+
+    const empty = await gitRequest(executor, "POST", "/git/commit", {
+      dir: "cloud/push/repo",
+      message: "empty",
+    });
+    assert.equal(empty.status, 409);
+    assert.equal(empty.body.error, "git_nothing_to_commit");
+
+    await fs.writeFile(path.join(cloneDir, "a.txt"), "pushed v1\n");
+    const commit = await gitRequest(executor, "POST", "/git/commit", {
+      dir: "cloud/push/repo",
+      message: "update a.txt",
+    });
+    assert.equal(commit.status, 200, JSON.stringify(commit.body));
+    const push = await gitRequest(executor, "POST", "/git/push", {
+      dir: "cloud/push/repo",
+      authHeader: "Bearer SECRET_PUSH",
+    });
+    assert.equal(push.status, 200, JSON.stringify(push.body));
+    assert.match(git(remote, ["log", "-1", "--pretty=%s", "refs/heads/" + branch]), /update a\.txt/);
+    assert.ok(!JSON.stringify(push.body).includes("SECRET_PUSH"));
+
+    git(seed, ["pull", "--ff-only"]);
+    await fs.writeFile(path.join(seed, "a.txt"), "remote ahead\n");
+    git(seed, ["add", "a.txt"]);
+    git(seed, ["commit", "-m", "remote ahead"]);
+    git(seed, ["push"]);
+    await fs.writeFile(path.join(cloneDir, "b.txt"), "local change\n");
+    const commit2 = await gitRequest(executor, "POST", "/git/commit", {
+      dir: "cloud/push/repo",
+      message: "local b",
+    });
+    assert.equal(commit2.status, 200);
+    const rejected = await gitRequest(executor, "POST", "/git/push", {
+      dir: "cloud/push/repo",
+    });
+    assert.equal(rejected.status, 409);
+    assert.equal(rejected.body.error, "git_push_rejected");
+    assert.match(git(remote, ["log", "-1", "--pretty=%s", "refs/heads/" + branch]), /remote ahead/);
+  });
+});
+
 test("目录逃逸 / 符号链接逃逸 / 非仓库目录 / URL 拒绝 / token 不泄露", async () => {
   await withExecutor({}, async ({ executor, root, base }) => {
     const { url, branch } = await makeRemote(path.join(base, "remote-home"));

@@ -22,10 +22,12 @@ const { spawn, spawnSync } = require("child_process");
 const ALLOWED_PROVIDER_HOSTS = Object.freeze(["github.com", "gitlab.com", "gitee.com"]);
 const DEFAULT_CLONE_TIMEOUT_MS = 10 * 60 * 1000;
 const DEFAULT_OP_TIMEOUT_MS = 2 * 60 * 1000;
+const DEFAULT_PUSH_TIMEOUT_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_REPO_BYTES = 1024 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 const MAX_AUTH_HEADER_CHARS = 4096;
 const MAX_DIR_CHARS = 1024;
+const MAX_COMMIT_MESSAGE_CHARS = 2000;
 const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/;
 
 class GitServiceError extends Error {
@@ -238,6 +240,7 @@ class GitService {
       : ALLOWED_PROVIDER_HOSTS.slice();
     this.cloneTimeoutMs = positiveNumber(options.cloneTimeoutMs, DEFAULT_CLONE_TIMEOUT_MS);
     this.opTimeoutMs = positiveNumber(options.opTimeoutMs, DEFAULT_OP_TIMEOUT_MS);
+    this.pushTimeoutMs = positiveNumber(options.pushTimeoutMs, DEFAULT_PUSH_TIMEOUT_MS);
     this.maxRepoBytes = positiveNumber(options.maxRepoBytes, DEFAULT_MAX_REPO_BYTES);
     this.hooksDir = fs.mkdtempSync(path.join(os.tmpdir(), "prism-git-hooks-"));
     this._locks = new Map();
@@ -639,6 +642,91 @@ class GitService {
     });
   }
 
+  async commit(input = {}) {
+    const rootReal = await this._rootReal();
+    const repo = await this._resolveRepo(input.dir, rootReal);
+    if (typeof input.message !== "string" || !input.message.trim()) {
+      throw new GitServiceError("git_bad_commit_message", "commit message is required", 400);
+    }
+    const message = input.message;
+    if (message.length > MAX_COMMIT_MESSAGE_CHARS || message.includes("\0")) {
+      throw new GitServiceError("git_bad_commit_message", "commit message is invalid", 400);
+    }
+    return this._withLock(repo, async () => {
+      const before = await this._runGit(["status", "--porcelain"], {
+        cwd: repo,
+        timeoutMs: this.opTimeoutMs,
+      });
+      if (before.timedOut) {
+        throw new GitServiceError("git_status_timeout", "git status timed out", 504);
+      }
+      if (before.exitCode !== 0) {
+        throw new GitServiceError("git_status_failed", "git status failed", 502, {
+          stderr: before.stderr.slice(0, 2000),
+        });
+      }
+      if (!before.stdout.trim()) {
+        throw new GitServiceError("git_nothing_to_commit", "nothing to commit", 409);
+      }
+      const add = await this._runGit(["add", "-A"], {
+        cwd: repo,
+        timeoutMs: this.opTimeoutMs,
+      });
+      if (add.timedOut) {
+        throw new GitServiceError("git_commit_timeout", "git add timed out", 504);
+      }
+      if (add.exitCode !== 0) {
+        throw new GitServiceError("git_commit_failed", "git add failed", 502, {
+          stderr: add.stderr.slice(0, 2000),
+        });
+      }
+      const result = await this._runGit(["commit", "-m", message], {
+        cwd: repo,
+        timeoutMs: this.opTimeoutMs,
+      });
+      if (result.timedOut) {
+        throw new GitServiceError("git_commit_timeout", "git commit timed out", 504);
+      }
+      if (result.exitCode !== 0) {
+        throw new GitServiceError("git_commit_failed", "git commit failed", 502, {
+          stderr: result.stderr.slice(0, 2000),
+        });
+      }
+      return { ok: true, stdout: result.stdout, stderr: result.stderr };
+    });
+  }
+
+  async push(input = {}) {
+    const rootReal = await this._rootReal();
+    const repo = await this._resolveRepo(input.dir, rootReal);
+    const authHeader = validateAuthHeader(input.authHeader);
+    return this._withLock(repo, async () => {
+      const result = await this._runGit(["push"], {
+        cwd: repo,
+        timeoutMs: this.pushTimeoutMs,
+        authHeader,
+      });
+      if (result.timedOut) {
+        throw new GitServiceError("git_push_timeout", "git push timed out", 504);
+      }
+      if (result.exitCode !== 0) {
+        const combined = result.stderr + "\n" + result.stdout;
+        if (/non-fast-forward|fetch first|\[rejected\]|Updates were rejected/i.test(combined)) {
+          throw new GitServiceError(
+            "git_push_rejected",
+            "push was rejected by the remote; fetch and reconcile first",
+            409,
+            { stderr: result.stderr.slice(0, 2000) },
+          );
+        }
+        throw new GitServiceError("git_push_failed", "git push failed", 502, {
+          stderr: result.stderr.slice(0, 2000),
+        });
+      }
+      return { ok: true, stdout: result.stdout, stderr: result.stderr };
+    });
+  }
+
   async status(input = {}) {
     const rootReal = await this._rootReal();
     const repo = await this._resolveRepo(input.dir, rootReal);
@@ -716,7 +804,9 @@ module.exports = {
   ALLOWED_PROVIDER_HOSTS,
   DEFAULT_CLONE_TIMEOUT_MS,
   DEFAULT_OP_TIMEOUT_MS,
+  DEFAULT_PUSH_TIMEOUT_MS,
   DEFAULT_MAX_REPO_BYTES,
+  MAX_COMMIT_MESSAGE_CHARS,
   isAllowedGitUrl,
   isSafeBranch,
   buildGitArgs,
