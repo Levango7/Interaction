@@ -7,7 +7,8 @@
  *   1. NSIS 载荷目录：`nsXXXXX.tmp`（前缀 = "ns" + 1 个随机字母，实测 nsa…nsz 全域出现，
  *      非只有 nsz/nsq；内含 `app-64.7z`、`nsis7z.dll`、`7z-out/`）；
  *   2. 应用解压目录：`%TEMP%\<固定名>\`（内含 `Prism Agent.exe`，**没有** `Uninstall Prism Agent.exe`）。
- * 正常退出由 NSIS stub 负责删除；进程被强杀（taskkill / 崩溃 / 断电）后两份都留在盘上。
+ * 正常退出（托盘「退出」）与强杀（taskkill / 崩溃 / 断电）都不会触发清理——2026-12-28 三次人工托盘退出实测各留一份
+ * （stub 进程自身会退出但不执行清理）；两份解压物都留在盘上，由本脚本兜底清掉。
  *
  * 用法：
  *   node desktop/scripts/clean-portable-temp.mjs                  # dry-run（默认），只列出将删 / 保留
