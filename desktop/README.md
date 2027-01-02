@@ -188,7 +188,7 @@ desktop/
   scripts/
     prebuild.mjs             构建内核 + 界面 + esbuild 打包内核 + 拷贝进打包目录
     smoke-kernel.mjs         冒烟（不需要 Electron）
-    clean-portable-temp.mjs  清理便携版强杀后留在 %TEMP% 的解压残留（默认 dry-run，--delete 才删）
+    clean-portable-temp.mjs  清理便携版留在 %TEMP% 的解压残留（强杀/正常退出 alike；默认 dry-run，--delete 才删）
     nsis/installer.nsh       卸载自定义：只清凭据 + 欢迎页提示（build.nsis.include）
   web/dist/                  界面产物（构建生成，不入库）
   resources/kernel/          内核产物（构建生成，不入库）
