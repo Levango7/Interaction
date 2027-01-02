@@ -397,6 +397,51 @@ test("目录逃逸 / 符号链接逃逸 / 非仓库目录 / URL 拒绝 / token �
   });
 });
 
+test("checkout 分支切换：干净树成功；脏树 409；不存在分支 404；非法分支 400", async () => {
+  await withExecutor({}, async ({ executor, root, base }) => {
+    const { url, branch } = await makeRemote(path.join(base, "remote-home"));
+    const clone = await gitRequest(executor, "POST", "/git/clone", {
+      url,
+      dir: "cloud/checkout/repo",
+      branch,
+    });
+    assert.equal(clone.status, 200, JSON.stringify(clone.body));
+    const cloneDir = path.join(root, "cloud", "checkout", "repo");
+    git(cloneDir, ["branch", "feature"]);
+
+    const switched = await gitRequest(executor, "POST", "/git/checkout", {
+      dir: "cloud/checkout/repo",
+      branch: "feature",
+    });
+    assert.equal(switched.status, 200, JSON.stringify(switched.body));
+    const st = await gitRequest(executor, "GET", "/git/status?dir=cloud/checkout/repo");
+    assert.equal(st.body.branch, "feature");
+
+    await fs.writeFile(path.join(cloneDir, "a.txt"), "dirty\n");
+    const dirty = await gitRequest(executor, "POST", "/git/checkout", {
+      dir: "cloud/checkout/repo",
+      branch,
+    });
+    assert.equal(dirty.status, 409);
+    assert.equal(dirty.body.error, "git_checkout_dirty");
+    git(cloneDir, ["checkout", "--", "a.txt"]);
+
+    const missing = await gitRequest(executor, "POST", "/git/checkout", {
+      dir: "cloud/checkout/repo",
+      branch: "no-such-branch",
+    });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.error, "git_branch_not_found");
+
+    const bad = await gitRequest(executor, "POST", "/git/checkout", {
+      dir: "cloud/checkout/repo",
+      branch: "-b evil",
+    });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.error, "git_invalid_branch");
+  });
+});
+
 test("同一目标并发 clone 被串行锁拦住：一个成功一个 409", async () => {
   await withExecutor({}, async ({ executor, base }) => {
     const { url, branch } = await makeRemote(path.join(base, "remote-home"));

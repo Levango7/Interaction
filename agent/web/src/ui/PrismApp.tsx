@@ -356,6 +356,9 @@ export default function PrismApp() {
             pullCloudWorkspace: agent.pullCloudWorkspace,
             loadCloudDiff: agent.loadCloudWorkspaceDiff,
             pushCloudWorkspace: agent.pushCloudWorkspace,
+            loadCloudBranches: agent.loadCloudWorkspaceBranches,
+            checkoutCloudWorkspace: agent.checkoutCloudWorkspace,
+            deleteCloudWorkspace: agent.deleteCloudWorkspace,
           }}
         />
       );

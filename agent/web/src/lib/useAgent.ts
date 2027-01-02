@@ -3,13 +3,16 @@ import { isPermissionMode } from "./types.js";
 import { loadMode } from "./mode.js";
 import {
   ApiError,
+  checkoutCloudWorkspace as apiCheckoutCloudWorkspace,
   cloneCloudWorkspace as apiCloneCloudWorkspace,
   createProject,
   createSession,
   createTask,
   createWorkspace,
+  deleteCloudWorkspace as apiDeleteCloudWorkspace,
   deleteSession,
   deleteTask,
+  getCloudWorkspaceBranches,
   getCloudWorkspaceDiff,
   getCloudWorkspaceStatus,
   getHealth,
@@ -44,9 +47,12 @@ import type {
   AgentEvent,
   Approval,
   ChatMessage,
+  CloudCheckoutOutcome,
   CloudCloneInput,
+  CloudDeleteOutcome,
   CloudPullOutcome,
   CloudPushOutcome,
+  CloudWorkspaceBranches,
   CloudWorkspaceStatus,
   GitProviderId,
   GitProviderStatus,
@@ -469,6 +475,86 @@ export function useAgent() {
       }
     },
     [],
+  );
+
+  const loadCloudWorkspaceBranches = useCallback(
+    async (workspaceId: string): Promise<CloudWorkspaceBranches | null> => {
+      try {
+        return (await getCloudWorkspaceBranches(workspaceId)).branches;
+      } catch (cause) {
+        reportError(setError, cause);
+        throw cause;
+      }
+    },
+    [],
+  );
+
+  const checkoutCloudWorkspace = useCallback(
+    async (
+      workspaceId: string,
+      branch: string,
+    ): Promise<CloudCheckoutOutcome> => {
+      try {
+        const result = await apiCheckoutCloudWorkspace(workspaceId, branch);
+        const projectData = await getProjects();
+        setProjects(projectData.projects);
+        return { ok: true, workspace: result.workspace, status: result.status };
+      } catch (cause) {
+        const code = cause instanceof ApiError ? cause.code : "checkout_failed";
+        const message = cause instanceof Error ? cause.message : String(cause);
+        if (
+          code !== "git_checkout_dirty" &&
+          code !== "git_branch_not_found" &&
+          code !== "invalid_branch"
+        ) {
+          reportError(setError, cause);
+        }
+        let status: CloudWorkspaceStatus | null = null;
+        if (
+          cause instanceof ApiError &&
+          cause.details &&
+          typeof cause.details === "object"
+        ) {
+          const maybe = (cause.details as { status?: CloudWorkspaceStatus }).status;
+          if (maybe && typeof maybe === "object") status = maybe;
+        }
+        if (!status) {
+          try {
+            status = (await getCloudWorkspaceStatus(workspaceId)).status;
+          } catch {
+            status = null;
+          }
+        }
+        return { ok: false, code, message, status };
+      }
+    },
+    [],
+  );
+
+  const deleteCloudWorkspace = useCallback(
+    async (workspaceId: string): Promise<CloudDeleteOutcome> => {
+      try {
+        await apiDeleteCloudWorkspace(workspaceId);
+        const projectData = await getProjects();
+        setProjects(projectData.projects);
+        if (currentWorkspaceId === workspaceId) {
+          const project =
+            projectData.projects.find((item) => item.id === currentProjectId) ??
+            projectData.projects[0];
+          const fallback =
+            project?.workspaces.find((item) => item.id !== workspaceId) ??
+            project?.workspaces[0];
+          setCurrentWorkspaceId(fallback?.id ?? projectData.defaultWorkspaceId);
+        }
+        return { ok: true };
+      } catch (cause) {
+        const code = cause instanceof ApiError ? cause.code : "delete_failed";
+        const message = cause instanceof Error ? cause.message : String(cause);
+        reportError(setError, cause);
+        return { ok: false, code, message };
+      }
+    },
+    [currentProjectId, currentWorkspaceId],
   );
 
   const addTask = useCallback(
@@ -1288,6 +1374,9 @@ export function useAgent() {
     pullCloudWorkspace,
     loadCloudWorkspaceDiff,
     pushCloudWorkspace,
+    loadCloudWorkspaceBranches,
+    checkoutCloudWorkspace,
+    deleteCloudWorkspace,
     addTask,
     setTaskStatus,
     linkTaskSession,

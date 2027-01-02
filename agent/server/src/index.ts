@@ -1068,6 +1068,53 @@ async function route(
     return;
   }
 
+  const workspaceCloudBranchesMatch = pathname.match(
+    /^\/api\/workspaces\/([^/]+)\/cloud\/branches$/,
+  );
+  if (workspaceCloudBranchesMatch && method === "GET") {
+    const workspaceId = workspaceCloudBranchesMatch[1];
+    if (!workspaceId) {
+      sendError(response, 400, "bad_request", "missing workspace id");
+      return;
+    }
+    const result = await gitWorkspaces.workspaceBranches(workspaceId);
+    sendOk(response, result);
+    return;
+  }
+
+  const workspaceCloudCheckoutMatch = pathname.match(
+    /^\/api\/workspaces\/([^/]+)\/cloud\/checkout$/,
+  );
+  if (workspaceCloudCheckoutMatch && method === "POST") {
+    const workspaceId = workspaceCloudCheckoutMatch[1];
+    if (!workspaceId) {
+      sendError(response, 400, "bad_request", "missing workspace id");
+      return;
+    }
+    const body = objectBody(await readBody(request, config.bodyLimitBytes));
+    const result = await gitWorkspaces.checkoutWorkspace(workspaceId, {
+      branch: body.branch,
+    });
+    sendOk(response, result);
+    return;
+  }
+
+  const workspaceDeleteMatch = pathname.match(
+    /^\/api\/workspaces\/([^/]+)$/,
+  );
+  if (workspaceDeleteMatch && method === "DELETE") {
+    const workspaceId = workspaceDeleteMatch[1];
+    if (!workspaceId) {
+      sendError(response, 400, "bad_request", "missing workspace id");
+      return;
+    }
+    const result = await gitWorkspaces.deleteWorkspace(workspaceId, {
+      confirm: url.searchParams.get("confirm") === "true",
+    });
+    sendOk(response, result);
+    return;
+  }
+
   const projectWorkspaceMatch = pathname.match(
     /^\/api\/projects\/([^/]+)\/workspaces$/,
   );

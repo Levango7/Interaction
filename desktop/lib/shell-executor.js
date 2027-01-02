@@ -385,7 +385,8 @@ class LocalShellExecutor {
         pathname === "/git/fetch" ||
         pathname === "/git/pull" ||
         pathname === "/git/commit" ||
-        pathname === "/git/push"
+        pathname === "/git/push" ||
+        pathname === "/git/checkout"
       ) {
         if (req.method !== "POST") {
           writeJson(res, 405, { error: "method_not_allowed" });
@@ -412,7 +413,8 @@ class LocalShellExecutor {
         else if (pathname === "/git/fetch") result = await this.git.fetch(body);
         else if (pathname === "/git/pull") result = await this.git.pull(body);
         else if (pathname === "/git/commit") result = await this.git.commit(body);
-        else result = await this.git.push(body);
+        else if (pathname === "/git/push") result = await this.git.push(body);
+        else result = await this.git.checkout(body);
         writeJson(res, 200, result);
         return;
       }

@@ -467,6 +467,105 @@ describe("GitWorkspaceService：clone / status / pull", () => {
       );
     });
   });
+
+  it("branches / checkout / delete：分支列表、干净树切换、脏树与未知分支拒绝；删除需确认且拒活跃会话", async () => {
+    await withHarness(async (h) => {
+      await makeRemote(path.join(h.base), "acme", "demo");
+      const service = h.makeService();
+      const workspace = await service.cloneWorkspace(h.store.defaultProjectId, {
+        provider: "github",
+        owner: "acme",
+        repo: "demo",
+        branch: "main",
+      });
+      git(workspace.root, ["branch", "feature"]);
+      const branches = await service.workspaceBranches(workspace.id);
+      assert.ok(branches.branches.local.includes("main"));
+      assert.ok(branches.branches.local.includes("feature"));
+      assert.ok(branches.branches.remote.some((name) => name.endsWith("/main")));
+
+      const switched = await service.checkoutWorkspace(workspace.id, {
+        branch: "feature",
+      });
+      assert.equal(switched.status?.branch, "feature");
+      assert.equal(
+        switched.workspace.source?.kind === "cloud"
+          ? switched.workspace.source.branch
+          : null,
+        "feature",
+      );
+      assert.ok(
+        h.audits.some((entry) => entry.type === "workspace.cloud_branch_switched"),
+      );
+
+      await fs.writeFile(path.join(workspace.root, "a.txt"), "dirty\n");
+      await assert.rejects(
+        service.checkoutWorkspace(workspace.id, { branch: "main" }),
+        (error: unknown) =>
+          error instanceof GitWorkspaceError &&
+          error.code === "git_checkout_dirty" &&
+          error.status === 409,
+      );
+      git(workspace.root, ["checkout", "--", "a.txt"]);
+      await assert.rejects(
+        service.checkoutWorkspace(workspace.id, { branch: "no-such-branch" }),
+        (error: unknown) =>
+          error instanceof GitWorkspaceError &&
+          error.code === "git_branch_not_found" &&
+          error.status === 404,
+      );
+      await assert.rejects(
+        service.checkoutWorkspace(workspace.id, { branch: "-b evil" }),
+        (error: unknown) =>
+          error instanceof GitWorkspaceError && error.code === "invalid_branch",
+      );
+
+      await assert.rejects(
+        service.deleteWorkspace(workspace.id, { confirm: false }),
+        (error: unknown) =>
+          error instanceof GitWorkspaceError &&
+          error.code === "confirmation_required" &&
+          error.status === 400,
+      );
+      const session = h.store.createSession({
+        model: "fake",
+        workspace: workspace.root,
+        workspaceId: workspace.id,
+        projectId: h.store.defaultProjectId,
+      });
+      h.store.updateSession(session.id, { status: "running" });
+      await assert.rejects(
+        service.deleteWorkspace(workspace.id, { confirm: true }),
+        (error: unknown) =>
+          error instanceof GitWorkspaceError &&
+          error.code === "workspace_busy" &&
+          error.status === 409,
+      );
+      h.store.updateSession(session.id, { status: "idle" });
+      await assert.rejects(
+        service.deleteWorkspace(h.store.defaultWorkspaceId, { confirm: true }),
+        (error: unknown) =>
+          error instanceof GitWorkspaceError &&
+          error.code === "workspace_not_cloud" &&
+          error.status === 400,
+      );
+      const removed = await service.deleteWorkspace(workspace.id, {
+        confirm: true,
+      });
+      assert.equal(removed.deleted, true);
+      assert.equal(h.store.getWorkspace(workspace.id), undefined);
+      assert.equal(
+        await fs
+          .access(workspace.root)
+          .then(() => true)
+          .catch(() => false),
+        false,
+      );
+      assert.ok(
+        h.audits.some((entry) => entry.type === "workspace.cloud_deleted"),
+      );
+    });
+  });
 });
 
 describe("store workspace source 迁移", () => {
@@ -715,5 +814,41 @@ describe("HTTP：cloud workspace 路由错误映射", () => {
     );
     assert.equal(localPush.status, 400);
     assert.equal(localPush.json.error?.code, "workspace_not_cloud");
+
+    const localBranches = await api(
+      "GET",
+      "/api/workspaces/" + defaultWorkspaceId + "/cloud/branches",
+    );
+    assert.equal(localBranches.status, 400);
+    assert.equal(localBranches.json.error?.code, "workspace_not_cloud");
+
+    const localCheckout = await api(
+      "POST",
+      "/api/workspaces/" + defaultWorkspaceId + "/cloud/checkout",
+      { branch: "main" },
+    );
+    assert.equal(localCheckout.status, 400);
+    assert.equal(localCheckout.json.error?.code, "workspace_not_cloud");
+
+    const deleteNoConfirm = await api(
+      "DELETE",
+      "/api/workspaces/" + defaultWorkspaceId,
+    );
+    assert.equal(deleteNoConfirm.status, 400);
+    assert.equal(deleteNoConfirm.json.error?.code, "confirmation_required");
+
+    const localDelete = await api(
+      "DELETE",
+      "/api/workspaces/" + defaultWorkspaceId + "?confirm=true",
+    );
+    assert.equal(localDelete.status, 400);
+    assert.equal(localDelete.json.error?.code, "workspace_not_cloud");
+
+    const missingBranches = await api(
+      "GET",
+      "/api/workspaces/missing-workspace/cloud/branches",
+    );
+    assert.equal(missingBranches.status, 404);
+    assert.equal(missingBranches.json.error?.code, "workspace_not_found");
   });
 });

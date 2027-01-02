@@ -7,6 +7,7 @@
  * 错误详情/审计事件一律不带 token 与 authHeader。
  */
 import path from "node:path";
+import fsp from "node:fs/promises";
 import { isGitProvider } from "./git-providers.js";
 import type { GitProviderId, GitRepository } from "./git-providers.js";
 import type { AgentStore } from "./store.js";
@@ -29,6 +30,7 @@ const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/;
 const CLONE_TIMEOUT_MS = 11 * 60 * 1000;
 const PULL_TIMEOUT_MS = 130_000;
 const PUSH_TIMEOUT_MS = 330_000;
+const CHECKOUT_TIMEOUT_MS = 60_000;
 const STATUS_TIMEOUT_MS = 30_000;
 const MAX_COMMIT_MESSAGE_CHARS = 2000;
 
@@ -596,5 +598,166 @@ export class GitWorkspaceService {
       committed,
     });
     return { workspace: latest, status, committed };
+  }
+
+  async workspaceBranches(
+    workspaceId: string,
+  ): Promise<{
+    workspace: Workspace;
+    branches: { local: string[]; remote: string[] };
+  }> {
+    const { workspace, dir } = this.requireCloudWorkspace(workspaceId);
+    const raw = await this.requestExecutor(
+      "GET",
+      "/git/branches?dir=" + encodeURIComponent(dir),
+      undefined,
+      STATUS_TIMEOUT_MS,
+    );
+    const local = Array.isArray(raw.local)
+      ? raw.local.filter((item): item is string => typeof item === "string")
+      : [];
+    const remote = Array.isArray(raw.remote)
+      ? raw.remote.filter((item): item is string => typeof item === "string")
+      : [];
+    return { workspace, branches: { local, remote } };
+  }
+
+  async checkoutWorkspace(
+    workspaceId: string,
+    input: { branch?: unknown } = {},
+  ): Promise<{ workspace: Workspace; status: GitWorkspaceStatus | null }> {
+    const { workspace, source, dir } = this.requireCloudWorkspace(workspaceId);
+    if (!isValidCloudBranch(input.branch)) {
+      throw new GitWorkspaceError("invalid_branch", "branch is invalid", 400);
+    }
+    const branch = input.branch;
+    try {
+      await this.requestExecutor(
+        "POST",
+        "/git/checkout",
+        { dir, branch },
+        CHECKOUT_TIMEOUT_MS,
+      );
+    } catch (error) {
+      if (error instanceof GitWorkspaceError) {
+        const details =
+          error.details && typeof error.details === "object"
+            ? { ...error.details }
+            : {};
+        throw new GitWorkspaceError(error.code, error.message, error.status, {
+          ...details,
+          status: await this.safeStatus(dir),
+        });
+      }
+      throw error;
+    }
+    const updated =
+      this.store.updateWorkspaceSource(workspaceId, { ...source, branch }) ?? workspace;
+    const status = await this.safeStatus(dir);
+    this.audit?.("workspace.cloud_branch_switched", {
+      workspaceId,
+      provider: source.provider,
+      from: source.branch,
+      to: branch,
+    });
+    return { workspace: updated, status };
+  }
+
+  private insidePath(root: string, candidate: string): boolean {
+    const rel = path.relative(root, candidate);
+    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  }
+
+  async deleteWorkspace(
+    workspaceId: string,
+    input: { confirm?: unknown } = {},
+  ): Promise<{ deleted: true; workspaceId: string }> {
+    if (input.confirm !== true) {
+      throw new GitWorkspaceError(
+        "confirmation_required",
+        "explicit confirmation is required before deleting cloud workspace",
+        400,
+      );
+    }
+    const { workspace, source } = this.requireCloudWorkspace(workspaceId);
+    if (workspace.isDefault) {
+      throw new GitWorkspaceError(
+        "workspace_delete_default",
+        "cannot delete the default workspace",
+        409,
+      );
+    }
+    const busy = this.store
+      .listSessions()
+      .some(
+        (session) =>
+          session.workspaceId === workspaceId &&
+          (session.status === "running" ||
+            session.status === "waiting_approval"),
+      );
+    if (busy) {
+      throw new GitWorkspaceError(
+        "workspace_busy",
+        "workspace has a running or waiting session",
+        409,
+      );
+    }
+    const expectedRoot = path.resolve(
+      this.workspaceRoot,
+      ...cloudDirFor(source.provider, source.owner, source.repo).split("/"),
+    );
+    if (path.resolve(workspace.root) !== expectedRoot) {
+      throw new GitWorkspaceError(
+        "workspace_not_cloud",
+        "cloud workspace root does not match its source",
+        400,
+      );
+    }
+    const rootReal = await fsp.realpath(this.workspaceRoot).catch(() => null);
+    if (!rootReal) {
+      throw new GitWorkspaceError("git_root_missing", "executor root does not exist", 500);
+    }
+    if (!this.insidePath(rootReal, expectedRoot)) {
+      throw new GitWorkspaceError(
+        "workspace_not_cloud",
+        "cloud workspace is outside kernel workspace root",
+        400,
+      );
+    }
+    const parentReal = await fsp
+      .realpath(path.dirname(expectedRoot))
+      .catch(() => null);
+    if (parentReal && !this.insidePath(rootReal, parentReal)) {
+      throw new GitWorkspaceError(
+        "workspace_not_cloud",
+        "cloud workspace is outside kernel workspace root",
+        400,
+      );
+    }
+    const leaf = await fsp.lstat(expectedRoot).catch(() => null);
+    if (leaf) {
+      if (!parentReal) {
+        throw new GitWorkspaceError(
+          "workspace_not_cloud",
+          "cloud workspace parent is invalid",
+          400,
+        );
+      }
+      if (leaf.isSymbolicLink()) await fsp.unlink(expectedRoot);
+      else if (leaf.isDirectory()) {
+        await fsp.rm(expectedRoot, { recursive: true, force: true });
+      } else {
+        await fsp.rm(expectedRoot, { force: true });
+      }
+    }
+    this.store.deleteWorkspace(workspaceId);
+    this.audit?.("workspace.cloud_deleted", {
+      workspaceId,
+      provider: source.provider,
+      owner: source.owner,
+      repo: source.repo,
+      branch: source.branch,
+    });
+    return { deleted: true as const, workspaceId };
   }
 }

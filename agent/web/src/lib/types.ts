@@ -228,6 +228,17 @@ export type CloudPushOutcome =
       status: CloudWorkspaceStatus | null;
     };
 
+export interface CloudWorkspaceBranches {
+  local: string[];
+  remote: string[];
+}
+
+export type CloudCheckoutOutcome = CloudPullOutcome;
+
+export type CloudDeleteOutcome =
+  | { ok: true }
+  | { ok: false; code: string; message: string };
+
 export interface ProjectWithWorkspaces extends Project {
   workspaces: Workspace[];
 }
