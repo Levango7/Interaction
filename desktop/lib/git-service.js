@@ -727,6 +727,55 @@ class GitService {
     });
   }
 
+  async checkout(input = {}) {
+    const rootReal = await this._rootReal();
+    const repo = await this._resolveRepo(input.dir, rootReal);
+    if (!isSafeBranch(input.branch)) {
+      throw new GitServiceError("git_invalid_branch", "branch name is invalid", 400);
+    }
+    const branch = input.branch;
+    return this._withLock(repo, async () => {
+      const status = await this._runGit(["status", "--porcelain"], {
+        cwd: repo,
+        timeoutMs: this.opTimeoutMs,
+      });
+      if (status.timedOut) {
+        throw new GitServiceError("git_status_timeout", "git status timed out", 504);
+      }
+      if (status.exitCode !== 0) {
+        throw new GitServiceError("git_status_failed", "git status failed", 502, {
+          stderr: status.stderr.slice(0, 2000),
+        });
+      }
+      if (status.stdout.trim()) {
+        throw new GitServiceError(
+          "git_checkout_dirty",
+          "working tree has uncommitted changes; commit or discard them before switching branches",
+          409,
+        );
+      }
+      const result = await this._runGit(["checkout", branch], {
+        cwd: repo,
+        timeoutMs: this.opTimeoutMs,
+      });
+      if (result.timedOut) {
+        throw new GitServiceError("git_checkout_timeout", "git checkout timed out", 504);
+      }
+      if (result.exitCode !== 0) {
+        const combined = result.stderr + "\n" + result.stdout;
+        if (/did not match any file\(s\) known to git|pathspec .* did not match/i.test(combined)) {
+          throw new GitServiceError("git_branch_not_found", "branch does not exist", 404, {
+            stderr: result.stderr.slice(0, 2000),
+          });
+        }
+        throw new GitServiceError("git_checkout_failed", "git checkout failed", 502, {
+          stderr: result.stderr.slice(0, 2000),
+        });
+      }
+      return { ok: true, branch, stdout: result.stdout, stderr: result.stderr };
+    });
+  }
+
   async status(input = {}) {
     const rootReal = await this._rootReal();
     const repo = await this._resolveRepo(input.dir, rootReal);

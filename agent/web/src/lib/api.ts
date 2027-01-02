@@ -419,6 +419,36 @@ export function pushCloudWorkspace(
   );
 }
 
+export function getCloudWorkspaceBranches(workspaceId: string): Promise<{
+  workspace: Workspace;
+  branches: { local: string[]; remote: string[] };
+}> {
+  return request(
+    "/api/workspaces/" + encodeURIComponent(workspaceId) + "/cloud/branches",
+  );
+}
+
+export function checkoutCloudWorkspace(
+  workspaceId: string,
+  branch: string,
+): Promise<{ workspace: Workspace; status: CloudWorkspaceStatus | null }> {
+  return request(
+    "/api/workspaces/" + encodeURIComponent(workspaceId) + "/cloud/checkout",
+    { method: "POST", body: JSON.stringify({ branch }) },
+    90 * 1000,
+  );
+}
+
+export function deleteCloudWorkspace(
+  workspaceId: string,
+): Promise<{ deleted: true; workspaceId: string }> {
+  return request(
+    "/api/workspaces/" + encodeURIComponent(workspaceId) + "?confirm=true",
+    { method: "DELETE" },
+    60 * 1000,
+  );
+}
+
 export function getWorkspaceFiles(
   workspaceId: string,
   path = ".",

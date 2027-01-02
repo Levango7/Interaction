@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import type {
+  CloudCheckoutOutcome,
   CloudCloneInput,
+  CloudDeleteOutcome,
   CloudPullOutcome,
   CloudPushOutcome,
+  CloudWorkspaceBranches,
   CloudWorkspaceStatus,
   GitProviderId,
   GitProviderStatus,
@@ -27,6 +30,14 @@ export interface CloudWorkspaceActions {
     workspaceId: string,
     message: string,
   ) => Promise<CloudPushOutcome>;
+  loadCloudBranches: (
+    workspaceId: string,
+  ) => Promise<CloudWorkspaceBranches | null>;
+  checkoutCloudWorkspace: (
+    workspaceId: string,
+    branch: string,
+  ) => Promise<CloudCheckoutOutcome>;
+  deleteCloudWorkspace: (workspaceId: string) => Promise<CloudDeleteOutcome>;
 }
 
 interface ProjectsViewProps {
@@ -99,6 +110,24 @@ function pushErrorText(code: string, fallback: string): string {
   return cloudErrorText({ code, message: fallback });
 }
 
+function checkoutErrorText(code: string, fallback: string): string {
+  if (code === "git_checkout_dirty") {
+    return "工作树有未提交改动，无法切换分支；请先提交或撤销改动";
+  }
+  if (code === "git_branch_not_found") return "目标分支不存在";
+  if (code === "invalid_branch") return "分支名不合法";
+  return cloudErrorText({ code, message: fallback });
+}
+
+function deleteErrorText(code: string, fallback: string): string {
+  if (code === "workspace_busy") {
+    return "该工作区有运行中或等待审批的会话，暂不能删除";
+  }
+  if (code === "workspace_delete_default") return "默认工作区不能删除";
+  if (code === "confirmation_required") return "需要显式确认后才能删除云端工作区";
+  return cloudErrorText({ code, message: fallback });
+}
+
 function formatCloudTime(timestamp: number | null): string {
   if (!timestamp) return "从未";
   try {
@@ -147,6 +176,13 @@ export function ProjectsView({
   const [cloudPushBusy, setCloudPushBusy] = useState(false);
   const [cloudPushError, setCloudPushError] = useState<string | null>(null);
   const [cloudPushNotice, setCloudPushNotice] = useState<string | null>(null);
+  const [cloudBranches, setCloudBranches] = useState<CloudWorkspaceBranches | null>(null);
+  const [cloudBranchPick, setCloudBranchPick] = useState("");
+  const [cloudBranchBusy, setCloudBranchBusy] = useState(false);
+  const [cloudBranchError, setCloudBranchError] = useState<string | null>(null);
+  const [cloudDeleteOpen, setCloudDeleteOpen] = useState(false);
+  const [cloudDeleteBusy, setCloudDeleteBusy] = useState(false);
+  const [cloudDeleteError, setCloudDeleteError] = useState<string | null>(null);
 
   const listProviders = cloud?.listGitProviders;
   const listRepos = cloud?.listGitRepos;
@@ -155,6 +191,9 @@ export function ProjectsView({
   const pullAction = cloud?.pullCloudWorkspace;
   const loadDiff = cloud?.loadCloudDiff;
   const pushAction = cloud?.pushCloudWorkspace;
+  const loadBranches = cloud?.loadCloudBranches;
+  const checkoutAction = cloud?.checkoutCloudWorkspace;
+  const deleteAction = cloud?.deleteCloudWorkspace;
 
   useEffect(() => {
     if (!listProviders) return;
@@ -213,6 +252,13 @@ export function ProjectsView({
     setCloudConfirmOpen(false);
     setCloudPushError(null);
     setCloudPushNotice(null);
+    setCloudBranches(null);
+    setCloudBranchPick("");
+    setCloudBranchBusy(false);
+    setCloudBranchError(null);
+    setCloudDeleteOpen(false);
+    setCloudDeleteBusy(false);
+    setCloudDeleteError(null);
     if (!currentCloudId || !loadStatus) return;
     let cancelled = false;
     void loadStatus(currentCloudId)
@@ -231,10 +277,25 @@ export function ProjectsView({
           if (!cancelled) setCloudDiffError(cloudErrorText(error));
         });
     }
+    if (loadBranches) {
+      void loadBranches(currentCloudId)
+        .then((branches) => {
+          if (cancelled) return;
+          setCloudBranches(branches);
+          setCloudBranchPick((current) => current || branches?.local[0] || "");
+        })
+        .catch((error: unknown) => {
+          if (!cancelled) setCloudBranchError(cloudErrorText(error));
+        });
+    }
     return () => {
       cancelled = true;
     };
-  }, [currentCloudId, loadStatus, loadDiff]);
+  }, [currentCloudId, loadStatus, loadDiff, loadBranches]);
+
+  useEffect(() => {
+    if (cloudStatus?.branch) setCloudBranchPick(cloudStatus.branch);
+  }, [cloudStatus?.branch]);
 
   const createProject = async () => {
     if (!projectName.trim() || busy) return;
@@ -331,6 +392,13 @@ export function ProjectsView({
         setCloudDiffError(cloudErrorText(error));
       }
     }
+    if (loadBranches) {
+      try {
+        setCloudBranches(await loadBranches(currentCloudId));
+      } catch (error) {
+        setCloudBranchError(cloudErrorText(error));
+      }
+    }
   };
 
   const pullCloud = async () => {
@@ -404,7 +472,72 @@ export function ProjectsView({
     }
   };
 
+  const switchCloudBranch = async () => {
+    if (!checkoutAction || !currentCloudId || cloudBranchBusy) return;
+    const target = cloudBranchPick.trim();
+    if (!target) return;
+    setCloudBranchBusy(true);
+    setCloudBranchError(null);
+    setCloudStatusError(null);
+    setCloudPullMessage(null);
+    try {
+      const outcome: CloudCheckoutOutcome = await checkoutAction(
+        currentCloudId,
+        target,
+      );
+      if (outcome.ok) {
+        setCloudStatus(outcome.status);
+        setCloudPullMessage("已切换到分支 " + target);
+        if (loadDiff) {
+          try {
+            setCloudDiff(await loadDiff(currentCloudId));
+          } catch {
+            /* 忽略差异刷新失败 */
+          }
+        }
+        if (loadBranches) {
+          try {
+            setCloudBranches(await loadBranches(currentCloudId));
+          } catch {
+            /* 忽略分支刷新失败 */
+          }
+        }
+      } else {
+        setCloudStatus(outcome.status ?? cloudStatus);
+        setCloudBranchError(checkoutErrorText(outcome.code, outcome.message));
+      }
+    } catch (error) {
+      setCloudBranchError(cloudErrorText(error));
+    } finally {
+      setCloudBranchBusy(false);
+    }
+  };
+
+  const deleteCloudWorkspaceNow = async () => {
+    if (!deleteAction || !currentCloudId || cloudDeleteBusy) return;
+    setCloudDeleteBusy(true);
+    setCloudDeleteError(null);
+    try {
+      const outcome = await deleteAction(currentCloudId);
+      if (outcome.ok) {
+        setCloudDeleteOpen(false);
+        return;
+      }
+      setCloudDeleteError(deleteErrorText(outcome.code, outcome.message));
+    } catch (error) {
+      setCloudDeleteError(cloudErrorText(error));
+    } finally {
+      setCloudDeleteBusy(false);
+    }
+  };
+
   const providerLabel = PROVIDER_LABELS[cloudProvider];
+  const branchOptions =
+    cloudBranches?.local ??
+    (cloudStatus?.branch ? [cloudStatus.branch] : []);
+  const selectedCloudBranch = branchOptions.includes(cloudBranchPick)
+    ? cloudBranchPick
+    : branchOptions[0] ?? "";
 
   return (
     <section className="content-view">
@@ -495,6 +628,45 @@ export function ProjectsView({
           <div className="cloud-workspace-meta">
             <span>仓库地址：{currentCloud.source.url}</span>
             <span>最近拉取：{formatCloudTime(currentCloud.source.lastPulledAt)}</span>
+          </div>
+          <div className="cloud-branch-block">
+            <label>
+              切换本地分支
+              <select
+                aria-label="切换分支"
+                value={selectedCloudBranch}
+                onChange={(event) => setCloudBranchPick(event.target.value)}
+                disabled={
+                  cloudBranchBusy ||
+                  branchOptions.length === 0 ||
+                  !loadBranches
+                }
+              >
+                {branchOptions.map((branch) => (
+                  <option key={branch} value={branch}>
+                    {branch}
+                  </option>
+                ))}
+                {branchOptions.length === 0 && <option value="">（无本地分支）</option>}
+              </select>
+            </label>
+            <button
+              className="button subtle"
+              onClick={() => void switchCloudBranch()}
+              disabled={
+                cloudBranchBusy ||
+                !checkoutAction ||
+                !selectedCloudBranch ||
+                selectedCloudBranch === cloudStatus?.branch
+              }
+            >
+              {cloudBranchBusy ? "切换中…" : "切换分支"}
+            </button>
+            {cloudBranchError && (
+              <div className="cloud-workspace-error" role="alert">
+                {cloudBranchError}
+              </div>
+            )}
           </div>
           {cloudStatus && (
             <div className="cloud-workspace-status">
@@ -624,6 +796,46 @@ export function ProjectsView({
           <p className="cloud-workspace-hint">
             拉取只做快进（--ff-only）；分叉或本地有改动时不会自动 merge。推送需二次确认，且不会自动生成 commit message。
           </p>
+          <div className="cloud-danger-zone">
+            <button
+              className="button subtle cloud-danger-button"
+              onClick={() => {
+                setCloudDeleteError(null);
+                setCloudDeleteOpen(true);
+              }}
+              disabled={cloudDeleteBusy || !deleteAction}
+            >
+              删除云端工作区…
+            </button>
+            {cloudDeleteOpen && (
+              <div className="cloud-delete-confirm" role="dialog" aria-label="确认删除云端工作区">
+                <p>
+                  将删除本机 clone 目录与工作区记录（历史会话/任务记录保留），不可撤销。运行中或等待审批的会话会阻止删除。
+                </p>
+                <div className="cloud-workspace-actions">
+                  <button
+                    className="button primary"
+                    onClick={() => void deleteCloudWorkspaceNow()}
+                    disabled={cloudDeleteBusy}
+                  >
+                    {cloudDeleteBusy ? "删除中…" : "确认删除"}
+                  </button>
+                  <button
+                    className="button subtle"
+                    onClick={() => setCloudDeleteOpen(false)}
+                    disabled={cloudDeleteBusy}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+            {cloudDeleteError && (
+              <div className="cloud-workspace-error" role="alert">
+                {cloudDeleteError}
+              </div>
+            )}
+          </div>
         </section>
       )}
 

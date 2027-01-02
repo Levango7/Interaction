@@ -101,6 +101,16 @@ function makeActions(
       status: cleanStatus,
       committed: true,
     })),
+    loadCloudBranches: vi.fn(async () => ({
+      local: ["main", "feature"],
+      remote: ["origin/main"],
+    })),
+    checkoutCloudWorkspace: vi.fn(async () => ({
+      ok: true as const,
+      workspace: cloudWorkspace,
+      status: { ...cleanStatus, branch: "feature", upstream: "origin/feature" },
+    })),
+    deleteCloudWorkspace: vi.fn(async () => ({ ok: true as const })),
     ...overrides,
   };
 }
@@ -272,5 +282,74 @@ describe("ProjectsView 云端工作区", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/推送被拒绝/);
     expect(screen.getByText(/领先 1 · 落后 2/)).toBeInTheDocument();
     expect(screen.queryByText("已提交并推送")).toBeNull();
+  });
+
+  it("云端工作区分支切换：展示本地分支，切换调用并更新提示；脏树显示错误", async () => {
+    const cloud = makeActions();
+    const user = userEvent.setup();
+    renderProjects(cloud, [cloudWorkspace], cloudWorkspace);
+
+    await screen.findByText(/当前分支：main → origin\/main/);
+    const select = screen.getByLabelText("切换分支");
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "feature" })).toBeInTheDocument();
+    });
+    await user.selectOptions(select, "feature");
+    await user.click(screen.getByRole("button", { name: "切换分支" }));
+    await waitFor(() => {
+      expect(cloud.checkoutCloudWorkspace).toHaveBeenCalledWith("w-cloud", "feature");
+    });
+    expect(await screen.findByText(/已切换到分支 feature/)).toBeInTheDocument();
+  });
+
+  it("分支切换遇到脏工作树时显示错误，不冒充成功", async () => {
+    const cloud = makeActions({
+      checkoutCloudWorkspace: vi.fn(async () => ({
+        ok: false as const,
+        code: "git_checkout_dirty",
+        message: "working tree has uncommitted changes",
+        status: cleanStatus,
+      })),
+    });
+    const user = userEvent.setup();
+    renderProjects(cloud, [cloudWorkspace], cloudWorkspace);
+    await screen.findByText(/当前分支：main → origin\/main/);
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "feature" })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText("切换分支"), "feature");
+    await user.click(screen.getByRole("button", { name: "切换分支" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/未提交改动/);
+    expect(screen.queryByText(/已切换到分支/)).toBeNull();
+  });
+
+  it("删除云端工作区必须二次确认，确认后才调用；活跃会话错误如实显示", async () => {
+    const cloud = makeActions();
+    const user = userEvent.setup();
+    const first = renderProjects(cloud, [cloudWorkspace], cloudWorkspace);
+    await screen.findByText(/当前分支：main → origin\/main/);
+    await user.click(screen.getByRole("button", { name: "删除云端工作区…" }));
+    expect(
+      screen.getByRole("dialog", { name: "确认删除云端工作区" }),
+    ).toBeInTheDocument();
+    expect(cloud.deleteCloudWorkspace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "确认删除" }));
+    await waitFor(() => {
+      expect(cloud.deleteCloudWorkspace).toHaveBeenCalledWith("w-cloud");
+    });
+    first.unmount();
+
+    const busy = makeActions({
+      deleteCloudWorkspace: vi.fn(async () => ({
+        ok: false as const,
+        code: "workspace_busy",
+        message: "workspace has a running or waiting session",
+      })),
+    });
+    renderProjects(busy, [cloudWorkspace], cloudWorkspace);
+    await screen.findByText(/当前分支：main → origin\/main/);
+    await user.click(screen.getByRole("button", { name: "删除云端工作区…" }));
+    await user.click(screen.getByRole("button", { name: "确认删除" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/运行中/);
   });
 });

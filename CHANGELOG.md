@@ -3,6 +3,14 @@
 _（新条目追加在本节之下、`## [3.7.156]` 之上。中段那个 `## [详细条目存档 …]` 是**只读历史**，
 不要再往里加东西 —— 那是 #109 刚清掉的错标。）_
 
+### 2027-01-02 · **CLOUD-GIT-5：云端工作区分支切换 + 删除（二次确认 / 活跃会话保护）**
+
+- 执行器 `desktop/lib/git-service.js`：新增 `checkout`（固定 argv `git checkout <branch>`；分支名校验；要求干净工作树否则 409 `git_checkout_dirty`；分支不存在 404 `git_branch_not_found`；其余 502 `git_checkout_failed`；超时 504）；`shell-executor.js` 新增 `POST /git/checkout`。
+- 内核 `store.ts`：新增 `deleteWorkspace(id)`；`git-workspace.ts`：`workspaceBranches`（`/git/branches` → local/remote）、`checkoutWorkspace`（成功更新 `source.branch` + 审计 `workspace.cloud_branch_switched`；错误带回 status）、`deleteWorkspace`（硬性 `confirm:true`；默认工作区 409 `workspace_delete_default`；running/waiting_approval 会话 409 `workspace_busy`；校验 root 等于 `cloud/<provider>/<owner>/<repo>` 期望路径且父目录 realpath 在 workspaceRoot 内后删除 clone 目录（symlink 仅 unlink）+ `store.deleteWorkspace` + 审计 `workspace.cloud_deleted`；历史会话/任务记录保留）。
+- 路由/契约：新增 `GET /api/workspaces/:id/cloud/branches`、`POST /api/workspaces/:id/cloud/checkout`、`DELETE /api/workspaces/:id?confirm=true`，CONTRACT 登记（路由 61↔61）。
+- Web：`types` 增 `CloudWorkspaceBranches` / `CloudCheckoutOutcome` / `CloudDeleteOutcome`；`api` 增 `getCloudWorkspaceBranches` / `checkoutCloudWorkspace` / `deleteCloudWorkspace`；`useAgent` 增 `loadCloudWorkspaceBranches` / `checkoutCloudWorkspace` / `deleteCloudWorkspace`（删除后若删的是当前工作区则切到同项目 fallback/default 工作区）；`ProjectsView` 云端面板增分支下拉 + 切换分支按钮（脏树错误提示）与「删除云端工作区…」+ 内联二次确认（活跃会话/默认工作区错误提示）；`ui.css` 样式（无新断点值）。
+- 测试：`test-git-service.mjs` 加 checkout 组（共 7 组）；`cloud-workspace.test.ts` 加 branches/checkout/delete 组 + HTTP 路由校验；`cloud-workspace-ui.test.tsx` 增至 9 条（分支切换、脏树错误、删除确认与活跃会话错误）。
+
 ### 2027-01-02 · **CLOUD-GIT-4：云端工作区提交并推送（显式二次确认）+ diff 面板**
 
 - 执行器 `desktop/lib/git-service.js`：新增 `commit`（`git status --porcelain` 判空 → 409 `git_nothing_to_commit`；`git add -A`；`git commit -m <message>`；message 必填 ≤2000 无 NUL；固定 argv/shell:false、hooks/credential 仍禁用；超时 504）、`push`（`git push`；超时默认 5 分钟；non-fast-forward/fetch first/[rejected] → 409 `git_push_rejected`，其余 502 `git_push_failed`；`authHeader` 仍只进 env 并脱敏）；`shell-executor.js` 新增 `POST /git/commit|push`（共用 token/Origin/root/JSON 校验）。

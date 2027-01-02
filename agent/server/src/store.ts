@@ -2069,6 +2069,13 @@ export class AgentStore {
     return row ? mapWorkspace(row) : undefined;
   }
 
+  deleteWorkspace(id: string): boolean {
+    const existing = this.getWorkspace(id);
+    if (!existing) return false;
+    this.db.prepare(`DELETE FROM workspaces WHERE id = ?`).run(id);
+    return true;
+  }
+
   updateWorkspaceSource(
     id: string,
     source: WorkspaceSource,
