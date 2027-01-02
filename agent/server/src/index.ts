@@ -1036,6 +1036,38 @@ async function route(
     return;
   }
 
+  const workspaceCloudDiffMatch = pathname.match(
+    /^\/api\/workspaces\/([^/]+)\/cloud\/diff$/,
+  );
+  if (workspaceCloudDiffMatch && method === "GET") {
+    const workspaceId = workspaceCloudDiffMatch[1];
+    if (!workspaceId) {
+      sendError(response, 400, "bad_request", "missing workspace id");
+      return;
+    }
+    const result = await gitWorkspaces.workspaceDiff(workspaceId);
+    sendOk(response, result);
+    return;
+  }
+
+  const workspaceCloudPushMatch = pathname.match(
+    /^\/api\/workspaces\/([^/]+)\/cloud\/push$/,
+  );
+  if (workspaceCloudPushMatch && method === "POST") {
+    const workspaceId = workspaceCloudPushMatch[1];
+    if (!workspaceId) {
+      sendError(response, 400, "bad_request", "missing workspace id");
+      return;
+    }
+    const body = objectBody(await readBody(request, config.bodyLimitBytes));
+    const result = await gitWorkspaces.pushWorkspace(workspaceId, {
+      message: body.message,
+      confirm: body.confirm,
+    });
+    sendOk(response, result);
+    return;
+  }
+
   const projectWorkspaceMatch = pathname.match(
     /^\/api\/projects\/([^/]+)\/workspaces$/,
   );

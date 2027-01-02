@@ -94,6 +94,13 @@ function makeActions(
       },
       status: cleanStatus,
     })),
+    loadCloudDiff: vi.fn(async () => " a.txt | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n"),
+    pushCloudWorkspace: vi.fn(async () => ({
+      ok: true as const,
+      workspace: cloudWorkspace,
+      status: cleanStatus,
+      committed: true,
+    })),
     ...overrides,
   };
 }
@@ -216,5 +223,54 @@ describe("ProjectsView 云端工作区", () => {
     expect(screen.getByText(/领先 1 · 落后 2/)).toBeInTheDocument();
     expect(screen.getByText("src/a.txt")).toBeInTheDocument();
     expect(screen.queryByText(/已拉取到最新/)).toBeNull();
+  });
+
+  it("云端工作区显示未提交差异；提交并推送必须二次确认，确认后才调用并显示结果", async () => {
+    const cloud = makeActions();
+    const user = userEvent.setup();
+    renderProjects(cloud, [cloudWorkspace], cloudWorkspace);
+
+    expect(await screen.findByText(/a\.txt \| 2/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("提交说明"), "update docs");
+    await user.click(screen.getByRole("button", { name: "提交并推送…" }));
+    expect(screen.getByRole("dialog", { name: "确认提交并推送" })).toBeInTheDocument();
+    expect(cloud.pushCloudWorkspace).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "确认提交并推送" }));
+    await waitFor(() => {
+      expect(cloud.pushCloudWorkspace).toHaveBeenCalledWith("w-cloud", "update docs");
+    });
+    expect(await screen.findByText("已提交并推送")).toBeInTheDocument();
+    expect((screen.getByLabelText("提交说明") as HTMLInputElement).value).toBe("");
+  });
+
+  it("推送被远端拒绝时显示冲突提示与领先/落后状态，不冒充成功", async () => {
+    const diverged: CloudWorkspaceStatus = {
+      branch: "main",
+      upstream: "origin/main",
+      ahead: 1,
+      behind: 2,
+      clean: true,
+      entries: [],
+      raw: "## main...origin/main [ahead 1, behind 2]\n",
+    };
+    const cloud = makeActions({
+      pushCloudWorkspace: vi.fn(async () => ({
+        ok: false as const,
+        code: "git_push_rejected",
+        message: "rejected",
+        status: diverged,
+      })),
+    });
+    const user = userEvent.setup();
+    renderProjects(cloud, [cloudWorkspace], cloudWorkspace);
+
+    await screen.findByText(/当前分支：main → origin\/main/);
+    await user.type(screen.getByLabelText("提交说明"), "attempt");
+    await user.click(screen.getByRole("button", { name: "提交并推送…" }));
+    await user.click(screen.getByRole("button", { name: "确认提交并推送" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/推送被拒绝/);
+    expect(screen.getByText(/领先 1 · 落后 2/)).toBeInTheDocument();
+    expect(screen.queryByText("已提交并推送")).toBeNull();
   });
 });

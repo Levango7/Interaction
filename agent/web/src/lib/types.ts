@@ -214,6 +214,20 @@ export type CloudPullOutcome =
       status: CloudWorkspaceStatus | null;
     };
 
+export type CloudPushOutcome =
+  | {
+      ok: true;
+      workspace: Workspace;
+      status: CloudWorkspaceStatus | null;
+      committed: boolean;
+    }
+  | {
+      ok: false;
+      code: string;
+      message: string;
+      status: CloudWorkspaceStatus | null;
+    };
+
 export interface ProjectWithWorkspaces extends Project {
   workspaces: Workspace[];
 }

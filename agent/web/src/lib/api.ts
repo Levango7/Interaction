@@ -396,6 +396,29 @@ export function pullCloudWorkspace(
   );
 }
 
+export function getCloudWorkspaceDiff(
+  workspaceId: string,
+): Promise<{ workspace: Workspace; diff: { stat: string } }> {
+  return request(
+    "/api/workspaces/" + encodeURIComponent(workspaceId) + "/cloud/diff",
+  );
+}
+
+export function pushCloudWorkspace(
+  workspaceId: string,
+  message: string,
+): Promise<{
+  workspace: Workspace;
+  status: CloudWorkspaceStatus | null;
+  committed: boolean;
+}> {
+  return request(
+    "/api/workspaces/" + encodeURIComponent(workspaceId) + "/cloud/push",
+    { method: "POST", body: JSON.stringify({ message, confirm: true }) },
+    6 * 60 * 1000,
+  );
+}
+
 export function getWorkspaceFiles(
   workspaceId: string,
   path = ".",

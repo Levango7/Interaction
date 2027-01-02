@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type {
   CloudCloneInput,
   CloudPullOutcome,
+  CloudPushOutcome,
   CloudWorkspaceStatus,
   GitProviderId,
   GitProviderStatus,
@@ -21,6 +22,11 @@ export interface CloudWorkspaceActions {
   cloneCloudWorkspace: (input: CloudCloneInput) => Promise<Workspace | null>;
   loadCloudStatus: (workspaceId: string) => Promise<CloudWorkspaceStatus | null>;
   pullCloudWorkspace: (workspaceId: string) => Promise<CloudPullOutcome>;
+  loadCloudDiff: (workspaceId: string) => Promise<string | null>;
+  pushCloudWorkspace: (
+    workspaceId: string,
+    message: string,
+  ) => Promise<CloudPushOutcome>;
 }
 
 interface ProjectsViewProps {
@@ -83,6 +89,16 @@ function pullErrorText(code: string, fallback: string): string {
   return cloudErrorText({ code, message: fallback });
 }
 
+function pushErrorText(code: string, fallback: string): string {
+  if (code === "git_push_rejected") {
+    return "远端存在本地没有的新提交，推送被拒绝；请先拉取或手动处理分叉";
+  }
+  if (code === "git_nothing_to_commit") return "没有可提交的改动";
+  if (code === "confirmation_required") return "需要显式确认后才能提交并推送";
+  if (code === "invalid_commit_message") return "请填写有效的提交说明";
+  return cloudErrorText({ code, message: fallback });
+}
+
 function formatCloudTime(timestamp: number | null): string {
   if (!timestamp) return "从未";
   try {
@@ -124,12 +140,21 @@ export function ProjectsView({
   const [cloudStatusError, setCloudStatusError] = useState<string | null>(null);
   const [cloudPullBusy, setCloudPullBusy] = useState(false);
   const [cloudPullMessage, setCloudPullMessage] = useState<string | null>(null);
+  const [cloudDiff, setCloudDiff] = useState<string | null>(null);
+  const [cloudDiffError, setCloudDiffError] = useState<string | null>(null);
+  const [cloudCommitMessage, setCloudCommitMessage] = useState("");
+  const [cloudConfirmOpen, setCloudConfirmOpen] = useState(false);
+  const [cloudPushBusy, setCloudPushBusy] = useState(false);
+  const [cloudPushError, setCloudPushError] = useState<string | null>(null);
+  const [cloudPushNotice, setCloudPushNotice] = useState<string | null>(null);
 
   const listProviders = cloud?.listGitProviders;
   const listRepos = cloud?.listGitRepos;
   const cloneAction = cloud?.cloneCloudWorkspace;
   const loadStatus = cloud?.loadCloudStatus;
   const pullAction = cloud?.pullCloudWorkspace;
+  const loadDiff = cloud?.loadCloudDiff;
+  const pushAction = cloud?.pushCloudWorkspace;
 
   useEffect(() => {
     if (!listProviders) return;
@@ -179,16 +204,17 @@ export function ProjectsView({
   const currentCloudId = currentCloud?.id ?? null;
 
   useEffect(() => {
-    if (!currentCloudId || !loadStatus) {
-      setCloudStatus(null);
-      setCloudStatusError(null);
-      setCloudPullMessage(null);
-      return;
-    }
-    let cancelled = false;
     setCloudStatus(null);
     setCloudStatusError(null);
     setCloudPullMessage(null);
+    setCloudDiff(null);
+    setCloudDiffError(null);
+    setCloudCommitMessage("");
+    setCloudConfirmOpen(false);
+    setCloudPushError(null);
+    setCloudPushNotice(null);
+    if (!currentCloudId || !loadStatus) return;
+    let cancelled = false;
     void loadStatus(currentCloudId)
       .then((status) => {
         if (!cancelled) setCloudStatus(status);
@@ -196,10 +222,19 @@ export function ProjectsView({
       .catch((error: unknown) => {
         if (!cancelled) setCloudStatusError(cloudErrorText(error));
       });
+    if (loadDiff) {
+      void loadDiff(currentCloudId)
+        .then((stat) => {
+          if (!cancelled) setCloudDiff(stat);
+        })
+        .catch((error: unknown) => {
+          if (!cancelled) setCloudDiffError(cloudErrorText(error));
+        });
+    }
     return () => {
       cancelled = true;
     };
-  }, [currentCloudId, loadStatus]);
+  }, [currentCloudId, loadStatus, loadDiff]);
 
   const createProject = async () => {
     if (!projectName.trim() || busy) return;
@@ -283,10 +318,18 @@ export function ProjectsView({
   const refreshCloudStatus = async () => {
     if (!loadStatus || !currentCloudId) return;
     setCloudStatusError(null);
+    setCloudDiffError(null);
     try {
       setCloudStatus(await loadStatus(currentCloudId));
     } catch (error) {
       setCloudStatusError(cloudErrorText(error));
+    }
+    if (loadDiff) {
+      try {
+        setCloudDiff(await loadDiff(currentCloudId));
+      } catch (error) {
+        setCloudDiffError(cloudErrorText(error));
+      }
     }
   };
 
@@ -313,6 +356,51 @@ export function ProjectsView({
       setCloudStatusError(cloudErrorText(error));
     } finally {
       setCloudPullBusy(false);
+    }
+  };
+
+  const refreshDiffAfterPush = async () => {
+    if (!loadDiff || !currentCloudId) return;
+    try {
+      setCloudDiff(await loadDiff(currentCloudId));
+    } catch {
+      /* 差异刷新失败不掩盖推送结果 */
+    }
+  };
+
+  const pushCloud = async () => {
+    if (!pushAction || !currentCloudId || cloudPushBusy) return;
+    const message = cloudCommitMessage.trim();
+    if (!message) {
+      setCloudPushError("请填写提交说明");
+      return;
+    }
+    setCloudPushBusy(true);
+    setCloudPushError(null);
+    setCloudPushNotice(null);
+    setCloudStatusError(null);
+    setCloudPullMessage(null);
+    try {
+      const outcome: CloudPushOutcome = await pushAction(currentCloudId, message);
+      if (outcome.ok) {
+        setCloudStatus(outcome.status);
+        setCloudConfirmOpen(false);
+        setCloudCommitMessage("");
+        setCloudPushNotice(
+          outcome.committed ? "已提交并推送" : "已执行推送（没有新的本地改动）",
+        );
+        await refreshDiffAfterPush();
+      } else {
+        setCloudConfirmOpen(false);
+        setCloudStatus(outcome.status ?? cloudStatus);
+        setCloudPushError(pushErrorText(outcome.code, outcome.message));
+        await refreshDiffAfterPush();
+      }
+    } catch (error) {
+      setCloudConfirmOpen(false);
+      setCloudPushError(cloudErrorText(error));
+    } finally {
+      setCloudPushBusy(false);
     }
   };
 
@@ -460,8 +548,81 @@ export function ProjectsView({
               刷新状态
             </button>
           </div>
+          <div className="cloud-workspace-diff-block">
+            <div className="cloud-status-row">
+              <span>未提交差异</span>
+            </div>
+            {cloudDiffError ? (
+              <div className="cloud-workspace-error" role="alert">
+                {cloudDiffError}
+              </div>
+            ) : cloudDiff === null ? (
+              <p className="cloud-workspace-hint">差异状态未加载</p>
+            ) : cloudDiff.trim() ? (
+              <pre className="cloud-workspace-diff">{cloudDiff}</pre>
+            ) : (
+              <p className="cloud-workspace-hint">工作树无未提交差异</p>
+            )}
+          </div>
+          <div className="cloud-push-block">
+            <label>
+              提交说明
+              <input
+                aria-label="提交说明"
+                value={cloudCommitMessage}
+                onChange={(event) => setCloudCommitMessage(event.target.value)}
+                placeholder="填写 commit message（不会自动生成）"
+                disabled={cloudPushBusy}
+              />
+            </label>
+            <button
+              className="button subtle"
+              onClick={() => {
+                setCloudPushError(null);
+                setCloudPushNotice(null);
+                setCloudConfirmOpen(true);
+              }}
+              disabled={cloudPushBusy || !cloudCommitMessage.trim() || !pushAction}
+            >
+              提交并推送…
+            </button>
+            {cloudConfirmOpen && (
+              <div className="cloud-push-confirm" role="dialog" aria-label="确认提交并推送">
+                <p>
+                  将执行 <code>git add -A</code>、<code>git commit</code>（提交说明：
+                  {cloudCommitMessage.trim()}）并 <code>git push</code> 到 origin。这是不可自动撤销的外向操作，请确认。
+                </p>
+                <div className="cloud-workspace-actions">
+                  <button
+                    className="button primary"
+                    onClick={() => void pushCloud()}
+                    disabled={cloudPushBusy || !cloudCommitMessage.trim()}
+                  >
+                    {cloudPushBusy ? "提交并推送中…" : "确认提交并推送"}
+                  </button>
+                  <button
+                    className="button subtle"
+                    onClick={() => setCloudConfirmOpen(false)}
+                    disabled={cloudPushBusy}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+            {cloudPushError && (
+              <div className="cloud-workspace-error" role="alert">
+                {cloudPushError}
+              </div>
+            )}
+            {cloudPushNotice && (
+              <div className="cloud-workspace-notice" role="status">
+                {cloudPushNotice}
+              </div>
+            )}
+          </div>
           <p className="cloud-workspace-hint">
-            拉取只做快进（--ff-only）；分叉或本地有改动时不会自动 merge，也不会自动推送。
+            拉取只做快进（--ff-only）；分叉或本地有改动时不会自动 merge。推送需二次确认，且不会自动生成 commit message。
           </p>
         </section>
       )}

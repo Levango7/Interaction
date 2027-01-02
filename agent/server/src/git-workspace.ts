@@ -28,7 +28,9 @@ const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/;
 
 const CLONE_TIMEOUT_MS = 11 * 60 * 1000;
 const PULL_TIMEOUT_MS = 130_000;
+const PUSH_TIMEOUT_MS = 330_000;
 const STATUS_TIMEOUT_MS = 30_000;
+const MAX_COMMIT_MESSAGE_CHARS = 2000;
 
 export class GitWorkspaceError extends Error {
   constructor(
@@ -311,6 +313,14 @@ export class GitWorkspaceService {
     return this.parseStatus(raw);
   }
 
+  private async safeStatus(dir: string): Promise<GitWorkspaceStatus | null> {
+    try {
+      return await this.fetchStatus(dir);
+    } catch {
+      return null;
+    }
+  }
+
   async cloneWorkspace(
     projectId: string,
     input: {
@@ -461,5 +471,130 @@ export class GitWorkspaceService {
       branch: source.branch,
     });
     return { workspace: updated, status };
+  }
+
+  async workspaceDiff(
+    workspaceId: string,
+  ): Promise<{ workspace: Workspace; diff: { stat: string } }> {
+    const { workspace, dir } = this.requireCloudWorkspace(workspaceId);
+    const raw = await this.requestExecutor(
+      "GET",
+      "/git/diff?dir=" + encodeURIComponent(dir),
+      undefined,
+      STATUS_TIMEOUT_MS,
+    );
+    return {
+      workspace,
+      diff: { stat: typeof raw.stat === "string" ? raw.stat : "" },
+    };
+  }
+
+  async pushWorkspace(
+    workspaceId: string,
+    input: { message?: unknown; confirm?: unknown } = {},
+  ): Promise<{
+    workspace: Workspace;
+    status: GitWorkspaceStatus | null;
+    committed: boolean;
+  }> {
+    if (input.confirm !== true) {
+      throw new GitWorkspaceError(
+        "confirmation_required",
+        "explicit confirmation is required before commit and push",
+        400,
+      );
+    }
+    if (typeof input.message !== "string" || !input.message.trim()) {
+      throw new GitWorkspaceError(
+        "invalid_commit_message",
+        "commit message is required",
+        400,
+      );
+    }
+    const message = input.message;
+    if (message.length > MAX_COMMIT_MESSAGE_CHARS || message.includes("\0")) {
+      throw new GitWorkspaceError(
+        "invalid_commit_message",
+        "commit message is invalid",
+        400,
+      );
+    }
+    const { workspace, source, dir } = this.requireCloudWorkspace(workspaceId);
+    const authHeader = this.requireAuthHeader(source.provider);
+    let committed = true;
+    try {
+      await this.requestExecutor(
+        "POST",
+        "/git/commit",
+        { dir, message },
+        PULL_TIMEOUT_MS,
+      );
+    } catch (error) {
+      if (error instanceof GitWorkspaceError && error.code === "git_nothing_to_commit") {
+        committed = false;
+      } else if (error instanceof GitWorkspaceError) {
+        const details =
+          error.details && typeof error.details === "object"
+            ? { ...error.details }
+            : {};
+        throw new GitWorkspaceError(error.code, error.message, error.status, {
+          ...details,
+          status: await this.safeStatus(dir),
+        });
+      } else {
+        throw error;
+      }
+    }
+    try {
+      await this.requestExecutor(
+        "POST",
+        "/git/push",
+        { dir, authHeader },
+        PUSH_TIMEOUT_MS,
+      );
+    } catch (error) {
+      if (error instanceof GitWorkspaceError) {
+        const details =
+          error.details && typeof error.details === "object"
+            ? { ...error.details }
+            : {};
+        if (error.code === "git_push_rejected") {
+          try {
+            await this.requestExecutor(
+              "POST",
+              "/git/fetch",
+              { dir, authHeader },
+              PULL_TIMEOUT_MS,
+            );
+          } catch {
+            /* fetch 失败不掩盖原始 push 拒绝原因 */
+          }
+        }
+        const status = await this.safeStatus(dir);
+        if (error.code === "git_push_rejected") {
+          this.audit?.("workspace.cloud_push_rejected", {
+            workspaceId,
+            provider: source.provider,
+            code: error.code,
+          });
+        }
+        throw new GitWorkspaceError(error.code, error.message, error.status, {
+          ...details,
+          status,
+        });
+      }
+      throw error;
+    }
+    const status = await this.safeStatus(dir);
+    const latest = this.store.getWorkspace(workspaceId) ?? workspace;
+    this.audit?.("workspace.cloud_pushed", {
+      workspaceId,
+      provider: source.provider,
+      owner: source.owner,
+      repo: source.repo,
+      branch: source.branch,
+      committed,
+    });
+    return { workspace: latest, status, committed };
   }
 }
